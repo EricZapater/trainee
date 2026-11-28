@@ -101,7 +101,9 @@ const selectFacturaVendaSQL = `
 	       fv.estat_cobrament,
 	       CASE WHEN fv.data_conciliacio IS NOT NULL THEN TO_CHAR(fv.data_conciliacio, 'YYYY-MM-DD') ELSE NULL END,
 	       CASE WHEN fv.data_impagament IS NOT NULL THEN TO_CHAR(fv.data_impagament, 'YYYY-MM-DD') ELSE NULL END,
-	       fv.motiu_impagament, fv.notes_tresoreria, fv.emesa_at,
+	       fv.motiu_impagament, fv.notes_tresoreria,
+	       COALESCE(fv.liquidada, FALSE), fv.liquidacio_id, fv.liquidada_at,
+	       fv.emesa_at,
 	       fv.verifactu_estat, fv.verifactu_hash, fv.verifactu_qr_data, fv.created_at
 	FROM fin_factures_venda fv
 	JOIN fin_clients cl ON cl.id = fv.client_id
@@ -130,7 +132,9 @@ func scanFacturaVenda(scanner interface {
 		&f.ImportCobrat, &f.ImportPendent,
 		&f.DataEmissio, &f.DataVenciment, &f.PeriodeInici, &f.PeriodeFi,
 		&f.EstatCobrament, &f.DataConciliacio, &f.DataImpagament,
-		&f.MotiuImpagament, &f.NotesTresoreria, &f.EmesaAt,
+		&f.MotiuImpagament, &f.NotesTresoreria,
+		&f.Liquidada, &f.LiquidacioID, &f.LiquidadaAt,
+		&f.EmesaAt,
 		&f.VerifactuEstat, &f.VerifactuHash, &f.VerifactuQRData, &f.CreatedAt,
 	)
 	if len(emissorBytes) > 0 {

@@ -361,6 +361,9 @@ type FinFacturaVenda struct {
 	DataImpagament     *string         `json:"data_impagament"`
 	MotiuImpagament    string          `json:"motiu_impagament"`
 	NotesTresoreria    string          `json:"notes_tresoreria"`
+	Liquidada          bool            `json:"liquidada"`
+	LiquidacioID       *string         `json:"liquidacio_id,omitempty"`
+	LiquidadaAt        *time.Time      `json:"liquidada_at,omitempty"`
 	EmesaAt            *time.Time      `json:"emesa_at"`
 	VerifactuEstat     string          `json:"verifactu_estat"`
 	VerifactuHash      string          `json:"verifactu_hash"`
@@ -834,10 +837,43 @@ type FinLiquidacioComissioDetall struct {
 	ImportAplicat      float64 `json:"import_aplicat"`
 }
 
+type FinLiquidacioTancada struct {
+	ID                    string          `json:"id"`
+	Mes                   string          `json:"mes"`
+	EntrenadorID          string          `json:"entrenador_id"`
+	EntrenadorNom         string          `json:"entrenador_nom"`
+	ModeCalcul            string          `json:"mode_calcul"`
+	NumFacturesLiquidades int             `json:"num_factures_liquidades"`
+	Venut                 float64         `json:"venut"`
+	Cobrat                float64         `json:"cobrat"`
+	Pendent               float64         `json:"pendent"`
+	Impagat               float64         `json:"impagat"`
+	Comprat               float64         `json:"comprat"`
+	NetSobreCobrat        float64         `json:"net_sobre_cobrat"`
+	ComissioCedida        float64         `json:"comissio_cedida"`
+	ComissioRebuda        float64         `json:"comissio_rebuda"`
+	LiquidacioFinal       float64         `json:"liquidacio_final"`
+	SnapshotJSON          json.RawMessage `json:"snapshot_json,omitempty"`
+	DataLiquidacio        string          `json:"data_liquidacio"`
+	Notes                 string          `json:"notes"`
+	CreatedAt             time.Time       `json:"created_at"`
+}
+
+type TancarLiquidacioEntrenadorRequest struct {
+	Mes            string `json:"mes" binding:"required"`
+	EntrenadorID   string `json:"entrenador_id" binding:"required"` // UUID o "all"
+	ModeCalcul     string `json:"mode_calcul"`
+	DataLiquidacio string `json:"data_liquidacio"`
+	Notes          string `json:"notes"`
+}
+
 type FinLiquidacioEntrenadorRow struct {
 	EntrenadorID           string                        `json:"entrenador_id"`
 	EntrenadorNom          string                        `json:"entrenador_nom"`
 	NumFacturesVenda       int                           `json:"num_factures_venda"`
+	NumFacturesLiquidades  int                           `json:"num_factures_liquidades"`
+	NumEsborranys          int                           `json:"num_esborranys"`
+	ImportEsborranys       float64                       `json:"import_esborranys"`
 	NumCompresDespeses     int                           `json:"num_compres_despeses"`
 	Venut                  float64                       `json:"venut"`
 	Cobrat                 float64                       `json:"cobrat"`
@@ -854,6 +890,11 @@ type FinLiquidacioEntrenadorRow struct {
 	ComissioCedidaPrevista float64                       `json:"comissio_cedida_prevista"`
 	ComissioRebudaPrevista float64                       `json:"comissio_rebuda_prevista"`
 	LiquidacioFinal        float64                       `json:"liquidacio_final"`
+	Liquidada              bool                          `json:"liquidada"`
+	LiquidacioID           *string                       `json:"liquidacio_id,omitempty"`
+	DataLiquidacio         *string                       `json:"data_liquidacio,omitempty"`
+	ImportLiquidatTancat   *float64                      `json:"import_liquidat_tancat,omitempty"`
+	NotesLiquidacio        string                        `json:"notes_liquidacio,omitempty"`
 	PerArticle             []FinLiquidacioArticleGroup   `json:"per_article"`
 	DetallComissions       []FinLiquidacioComissioDetall `json:"detall_comissions"`
 }
@@ -862,6 +903,7 @@ type FinLiquidacioEntrenadorsResponse struct {
 	Mes                      string                       `json:"mes"`
 	ModeCalcul               string                       `json:"mode_calcul"` // "total" | "base"
 	NumReglesActives         int                          `json:"num_regles_actives"`
+	NumEsborranysMes         int                          `json:"num_esborranys_mes"`
 	TotalVenut               float64                      `json:"total_venut"`
 	TotalCobrat              float64                      `json:"total_cobrat"`
 	TotalPendent             float64                      `json:"total_pendent"`
@@ -874,6 +916,7 @@ type FinLiquidacioEntrenadorsResponse struct {
 	LiquidacioSobreCobrat    float64                      `json:"liquidacio_sobre_cobrat"`
 	LiquidacioFinalGlobal    float64                      `json:"liquidacio_final_global"`
 	Files                    []FinLiquidacioEntrenadorRow `json:"files"`
+	LiquidacionsTancades     []FinLiquidacioTancada       `json:"liquidacions_tancades"`
 }
 
 // ============================================================

@@ -217,6 +217,9 @@ export interface FinFacturaVenda {
   data_impagament?: string | null
   motiu_impagament: string
   notes_tresoreria: string
+  liquidada?: boolean
+  liquidacio_id?: string | null
+  liquidada_at?: string | null
   emesa_at?: string
 }
 
@@ -429,6 +432,10 @@ export const marcarImpagadaFinFacturaVenda = (id: string, data?: { data_impagame
   api.post<FinFacturaVenda>(`/finances/factures/${id}/marcar-impagada`, data || {}).then(r => r.data)
 export const crearAbonamentFinFacturaVenda = (id: string, data: { serie_rectificativa_id?: string; motiu_rectificacio: string; base_abonar_positiva?: number; data_emissio?: string; emetre_directe?: boolean }) =>
   api.post<FinFacturaVenda>(`/finances/factures/${id}/abonament`, data).then(r => r.data)
+export const updateFinFacturaVendaEntrenador = (id: string, entrenador_id: string | null) =>
+  api.patch<FinFacturaVenda>(`/finances/factures/${id}/entrenador`, { entrenador_id }).then(r => r.data)
+export const toggleFinFacturaVendaLiquidada = (id: string, liquidada: boolean) =>
+  api.patch<FinFacturaVenda>(`/finances/factures/${id}/liquidada`, { liquidada }).then(r => r.data)
 
 export const listFacturaCobraments = (facturaId: string) =>
   api.get<FinFacturaCobrament[]>(`/finances/factures/${facturaId}/cobraments`).then(r => r.data)
@@ -673,10 +680,34 @@ export interface FinLiquidacioComissioDetall {
   import_aplicat: number
 }
 
+export interface FinLiquidacioTancada {
+  id: string
+  mes: string
+  entrenador_id: string
+  entrenador_nom: string
+  mode_calcul: 'total' | 'base'
+  num_factures_liquidades: number
+  venut: number
+  cobrat: number
+  pendent: number
+  impagat: number
+  comprat: number
+  net_sobre_cobrat: number
+  comissio_cedida: number
+  comissio_rebuda: number
+  liquidacio_final: number
+  data_liquidacio: string
+  notes: string
+  created_at?: string
+}
+
 export interface FinLiquidacioEntrenadorRow {
   entrenador_id: string
   entrenador_nom: string
   num_factures_venda: number
+  num_factures_liquidades: number
+  num_esborranys: number
+  import_esborranys: number
   num_compres_despeses: number
   venut: number
   cobrat: number
@@ -693,6 +724,11 @@ export interface FinLiquidacioEntrenadorRow {
   comissio_cedida_prevista: number
   comissio_rebuda_prevista: number
   liquidacio_final: number
+  liquidada: boolean
+  liquidacio_id?: string | null
+  data_liquidacio?: string | null
+  import_liquidat_tancat?: number | null
+  notes_liquidacio?: string
   per_article: FinLiquidacioArticleGroup[]
   detall_comissions: FinLiquidacioComissioDetall[]
 }
@@ -701,6 +737,7 @@ export interface FinLiquidacioEntrenadorsResponse {
   mes: string
   mode_calcul: 'total' | 'base'
   num_regles_actives: number
+  num_esborranys_mes: number
   total_venut: number
   total_cobrat: number
   total_pendent: number
@@ -713,6 +750,7 @@ export interface FinLiquidacioEntrenadorsResponse {
   liquidacio_sobre_cobrat: number
   liquidacio_final_global: number
   files: FinLiquidacioEntrenadorRow[]
+  liquidacions_tancades: FinLiquidacioTancada[]
 }
 
 export interface BillingEmailPreviewItem {
@@ -743,6 +781,15 @@ export const deleteFinEntrenadorComissio = (id: string) =>
 
 export const getFinLiquidacioEntrenadors = (mes?: string, mode_calcul: 'total' | 'base' = 'total') =>
   api.get<FinLiquidacioEntrenadorsResponse>('/finances/liquidacio-entrenadors', { params: { mes, mode_calcul } }).then(r => r.data)
+
+export const listFinLiquidacionsTancades = (mes?: string) =>
+  api.get<FinLiquidacioTancada[]>('/finances/liquidacio-entrenadors/tancades', { params: mes ? { mes } : {} }).then(r => r.data)
+
+export const tancarFinLiquidacioEntrenador = (data: { mes: string; entrenador_id: string; mode_calcul?: 'total' | 'base'; data_liquidacio?: string; notes?: string }) =>
+  api.post<FinLiquidacioTancada[]>('/finances/liquidacio-entrenadors/tancar', data).then(r => r.data)
+
+export const reobrirFinLiquidacioEntrenador = (id: string) =>
+  api.delete(`/finances/liquidacio-entrenadors/${id}`).then(r => r.data)
 
 export const previewAvisosCobrament = (mode: 'entrenadors' | 'atletes', idioma?: 'CAT' | 'ESP' | 'ENG') =>
   api.get<BillingEmailPreviewResponse>('/finances/avisos-cobrament/preview', { params: { mode, idioma } }).then(r => r.data)

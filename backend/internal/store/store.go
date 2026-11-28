@@ -230,6 +230,8 @@ type Store interface {
 	ConciliarFinFacturaVenda(ctx context.Context, id string, req models.ConciliarDocumentRequest) (*models.FinFacturaVenda, error)
 	MarcarImpagadaFinFacturaVenda(ctx context.Context, id string, req models.MarcarImpagatRequest) (*models.FinFacturaVenda, error)
 	CrearAbonamentFacturaVenda(ctx context.Context, origenID string, req models.CrearAbonamentRequest) (*models.FinFacturaVenda, error)
+	UpdateFacturaVendaEntrenador(ctx context.Context, id string, entrenadorID *string) (*models.FinFacturaVenda, error)
+	ToggleFacturaVendaLiquidada(ctx context.Context, id string, liquidada bool) (*models.FinFacturaVenda, error)
 
 	ListFinCompres(ctx context.Context, estatPag, unitatID, entrenadorID string) ([]models.FinCompra, error)
 	CreateFinCompra(ctx context.Context, req models.UpsertFinCompraRequest) (*models.FinCompra, error)
@@ -276,6 +278,9 @@ type Store interface {
 	UpdateFinEntrenadorComissio(ctx context.Context, id string, req models.UpsertFinEntrenadorComissioRequest) (*models.FinEntrenadorComissio, error)
 	DeleteFinEntrenadorComissio(ctx context.Context, id string) error
 	GetFinLiquidacioEntrenadors(ctx context.Context, mes, modeCalcul string) (*models.FinLiquidacioEntrenadorsResponse, error)
+	ListFinLiquidacionsTancades(ctx context.Context, mes string) ([]models.FinLiquidacioTancada, error)
+	TancarFinLiquidacioEntrenador(ctx context.Context, req models.TancarLiquidacioEntrenadorRequest, createdBy *string) ([]models.FinLiquidacioTancada, error)
+	ReobrirFinLiquidacioEntrenador(ctx context.Context, id string) error
 
 	// Avisos automàtics de cobrament (Dia Límit i Dia Límit + 1)
 	GetPendingCoachBillingNotices(ctx context.Context, cutoffDate, anyMes string) ([]models.CoachBillingNoticeGroup, error)

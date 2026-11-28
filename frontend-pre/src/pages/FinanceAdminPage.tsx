@@ -26,7 +26,9 @@ import {
   CreditCard,
   Bell,
   Send,
-  ArrowRightLeft
+  ArrowRightLeft,
+  Lock,
+  RotateCcw
 } from 'lucide-react'
 import { getEntrenadorsList } from '../api/entrenador'
 import {
@@ -58,6 +60,8 @@ import {
   conciliarFinFacturaVenda,
   marcarImpagadaFinFacturaVenda,
   crearAbonamentFinFacturaVenda,
+  updateFinFacturaVendaEntrenador,
+  toggleFinFacturaVendaLiquidada,
   deleteFinFacturaVenda,
   listFinCompres,
   createFinCompra,
@@ -82,6 +86,8 @@ import {
   updateFinEntrenadorComissio,
   deleteFinEntrenadorComissio,
   getFinLiquidacioEntrenadors,
+  tancarFinLiquidacioEntrenador,
+  reobrirFinLiquidacioEntrenador,
   previewAvisosCobrament,
   executarAvisosCobrament,
   openFacturaDocument,
@@ -265,10 +271,11 @@ export const FinanceAdminPage: React.FC = () => {
   // Filtres avançats Vendes, Compres i Despeses
   const [graellaFilter, setGraellaFilter] = useState<'all' | 'pendent' | 'emesa' | 'pausat'>('all')
 
-  const [vendesStatusFilter, setVendesStatusFilter] = useState<'all' | 'pendent' | 'parcial' | 'pagada' | 'impagada' | 'esborrany'>('all')
+  const [vendesStatusFilter, setVendesStatusFilter] = useState<'all' | 'pendent' | 'parcial' | 'pagada' | 'impagada' | 'esborrany' | 'liquidada' | 'no_liquidada'>('all')
   const [vendesDateFrom, setVendesDateFrom] = useState('')
   const [vendesDateTo, setVendesDateTo] = useState('')
   const [vendesClientId, setVendesClientId] = useState('')
+  const [vendesEntrenadorId, setVendesEntrenadorId] = useState('')
   const [vendesArticleId, setVendesArticleId] = useState('')
   const [vendesSearch, setVendesSearch] = useState('')
 
@@ -306,6 +313,14 @@ export const FinanceAdminPage: React.FC = () => {
   const [liquidacioData, setLiquidacioData] = useState<FinLiquidacioEntrenadorsResponse | null>(null)
   const [liquidacioLoading, setLiquidacioLoading] = useState(false)
   const [expandedLiquidacioCoach, setExpandedLiquidacioCoach] = useState<Record<string, boolean>>({})
+  const [tancarLiquidacioModal, setTancarLiquidacioModal] = useState<{
+    entrenadorId: string // UUID o 'all'
+    entrenadorNom: string
+    importFinal: number
+    dataLiquidacio: string
+    notes: string
+    saving?: boolean
+  } | null>(null)
 
   // Previsualització d'emails de cobrament state
   const [emailPreviewModal, setEmailPreviewModal] = useState<{
@@ -444,6 +459,74 @@ export const FinanceAdminPage: React.FC = () => {
     } finally {
       setLiquidacioLoading(false)
     }
+  }
+
+  const handleChangeFacturaEntrenador = async (facturaId: string, entrenadorId: string) => {
+    try {
+      const updated = await updateFinFacturaVendaEntrenador(facturaId, entrenadorId || null)
+      setFactures(prev => prev.map(f => (f.id === facturaId ? updated : f)))
+      showNotify('success', 'Entrenador de la factura actualitzat!')
+      if (liquidacioData) loadLiquidacio(liquidacioMes, liquidacioModeCalcul)
+    } catch (err: any) {
+      showNotify('error', err.response?.data?.error || "No s'ha pogut canviar l'entrenador de la factura")
+    }
+  }
+
+  const handleToggleFacturaLiquidada = async (f: FinFacturaVenda) => {
+    try {
+      const nextVal = !f.liquidada
+      const updated = await toggleFinFacturaVendaLiquidada(f.id, nextVal)
+      setFactures(prev => prev.map(it => (it.id === f.id ? updated : it)))
+      showNotify('success', nextVal ? 'Factura marcada com a liquidada' : 'Factura desmarcada com a liquidada')
+      if (liquidacioData) loadLiquidacio(liquidacioMes, liquidacioModeCalcul)
+    } catch (err: any) {
+      showNotify('error', err.response?.data?.error || "Error actualitzant l'estat de liquidació")
+    }
+  }
+
+  const handleConfirmTancarLiquidacio = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!tancarLiquidacioModal) return
+    try {
+      setTancarLiquidacioModal(prev => (prev ? { ...prev, saving: true } : null))
+      await tancarFinLiquidacioEntrenador({
+        mes: liquidacioMes,
+        entrenador_id: tancarLiquidacioModal.entrenadorId,
+        mode_calcul: liquidacioModeCalcul,
+        data_liquidacio: tancarLiquidacioModal.dataLiquidacio,
+        notes: tancarLiquidacioModal.notes
+      })
+      showNotify('success', `Liquidació marcada com a feta i factures cobrades marcades com a liquidades!`)
+      setTancarLiquidacioModal(null)
+      await loadLiquidacio(liquidacioMes, liquidacioModeCalcul)
+      loadFactures()
+    } catch (err: any) {
+      setTancarLiquidacioModal(prev => (prev ? { ...prev, saving: false } : null))
+      showNotify('error', err.response?.data?.error || 'Error tancant la liquidació')
+    }
+  }
+
+  const handleReobrirLiquidacio = (liqId: string, coachNom: string, mes: string) => {
+    setConfirmDialog({
+      isOpen: true,
+      title: 'Reobrir Liquidació Tancada',
+      message: `Vols reobrir la liquidació de ${coachNom} (${mes})? Les factures vinculades tornaran a quedar amb el flag "liquidada = No" per permetre'n modificacions o recàlculs.`,
+      confirmText: 'Sí, Reobrir Liquidació',
+      cancelText: 'Cancel·lar',
+      variant: 'warning',
+      onConfirm: async () => {
+        try {
+          await reobrirFinLiquidacioEntrenador(liqId)
+          showNotify('success', 'Liquidació reoberta i factures desmarcades')
+          await loadLiquidacio(liquidacioMes, liquidacioModeCalcul)
+          loadFactures()
+        } catch (err: any) {
+          showNotify('error', err.response?.data?.error || 'Error reobrint la liquidació')
+        } finally {
+          setConfirmDialog(null)
+        }
+      }
+    })
   }
 
   const applyQuickDatePreset = (
@@ -2372,13 +2455,17 @@ export const FinanceAdminPage: React.FC = () => {
           if (vendesStatusFilter === 'parcial' && f.estat_cobrament !== 'parcial') return false
           if (vendesStatusFilter === 'pagada' && f.estat_cobrament !== 'pagada') return false
           if (vendesStatusFilter === 'impagada' && f.estat_cobrament !== 'impagada') return false
+          if (vendesStatusFilter === 'liquidada' && !f.liquidada) return false
+          if (vendesStatusFilter === 'no_liquidada' && (f.estat_document !== 'emesa' || !!f.liquidada)) return false
           if (vendesDateFrom && f.data_emissio < vendesDateFrom) return false
           if (vendesDateTo && f.data_emissio > vendesDateTo) return false
           if (vendesClientId && f.client_id !== vendesClientId) return false
+          if (vendesEntrenadorId === '__none__' && f.entrenador_id) return false
+          if (vendesEntrenadorId && vendesEntrenadorId !== '__none__' && f.entrenador_id !== vendesEntrenadorId) return false
           if (vendesArticleId && f.article_id !== vendesArticleId) return false
           if (vendesSearch.trim()) {
             const q = vendesSearch.toLowerCase().trim()
-            const hay = `${f.numero_complet || ''} ${f.client_nom || ''} ${f.article_nom || ''} ${f.concepte || ''} ${f.descripcio_detall || ''}`.toLowerCase()
+            const hay = `${f.numero_complet || ''} ${f.client_nom || ''} ${f.entrenador_nom || ''} ${f.article_nom || ''} ${f.concepte || ''} ${f.descripcio_detall || ''}`.toLowerCase()
             if (!hay.includes(q)) return false
           }
           return true
@@ -2393,7 +2480,7 @@ export const FinanceAdminPage: React.FC = () => {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-lg font-bold text-slate-800">Llibre de Factures de Venda</h2>
-                <p className="text-xs text-slate-500 mt-0.5">Factures amb article vinculat, control d'import total vs pendent i pagaments parcials (Training Camps)</p>
+                <p className="text-xs text-slate-500 mt-0.5">Factures amb article vinculat, entrenador assignat, pagaments parcials i control de factures liquidades</p>
               </div>
               <button
                 onClick={openCreateFacturaModal}
@@ -2414,13 +2501,14 @@ export const FinanceAdminPage: React.FC = () => {
                   <button type="button" onClick={() => applyQuickDatePreset('this_month', setVendesDateFrom, setVendesDateTo)} className="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[11px]">Mes actual</button>
                   <button type="button" onClick={() => applyQuickDatePreset('last_month', setVendesDateFrom, setVendesDateTo)} className="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[11px]">Mes passat</button>
                   <button type="button" onClick={() => applyQuickDatePreset('this_year', setVendesDateFrom, setVendesDateTo)} className="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[11px]">Any actual</button>
-                  {(vendesDateFrom || vendesDateTo || vendesClientId || vendesArticleId || vendesSearch || vendesStatusFilter !== 'all') && (
+                  {(vendesDateFrom || vendesDateTo || vendesClientId || vendesEntrenadorId || vendesArticleId || vendesSearch || vendesStatusFilter !== 'all') && (
                     <button
                       type="button"
                       onClick={() => {
                         setVendesDateFrom('')
                         setVendesDateTo('')
                         setVendesClientId('')
+                        setVendesEntrenadorId('')
                         setVendesArticleId('')
                         setVendesSearch('')
                         setVendesStatusFilter('all')
@@ -2433,7 +2521,7 @@ export const FinanceAdminPage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5">
                 <div>
                   <label className="text-[10px] uppercase font-bold text-slate-400">Emissió des de</label>
                   <input type="date" value={vendesDateFrom} onChange={e => setVendesDateFrom(e.target.value)} className="w-full mt-0.5 p-1.5 border border-slate-200 rounded-lg bg-white" />
@@ -2447,6 +2535,14 @@ export const FinanceAdminPage: React.FC = () => {
                   <select value={vendesClientId} onChange={e => setVendesClientId(e.target.value)} className="w-full mt-0.5 p-1.5 border border-slate-200 rounded-lg bg-white">
                     <option value="">Tots els clients</option>
                     {clients.map(c => <option key={c.id} value={c.id}>{c.nom_fiscal}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-[10px] uppercase font-bold text-slate-400">Entrenador</label>
+                  <select value={vendesEntrenadorId} onChange={e => setVendesEntrenadorId(e.target.value)} className="w-full mt-0.5 p-1.5 border border-slate-200 rounded-lg bg-white">
+                    <option value="">Tots els entrenadors</option>
+                    {entrenadorsList.map(en => <option key={en.id} value={en.id}>{en.nom}</option>)}
+                    <option value="__none__">Sense entrenador</option>
                   </select>
                 </div>
                 <div>
@@ -2479,6 +2575,8 @@ export const FinanceAdminPage: React.FC = () => {
                     { id: 'parcial', label: `Parcials (${factures.filter(f => f.estat_cobrament === 'parcial').length})` },
                     { id: 'pagada', label: `Pagades (${factures.filter(f => f.estat_cobrament === 'pagada').length})` },
                     { id: 'impagada', label: `Impagades (${factures.filter(f => f.estat_cobrament === 'impagada').length})` },
+                    { id: 'liquidada', label: `🔒 Liquidades (${factures.filter(f => f.liquidada).length})` },
+                    { id: 'no_liquidada', label: `Pend. Liquidar (${factures.filter(f => f.estat_document === 'emesa' && !f.liquidada).length})` },
                     { id: 'esborrany', label: `Esborranys (${factures.filter(f => f.estat_document === 'esborrany').length})` }
                   ].map(st => (
                     <button
@@ -2513,17 +2611,17 @@ export const FinanceAdminPage: React.FC = () => {
 
             <div className="glass-card overflow-hidden">
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs min-w-[920px]">
+                <table className="w-full text-left text-xs min-w-[1040px]">
                   <thead>
                     <tr className="border-b border-border-light text-slate-400 uppercase text-[10px] font-bold bg-slate-50/50">
                       <th className="py-2.5 px-4">Núm. Factura</th>
                       <th className="py-2.5 px-4">Client</th>
+                      <th className="py-2.5 px-3">Entrenador</th>
                       <th className="py-2.5 px-4">Article & Concepte</th>
-                      <th className="py-2.5 px-4 text-right">Base + IVA</th>
-                      <th className="py-2.5 px-4 text-right">Import Total</th>
-                      <th className="py-2.5 px-4 text-right">Pendent</th>
-                      <th className="py-2.5 px-4">Dates</th>
-                      <th className="py-2.5 px-4">Estat</th>
+                      <th className="py-2.5 px-3 text-right">Import Total</th>
+                      <th className="py-2.5 px-3 text-right">Pendent</th>
+                      <th className="py-2.5 px-3">Dates</th>
+                      <th className="py-2.5 px-3">Estat & Liquidació</th>
                       <th className="py-2.5 px-4 text-right">Accions</th>
                     </tr>
                   </thead>
@@ -2540,22 +2638,43 @@ export const FinanceAdminPage: React.FC = () => {
                       const isParcial = f.estat_cobrament === 'parcial'
                       const isImpagada = f.estat_cobrament === 'impagada'
                       const isCompensada = f.estat_cobrament === 'compensada'
+                      const isLiquidada = !!f.liquidada
                       const numDisplay = f.numero_complet || 'ESBORRANY'
                       const cobrat = f.import_cobrat ?? (isPagada ? f.total_factura : 0)
                       const pendent = f.import_pendent ?? (isPagada || isCompensada ? 0 : f.total_factura)
 
                       return (
-                        <tr key={f.id} className="hover:bg-slate-50/60">
+                        <tr key={f.id} className={`hover:bg-slate-50/60 ${isLiquidada ? 'bg-indigo-50/20' : ''}`}>
                           <td className="py-3 px-4">
                             <div className="font-bold text-slate-900 flex items-center gap-1">
                               {f.tipus_factura === 'R1' && <span className="text-[10px] bg-red-100 text-red-800 px-1.5 py-0.5 rounded font-black">R</span>}
                               {numDisplay}
                             </div>
-                            <div className="text-[10px] text-slate-400">{f.unitat_negoci_nom}{f.entrenador_nom ? ` · ${f.entrenador_nom}` : ''}</div>
+                            <div className="text-[10px] text-slate-400">{f.unitat_negoci_nom}</div>
                           </td>
                           <td className="py-3 px-4">
                             <div className="font-bold text-slate-800">{f.client_nom}</div>
                             <div className="text-[10px] text-slate-400">{f.client_nif || 'Sense NIF'}</div>
+                          </td>
+                          <td className="py-3 px-3">
+                            {isLiquidada ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-bold" title="Factura ja liquidada: l'entrenador no es pot modificar">
+                                <Lock className="w-3 h-3 text-indigo-600" />
+                                {f.entrenador_nom || 'Sense entrenador'}
+                              </span>
+                            ) : (
+                              <select
+                                value={f.entrenador_id || ''}
+                                onChange={e => handleChangeFacturaEntrenador(f.id, e.target.value)}
+                                className="p-1.5 rounded-lg border border-slate-200 bg-white text-[11px] font-bold text-slate-800 max-w-[140px]"
+                                title="Assignar o canviar entrenador d'aquesta factura"
+                              >
+                                <option value="">Sense entrenador</option>
+                                {entrenadorsList.map(en => (
+                                  <option key={en.id} value={en.id}>{en.nom}</option>
+                                ))}
+                              </select>
+                            )}
                           </td>
                           <td className="py-3 px-4 text-slate-700 max-w-xs">
                             {f.article_nom && (
@@ -2566,12 +2685,11 @@ export const FinanceAdminPage: React.FC = () => {
                             <div className="font-semibold text-slate-800 truncate">{f.concepte}</div>
                             {f.descripcio_detall && <div className="text-[10px] text-slate-400 truncate">{f.descripcio_detall}</div>}
                           </td>
-                          <td className="py-3 px-4 text-right text-[11px] text-slate-500 font-mono">
-                            <div>{f.base_imposable.toFixed(2)} €</div>
-                            <div className="text-[10px] text-slate-400">+{f.iva_import.toFixed(2)} € IVA</div>
+                          <td className="py-3 px-3 text-right font-mono">
+                            <div className="font-black text-slate-900">{f.total_factura.toFixed(2)} €</div>
+                            <div className="text-[10px] text-slate-400">Base: {f.base_imposable.toFixed(2)} €</div>
                           </td>
-                          <td className="py-3 px-4 text-right font-black text-slate-900 font-mono">{f.total_factura.toFixed(2)} €</td>
-                          <td className="py-3 px-4 text-right font-mono">
+                          <td className="py-3 px-3 text-right font-mono">
                             <div className={`font-black ${pendent > 0 ? 'text-amber-700' : 'text-emerald-700'}`}>
                               {pendent.toFixed(2)} €
                             </div>
@@ -2579,32 +2697,55 @@ export const FinanceAdminPage: React.FC = () => {
                               <div className="text-[10px] text-indigo-700 font-bold">Cobrat: {cobrat.toFixed(2)} €</div>
                             )}
                           </td>
-                          <td className="py-3 px-4 text-[11px] text-slate-500 whitespace-nowrap">
+                          <td className="py-3 px-3 text-[11px] text-slate-500 whitespace-nowrap">
                             <div>Emissió: {f.data_emissio}</div>
                             <div>Venc: {f.data_venciment}</div>
                           </td>
-                          <td className="py-3 px-4">
-                            {!isEmesa ? (
-                              <span className="bg-amber-100 text-amber-800 text-[10px] font-bold px-2 py-0.5 rounded-full">Esborrany</span>
-                            ) : isPagada ? (
-                              <span className="bg-emerald-100 text-emerald-800 text-[10px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1 w-fit">
-                                <CheckCircle2 className="w-3 h-3" /> Pagada
-                              </span>
-                            ) : isParcial ? (
-                              <span className="bg-indigo-100 text-indigo-800 text-[10px] font-bold px-2 py-0.5 rounded-full w-fit inline-block">
-                                Parcial
-                              </span>
-                            ) : isCompensada ? (
-                              <span className="bg-slate-200 text-slate-700 text-[10px] font-bold px-2 py-0.5 rounded-full w-fit inline-block">
-                                Compensada
-                              </span>
-                            ) : isImpagada ? (
-                              <span className="bg-rose-100 text-rose-800 text-[10px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1 w-fit">
-                                <AlertCircle className="w-3 h-3" /> Impagada
-                              </span>
-                            ) : (
-                              <span className="bg-blue-50 text-blue-800 text-[10px] font-bold px-2 py-0.5 rounded-full">Pendent</span>
-                            )}
+                          <td className="py-3 px-3">
+                            <div className="flex flex-col gap-1 items-start">
+                              {!isEmesa ? (
+                                <span className="bg-amber-100 text-amber-800 text-[10px] font-bold px-2 py-0.5 rounded-full">Esborrany</span>
+                              ) : isPagada ? (
+                                <span className="bg-emerald-100 text-emerald-800 text-[10px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1 w-fit">
+                                  <CheckCircle2 className="w-3 h-3" /> Pagada
+                                </span>
+                              ) : isParcial ? (
+                                <span className="bg-indigo-100 text-indigo-800 text-[10px] font-bold px-2 py-0.5 rounded-full w-fit inline-block">
+                                  Parcial
+                                </span>
+                              ) : isCompensada ? (
+                                <span className="bg-slate-200 text-slate-700 text-[10px] font-bold px-2 py-0.5 rounded-full w-fit inline-block">
+                                  Compensada
+                                </span>
+                              ) : isImpagada ? (
+                                <span className="bg-rose-100 text-rose-800 text-[10px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1 w-fit">
+                                  <AlertCircle className="w-3 h-3" /> Impagada
+                                </span>
+                              ) : (
+                                <span className="bg-blue-50 text-blue-800 text-[10px] font-bold px-2 py-0.5 rounded-full">Pendent</span>
+                              )}
+
+                              {isEmesa && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleFacturaLiquidada(f)}
+                                  title={isLiquidada ? 'Factura marcada com a liquidada (clic per desmarcar)' : 'Marcar factura com a liquidada manualment'}
+                                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold border inline-flex items-center gap-1 transition-colors ${
+                                    isLiquidada
+                                      ? 'bg-indigo-100 text-indigo-900 border-indigo-300 hover:bg-indigo-200'
+                                      : 'bg-slate-50 text-slate-500 border-slate-200 hover:bg-slate-100'
+                                  }`}
+                                >
+                                  {isLiquidada ? (
+                                    <>
+                                      <Lock className="w-2.5 h-2.5" /> Liquidada
+                                    </>
+                                  ) : (
+                                    <span>No liquidada</span>
+                                  )}
+                                </button>
+                              )}
+                            </div>
                           </td>
                           <td className="py-3 px-4 text-right">
                             <div className="flex items-center justify-end gap-1.5">
@@ -3305,6 +3446,27 @@ export const FinanceAdminPage: React.FC = () => {
                 <Plus className="w-3.5 h-3.5" /> Nova Comissió
               </button>
 
+              {liquidacioData && liquidacioData.files.some(r => r.entrenador_id !== '__none__' && r.entrenador_id !== '__estructura__' && !r.liquidada) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const pendingRows = liquidacioData.files.filter(r => r.entrenador_id !== '__none__' && r.entrenador_id !== '__estructura__' && !r.liquidada)
+                    const sumPending = pendingRows.reduce((acc, r) => acc + (r.liquidacio_final || 0), 0)
+                    setTancarLiquidacioModal({
+                      entrenadorId: 'all',
+                      entrenadorNom: `Tots els entrenadors oberts (${pendingRows.length})`,
+                      importFinal: sumPending,
+                      dataLiquidacio: new Date().toISOString().split('T')[0],
+                      notes: `Liquidació mensual ${liquidacioMes}`
+                    })
+                  }}
+                  className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm text-xs font-bold flex items-center gap-1.5"
+                  title="Marcar totes les liquidacions obertes d'aquest mes com a fetes i marcar factures cobrades com a liquidades"
+                >
+                  <Lock className="w-3.5 h-3.5" /> Marcar Mes Liquidat
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={() => downloadAuthenticatedCsv(`/finances/liquidacio-entrenadors/csv?mes=${liquidacioMes}&mode_calcul=${liquidacioModeCalcul}`, `liquidacio_entrenadors_${liquidacioMes}_${liquidacioModeCalcul}.csv`)}
@@ -3314,6 +3476,27 @@ export const FinanceAdminPage: React.FC = () => {
               </button>
             </div>
           </div>
+
+          {liquidacioData && (liquidacioData.num_esborranys_mes || 0) > 0 && (
+            <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+                <span>
+                  Hi ha <strong>{liquidacioData.num_esborranys_mes} factures en esborrany (sense emetre)</strong> al mes {liquidacioMes}. Recorda emetre-les a Vendes perquè sumin a la liquidació.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setVendesStatusFilter('esborrany')
+                  setSearchParams({ tab: 'vendes' })
+                }}
+                className="px-2.5 py-1 rounded-lg bg-amber-200 hover:bg-amber-300 text-amber-950 font-bold text-[11px]"
+              >
+                Veure Esborranys →
+              </button>
+            </div>
+          )}
 
           {/* Panell de Jerarquia de Comissions Directament a Liquidació */}
           <div className="glass-card p-4 border border-purple-200/80 bg-purple-50/30">
@@ -3433,7 +3616,7 @@ export const FinanceAdminPage: React.FC = () => {
 
           <div className="glass-card overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs min-w-[1060px]">
+              <table className="w-full text-left text-xs min-w-[1160px]">
                 <thead>
                   <tr className="bg-slate-50 border-b border-border text-slate-500 uppercase text-[10px] font-bold">
                     <th className="py-3 px-4">Entrenador / Destí</th>
@@ -3444,20 +3627,21 @@ export const FinanceAdminPage: React.FC = () => {
                     <th className="py-3 px-3 text-right">Net s/ Cobrat</th>
                     <th className="py-3 px-3 text-right text-rose-700">(-) Com. Cedida</th>
                     <th className="py-3 px-3 text-right text-emerald-700">(+) Com. Rebuda</th>
-                    <th className="py-3 px-4 text-right bg-indigo-50/70 text-indigo-950">Liquidació Final</th>
+                    <th className="py-3 px-3 text-right bg-indigo-50/70 text-indigo-950">Liquidació Final</th>
+                    <th className="py-3 px-4 text-right">Estat Liquidació</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border font-medium">
                   {liquidacioLoading ? (
                     <tr>
-                      <td colSpan={9} className="py-12 text-center text-slate-400">
+                      <td colSpan={10} className="py-12 text-center text-slate-400">
                         <RefreshCw className="w-6 h-6 animate-spin mx-auto text-indigo-600 mb-2" />
                         Calculant liquidació i comissions del mes {liquidacioMes}...
                       </td>
                     </tr>
                   ) : !liquidacioData || liquidacioData.files.length === 0 ? (
                     <tr>
-                      <td colSpan={9} className="py-12 text-center text-slate-400">
+                      <td colSpan={10} className="py-12 text-center text-slate-400">
                         No hi ha dades per al mes seleccionat.
                       </td>
                     </tr>
@@ -3471,12 +3655,15 @@ export const FinanceAdminPage: React.FC = () => {
                     const hasRebudaRule = (row.detall_comissions || []).some(d => d.direccio === 'rebuda')
                     const liqFinal = row.liquidacio_final !== undefined ? row.liquidacio_final : row.net_sobre_cobrat
                     const numComissions = row.detall_comissions?.length || 0
+                    const isRealCoach = row.entrenador_id !== '__none__' && row.entrenador_id !== '__estructura__'
                     return (
                       <React.Fragment key={row.entrenador_id}>
                         <tr
                           onClick={() => setExpandedLiquidacioCoach(prev => ({ ...prev, [row.entrenador_id]: !prev[row.entrenador_id] }))}
                           className={`cursor-pointer hover:bg-slate-50/80 transition-colors ${
-                            row.entrenador_id === '__estructura__'
+                            row.liquidada
+                              ? 'bg-emerald-50/20'
+                              : row.entrenador_id === '__estructura__'
                               ? 'bg-purple-50/30'
                               : row.entrenador_id === '__none__'
                               ? 'bg-slate-50/40'
@@ -3487,16 +3674,21 @@ export const FinanceAdminPage: React.FC = () => {
                             <div className="flex items-center gap-2">
                               {isExpanded ? <ChevronDown className="w-4 h-4 text-indigo-600 shrink-0" /> : <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />}
                               <div>
-                                <div className="font-bold text-slate-900 flex items-center gap-1.5">
+                                <div className="font-bold text-slate-900 flex items-center gap-1.5 flex-wrap">
                                   <span>{row.entrenador_nom}</span>
                                   {numComissions > 0 && (
                                     <span className="px-1.5 py-0.2 rounded-full text-[9px] font-bold bg-purple-100 text-purple-800">
                                       {numComissions} regles com.
                                     </span>
                                   )}
+                                  {(row.num_esborranys || 0) > 0 && (
+                                    <span className="px-1.5 py-0.2 rounded-full text-[9px] font-bold bg-amber-100 text-amber-900 border border-amber-300">
+                                      ⚠️ {row.num_esborranys} esborrany(s) ({(row.import_esborranys || 0).toFixed(2)} €)
+                                    </span>
+                                  )}
                                 </div>
                                 <div className="text-[10px] text-slate-400">
-                                  {row.num_factures_venda} vendes · {row.num_compres_despeses} compres/despeses
+                                  {row.num_factures_venda} vendes ({row.num_factures_liquidades || 0} liq.) · {row.num_compres_despeses} compres/despeses
                                 </div>
                               </div>
                             </div>
@@ -3523,7 +3715,7 @@ export const FinanceAdminPage: React.FC = () => {
                             ) : (
                               <span className="text-slate-300">—</span>
                             )}
-                            {comCedidaPrev > comCedida + 0.009 && (
+                            {!row.liquidada && comCedidaPrev > comCedida + 0.009 && (
                               <div className="text-[10px] text-amber-700 font-semibold" title="Comissió prevista quan es cobrin les factures pendents">
                                 Prev: -{comCedidaPrev.toFixed(2)} €
                               </div>
@@ -3537,24 +3729,59 @@ export const FinanceAdminPage: React.FC = () => {
                             ) : (
                               <span className="text-slate-300">—</span>
                             )}
-                            {comRebudaPrev > comRebuda + 0.009 && (
+                            {!row.liquidada && comRebudaPrev > comRebuda + 0.009 && (
                               <div className="text-[10px] text-amber-700 font-semibold" title="Comissió prevista quan es cobrin les factures pendents">
                                 Prev: +{comRebudaPrev.toFixed(2)} €
                               </div>
                             )}
                           </td>
-                          <td className="py-3.5 px-4 text-right bg-indigo-50/40">
+                          <td className="py-3.5 px-3 text-right bg-indigo-50/40">
                             <span className={`font-mono font-black text-sm px-2.5 py-1 rounded-lg ${
                               liqFinal >= 0 ? 'bg-indigo-100 text-indigo-950' : 'bg-rose-100 text-rose-900'
                             }`}>
                               {liqFinal.toFixed(2)} €
                             </span>
                           </td>
+                          <td className="py-3.5 px-4 text-right" onClick={e => e.stopPropagation()}>
+                            {!isRealCoach ? (
+                              <span className="text-[10px] text-slate-400">Estructura</span>
+                            ) : row.liquidada ? (
+                              <div className="inline-flex flex-col items-end gap-1">
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 inline-flex items-center gap-1">
+                                  <Lock className="w-2.5 h-2.5" /> Feta ({row.data_liquidacio})
+                                </span>
+                                {row.liquidacio_id && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleReobrirLiquidacio(row.liquidacio_id!, row.entrenador_nom, liquidacioMes)}
+                                    className="text-[10px] font-bold text-slate-500 hover:text-rose-700 inline-flex items-center gap-0.5"
+                                    title="Reobrir liquidació i desmarcar factures"
+                                  >
+                                    <RotateCcw className="w-2.5 h-2.5" /> Reobrir
+                                  </button>
+                                )}
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setTancarLiquidacioModal({
+                                  entrenadorId: row.entrenador_id,
+                                  entrenadorNom: row.entrenador_nom,
+                                  importFinal: liqFinal,
+                                  dataLiquidacio: new Date().toISOString().split('T')[0],
+                                  notes: ''
+                                })}
+                                className="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-bold inline-flex items-center gap-1 transition-colors"
+                              >
+                                <CheckCircle2 className="w-3 h-3 text-emerald-600" /> Marcar Feta
+                              </button>
+                            )}
+                          </td>
                         </tr>
 
                         {isExpanded && (
                           <tr className="bg-slate-50/70">
-                            <td colSpan={9} className="p-4 space-y-3">
+                            <td colSpan={10} className="p-4 space-y-3">
                               {/* 1. Taula agrupada per Article */}
                               <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
                                 <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
@@ -3737,6 +3964,74 @@ export const FinanceAdminPage: React.FC = () => {
                 </tbody>
               </table>
             </div>
+          </div>
+
+          {/* Històric / Taula de Liquidacions Fetes (fin_liquidacions_entrenador) */}
+          <div className="glass-card overflow-hidden">
+            <div className="p-4 bg-slate-50 border-b border-border flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
+                  <Lock className="w-4 h-4 text-emerald-600" />
+                  Registre de Liquidacions Fetes ({liquidacioData?.liquidacions_tancades?.length || 0})
+                </h3>
+                <p className="text-[11px] text-slate-500">
+                  Històric immutable de liquidacions d'entrenadors marcades com a fetes (amb factures bloquejades com a liquidades).
+                </p>
+              </div>
+            </div>
+
+            {!liquidacioData?.liquidacions_tancades || liquidacioData.liquidacions_tancades.length === 0 ? (
+              <div className="p-6 text-center text-xs text-slate-400">
+                Encara no s'ha registrat cap liquidació com a feta. Fes clic a <strong>"Marcar Feta"</strong> a qualsevol entrenador o a <strong>"Marcar Mes Liquidat"</strong>.
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs min-w-[900px]">
+                  <thead className="bg-slate-50/60 border-b border-slate-100 text-slate-400 uppercase text-[10px] font-bold">
+                    <tr>
+                      <th className="py-2.5 px-4">Mes</th>
+                      <th className="py-2.5 px-3">Entrenador</th>
+                      <th className="py-2.5 px-3">Data Tancament</th>
+                      <th className="py-2.5 px-3 text-center">Fact. Liq.</th>
+                      <th className="py-2.5 px-3 text-right">Cobrat</th>
+                      <th className="py-2.5 px-3 text-right">Comprat</th>
+                      <th className="py-2.5 px-3 text-right">Com. Cedida / Rebuda</th>
+                      <th className="py-2.5 px-3 text-right">Liquidació Final</th>
+                      <th className="py-2.5 px-3">Notes</th>
+                      <th className="py-2.5 px-4 text-right">Acció</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 font-medium">
+                    {liquidacioData.liquidacions_tancades.map(lt => (
+                      <tr key={lt.id} className="hover:bg-slate-50/60">
+                        <td className="py-2.5 px-4 font-mono font-bold text-indigo-800">{lt.mes}</td>
+                        <td className="py-2.5 px-3 font-bold text-slate-900">{lt.entrenador_nom}</td>
+                        <td className="py-2.5 px-3 font-mono text-slate-600">{lt.data_liquidacio}</td>
+                        <td className="py-2.5 px-3 text-center font-mono text-slate-600">{lt.num_factures_liquidades}</td>
+                        <td className="py-2.5 px-3 text-right font-mono text-emerald-700 font-bold">{lt.cobrat.toFixed(2)} €</td>
+                        <td className="py-2.5 px-3 text-right font-mono text-rose-700">{lt.comprat > 0 ? `-${lt.comprat.toFixed(2)} €` : '0.00 €'}</td>
+                        <td className="py-2.5 px-3 text-right font-mono text-[11px]">
+                          <span className="text-rose-700">-{lt.comissio_cedida.toFixed(2)} €</span>
+                          <span className="text-slate-400"> / </span>
+                          <span className="text-emerald-700">+{lt.comissio_rebuda.toFixed(2)} €</span>
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono font-black text-indigo-950">{lt.liquidacio_final.toFixed(2)} €</td>
+                        <td className="py-2.5 px-3 text-slate-500 truncate max-w-[180px]">{lt.notes || '—'}</td>
+                        <td className="py-2.5 px-4 text-right">
+                          <button
+                            type="button"
+                            onClick={() => handleReobrirLiquidacio(lt.id, lt.entrenador_nom, lt.mes)}
+                            className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-rose-50 text-slate-600 hover:text-rose-700 text-[11px] font-bold inline-flex items-center gap-1"
+                          >
+                            <RotateCcw className="w-3 h-3" /> Reobrir
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -6906,6 +7201,82 @@ export const FinanceAdminPage: React.FC = () => {
                 Tancar Previsualització
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL MARCAR LIQUIDACIÓ COM A FETA */}
+      {tancarLiquidacioModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
+                  <Lock className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-base text-slate-900">Marcar Liquidació com a Feta</h3>
+                  <p className="text-xs text-slate-500">Mes {liquidacioMes} · {liquidacioModeCalcul === 'base' ? 'Base sense IVA' : 'Total IVA inclòs'}</p>
+                </div>
+              </div>
+              <button onClick={() => setTancarLiquidacioModal(null)}><X className="w-5 h-5 text-slate-400" /></button>
+            </div>
+
+            <form onSubmit={handleConfirmTancarLiquidacio} className="space-y-4 text-xs">
+              <div className="p-3.5 rounded-xl bg-indigo-50/70 border border-indigo-200 space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-slate-600">Entrenador(s):</span>
+                  <span className="font-black text-slate-900">{tancarLiquidacioModal.entrenadorNom}</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-slate-600">Import Liquidació Final:</span>
+                  <span className="font-mono font-black text-base text-indigo-950">{tancarLiquidacioModal.importFinal.toFixed(2)} €</span>
+                </div>
+                <p className="text-[11px] text-indigo-800 pt-1 border-t border-indigo-200/60">
+                  Es registrarà la liquidació a la taula de liquidacions tancades i totes les factures cobrades incloses quedaran marcades amb <strong>Liquidada = Sí</strong>.
+                </p>
+              </div>
+
+              <div>
+                <label className="font-bold text-slate-700">Data de liquidació / pagament *</label>
+                <input
+                  type="date"
+                  required
+                  value={tancarLiquidacioModal.dataLiquidacio}
+                  onChange={e => setTancarLiquidacioModal({ ...tancarLiquidacioModal, dataLiquidacio: e.target.value })}
+                  className="w-full mt-1 p-2 border rounded-xl font-mono"
+                />
+              </div>
+
+              <div>
+                <label className="font-bold text-slate-700">Notes o referència de pagament</label>
+                <input
+                  type="text"
+                  placeholder="Ex: Transferència liquidació novembre..."
+                  value={tancarLiquidacioModal.notes}
+                  onChange={e => setTancarLiquidacioModal({ ...tancarLiquidacioModal, notes: e.target.value })}
+                  className="w-full mt-1 p-2 border rounded-xl"
+                />
+              </div>
+
+              <div className="pt-3 border-t flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setTancarLiquidacioModal(null)}
+                  className="px-4 py-2 bg-slate-100 text-slate-700 font-bold rounded-xl"
+                >
+                  Cancel·lar
+                </button>
+                <button
+                  type="submit"
+                  disabled={tancarLiquidacioModal.saving}
+                  className="btn-primary py-2 px-4 bg-emerald-600 hover:bg-emerald-700 font-bold flex items-center gap-1.5"
+                >
+                  <Lock className="w-3.5 h-3.5" />
+                  {tancarLiquidacioModal.saving ? 'Guardant...' : 'Confirmar Liquidació Feta'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

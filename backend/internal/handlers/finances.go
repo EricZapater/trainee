@@ -1139,6 +1139,77 @@ func (h *FinancesHandler) GetLiquidacioEntrenadors(c *gin.Context) {
 	c.JSON(http.StatusOK, res)
 }
 
+func (h *FinancesHandler) ListLiquidacionsTancades(c *gin.Context) {
+	mes := c.Query("mes")
+	res, err := h.Store.ListFinLiquidacionsTancades(c.Request.Context(), mes)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, res)
+}
+
+func (h *FinancesHandler) TancarLiquidacioEntrenador(c *gin.Context) {
+	var req models.TancarLiquidacioEntrenadorRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	var createdBy *string
+	if uID := c.GetString("user_id"); uID != "" {
+		createdBy = &uID
+	}
+	res, err := h.Store.TancarFinLiquidacioEntrenador(c.Request.Context(), req, createdBy)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, res)
+}
+
+func (h *FinancesHandler) ReobrirLiquidacioEntrenador(c *gin.Context) {
+	id := c.Param("id")
+	if err := h.Store.ReobrirFinLiquidacioEntrenador(c.Request.Context(), id); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"message": "liquidació reoberta i factures desmarcades com a liquidades"})
+}
+
+func (h *FinancesHandler) UpdateFacturaVendaEntrenador(c *gin.Context) {
+	id := c.Param("id")
+	var req struct {
+		EntrenadorID *string `json:"entrenador_id"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	res, err := h.Store.UpdateFacturaVendaEntrenador(c.Request.Context(), id, req.EntrenadorID)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, res)
+}
+
+func (h *FinancesHandler) ToggleFacturaVendaLiquidada(c *gin.Context) {
+	id := c.Param("id")
+	var req struct {
+		Liquidada bool `json:"liquidada"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	res, err := h.Store.ToggleFacturaVendaLiquidada(c.Request.Context(), id, req.Liquidada)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, res)
+}
+
 func (h *FinancesHandler) ExportLiquidacioEntrenadorsCSV(c *gin.Context) {
 	mes := c.Query("mes")
 	if mes == "" {

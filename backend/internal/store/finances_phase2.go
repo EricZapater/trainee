@@ -2,12 +2,49 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"math"
 	"sort"
+	"time"
 
 	"trainee-backend/internal/models"
 )
+
+func (s *PostgresStore) UpdateFacturaVendaEntrenador(ctx context.Context, id string, entrenadorID *string) (*models.FinFacturaVenda, error) {
+	var liquidada bool
+	err := s.pool.QueryRow(ctx, `SELECT COALESCE(liquidada, FALSE) FROM fin_factures_venda WHERE id = $1`, id).Scan(&liquidada)
+	if err != nil {
+		return nil, err
+	}
+	if liquidada {
+		return nil, fmt.Errorf("no es pot canviar l'entrenador d'una factura que ja està marcada com a liquidada")
+	}
+	_, err = s.pool.Exec(ctx, `
+		UPDATE fin_factures_venda
+		SET entrenador_id = $1, updated_at = now()
+		WHERE id = $2
+	`, nullableUUID(entrenadorID), id)
+	if err != nil {
+		return nil, err
+	}
+	return s.GetFinFacturaVendaByID(ctx, id)
+}
+
+func (s *PostgresStore) ToggleFacturaVendaLiquidada(ctx context.Context, id string, liquidada bool) (*models.FinFacturaVenda, error) {
+	_, err := s.pool.Exec(ctx, `
+		UPDATE fin_factures_venda
+		SET liquidada = $1,
+		    liquidada_at = CASE WHEN $1 THEN now() ELSE NULL END,
+		    liquidacio_id = CASE WHEN $1 THEN liquidacio_id ELSE NULL END,
+		    updated_at = now()
+		WHERE id = $2
+	`, liquidada, id)
+	if err != nil {
+		return nil, err
+	}
+	return s.GetFinFacturaVendaByID(ctx, id)
+}
 
 // ============================================================
 // 1. Cobraments Parcials i Saldos de Factura de Venda
@@ -444,7 +481,7 @@ func (s *PostgresStore) GetFinLiquidacioEntrenadors(ctx context.Context, mes, mo
 		ruleVolumes[r.ID] = &ruleVolumeAcc{}
 	}
 
-	// 1. Vendes emeses del mes seleccionat (amb fallback d'entrenador des de fin_clients -> atletes -> entrenadors)
+	// 1. Vendes emeses del mes seleccionat (amb fallback d'entrenador i suport per factures endarrerides cobrades aquest mes)
 	rowsV, err := s.pool.Query(ctx, `
 		SELECT fv.unitat_negoci_id::text, COALESCE(un.comissionable, FALSE),
 		       fv.article_id::text, COALESCE(NULLIF(ar.nom, ''), 'Altres vendes sense article'),
@@ -453,6 +490,7 @@ func (s *PostgresStore) GetFinLiquidacioEntrenadors(ctx context.Context, mes, mo
 		           ELSE COALESCE(un.comissionable, FALSE)
 		       END,
 		       fv.estat_cobrament,
+		       COALESCE(fv.liquidada, FALSE),
 		       fv.base_imposable::float8, fv.total_factura::float8, fv.import_cobrat::float8, fv.import_pendent::float8,
 		       en.id::text, en.nom
 		FROM fin_factures_venda fv
@@ -465,7 +503,28 @@ func (s *PostgresStore) GetFinLiquidacioEntrenadors(ctx context.Context, mes, mo
 			OR en.usuari_id = COALESCE(fv.entrenador_id, atl.entrenador_id)
 		)
 		WHERE fv.estat_document = 'emesa'
-		  AND TO_CHAR(fv.data_emissio, 'YYYY-MM') = $1
+		  AND (
+			  EXISTS (SELECT 1 FROM fin_liquidacions_entrenador fl WHERE fl.id = fv.liquidacio_id AND fl.mes = $1)
+			  OR (
+				  fv.liquidacio_id IS NULL
+				  AND (
+					  TO_CHAR(fv.data_emissio, 'YYYY-MM') = $1
+					  OR (
+						  COALESCE(fv.liquidada, FALSE) = FALSE
+						  AND fv.estat_cobrament = 'pagada'
+						  AND fv.data_conciliacio IS NOT NULL
+						  AND TO_CHAR(fv.data_conciliacio, 'YYYY-MM') = $1
+						  AND TO_CHAR(fv.data_emissio, 'YYYY-MM') < $1
+						  AND en.id IS NOT NULL
+						  AND EXISTS (
+							  SELECT 1 FROM fin_liquidacions_entrenador fl_prev
+							  WHERE fl_prev.entrenador_id = en.id
+							    AND fl_prev.mes = TO_CHAR(fv.data_emissio, 'YYYY-MM')
+						  )
+					  )
+				  )
+			  )
+		  )
 		ORDER BY ar.nom ASC NULLS LAST
 	`, mes)
 	if err != nil {
@@ -475,10 +534,10 @@ func (s *PostgresStore) GetFinLiquidacioEntrenadors(ctx context.Context, mes, mo
 
 	for rowsV.Next() {
 		var unID, artNom, estatCob string
-		var unComiss, isComiss bool
+		var unComiss, isComiss, isLiq bool
 		var artID, cID, cNom *string
 		var baseF, totalF, cobratTotal, pendentTotal float64
-		if err := rowsV.Scan(&unID, &unComiss, &artID, &artNom, &isComiss, &estatCob, &baseF, &totalF, &cobratTotal, &pendentTotal, &cID, &cNom); err != nil {
+		if err := rowsV.Scan(&unID, &unComiss, &artID, &artNom, &isComiss, &estatCob, &isLiq, &baseF, &totalF, &cobratTotal, &pendentTotal, &cID, &cNom); err != nil {
 			return nil, err
 		}
 
@@ -517,6 +576,9 @@ func (s *PostgresStore) GetFinLiquidacioEntrenadors(ctx context.Context, mes, mo
 
 		acc := getAcc(cID, cNom)
 		acc.row.NumFacturesVenda++
+		if isLiq {
+			acc.row.NumFacturesLiquidades++
+		}
 		acc.row.Venut += venutVal
 		acc.row.Cobrat += cobratVal
 
@@ -737,10 +799,54 @@ func (s *PostgresStore) GetFinLiquidacioEntrenadors(ctx context.Context, mes, mo
 	}
 
 	resp := &models.FinLiquidacioEntrenadorsResponse{
-		Mes:              mes,
-		ModeCalcul:       modeCalcul,
-		NumReglesActives: len(activeRules),
-		Files:            []models.FinLiquidacioEntrenadorRow{},
+		Mes:                  mes,
+		ModeCalcul:           modeCalcul,
+		NumReglesActives:     len(activeRules),
+		Files:                []models.FinLiquidacioEntrenadorRow{},
+		LiquidacionsTancades: []models.FinLiquidacioTancada{},
+	}
+
+	// 4B. Esborranys pendents d'emetre d'aquest mes (per avisar si alguna factura d'algun entrenador encara no s'ha emès)
+	rowsDraft, errDraft := s.pool.Query(ctx, `
+		SELECT fv.base_imposable::float8, fv.total_factura::float8, en.id::text, en.nom
+		FROM fin_factures_venda fv
+		LEFT JOIN fin_clients fc ON fc.id = fv.client_id
+		LEFT JOIN atletes atl ON atl.usuari_id = fc.usuari_id
+		LEFT JOIN entrenadors en ON (
+			en.id = COALESCE(fv.entrenador_id, atl.entrenador_id)
+			OR en.usuari_id = COALESCE(fv.entrenador_id, atl.entrenador_id)
+		)
+		WHERE fv.estat_document = 'esborrany'
+		  AND TO_CHAR(fv.data_emissio, 'YYYY-MM') = $1
+	`, mes)
+	if errDraft == nil {
+		defer rowsDraft.Close()
+		for rowsDraft.Next() {
+			var bD, tD float64
+			var cID, cNom *string
+			if err := rowsDraft.Scan(&bD, &tD, &cID, &cNom); err == nil {
+				acc := getAcc(cID, cNom)
+				acc.row.NumEsborranys++
+				if modeCalcul == "base" {
+					acc.row.ImportEsborranys += bD
+				} else {
+					acc.row.ImportEsborranys += tD
+				}
+				resp.NumEsborranysMes++
+			}
+		}
+	}
+
+	// 4C. Carregar liquidacions ja tancades d'aquest mes i històric recent
+	allClosed, errCl := s.ListFinLiquidacionsTancades(ctx, "")
+	closedByCoach := map[string]models.FinLiquidacioTancada{}
+	if errCl == nil {
+		resp.LiquidacionsTancades = allClosed
+		for _, lt := range allClosed {
+			if lt.Mes == mes {
+				closedByCoach[lt.EntrenadorID] = lt
+			}
+		}
 	}
 
 	sort.SliceStable(orderedIDs, func(i, j int) bool {
@@ -751,7 +857,7 @@ func (s *PostgresStore) GetFinLiquidacioEntrenadors(ctx context.Context, mes, mo
 	for _, key := range allKeys {
 		acc := byCoach[key]
 		r := acc.row
-		if key == "__none__" && r.NumFacturesVenda == 0 && r.NumCompresDespeses == 0 && len(r.DetallComissions) == 0 {
+		if key == "__none__" && r.NumFacturesVenda == 0 && r.NumCompresDespeses == 0 && r.NumEsborranys == 0 && len(r.DetallComissions) == 0 {
 			continue
 		}
 		for _, aKey := range acc.artOrder {
@@ -766,6 +872,7 @@ func (s *PostgresStore) GetFinLiquidacioEntrenadors(ctx context.Context, mes, mo
 			r.PerArticle = append(r.PerArticle, *g)
 		}
 
+		r.ImportEsborranys = roundCurrency(r.ImportEsborranys)
 		r.Venut = roundCurrency(r.Venut)
 		r.Cobrat = roundCurrency(r.Cobrat)
 		r.Pendent = roundCurrency(r.Pendent)
@@ -781,6 +888,29 @@ func (s *PostgresStore) GetFinLiquidacioEntrenadors(ctx context.Context, mes, mo
 		r.ComissioCedidaPrevista = roundCurrency(r.ComissioCedidaPrevista)
 		r.ComissioRebudaPrevista = roundCurrency(r.ComissioRebudaPrevista)
 		r.LiquidacioFinal = roundCurrency(r.NetSobreCobrat - r.ComissioCedida + r.ComissioRebuda)
+
+		// Si la liquidació d'aquest entrenador ja estava tancada/feta per a aquest mes, vincular estat i snapshot congelat
+		if lt, isClosed := closedByCoach[r.EntrenadorID]; isClosed {
+			if lt.ModeCalcul == modeCalcul && len(lt.SnapshotJSON) > 2 {
+				var frozen models.FinLiquidacioEntrenadorRow
+				if errU := json.Unmarshal(lt.SnapshotJSON, &frozen); errU == nil && frozen.EntrenadorID != "" {
+					frozen.NumEsborranys = r.NumEsborranys
+					frozen.ImportEsborranys = r.ImportEsborranys
+					r = &frozen
+				}
+			}
+			liqID := lt.ID
+			dLiq := lt.DataLiquidacio
+			impTancat := lt.LiquidacioFinal
+			r.Liquidada = true
+			r.LiquidacioID = &liqID
+			r.DataLiquidacio = &dLiq
+			r.ImportLiquidatTancat = &impTancat
+			r.NotesLiquidacio = lt.Notes
+			if lt.NumFacturesLiquidades > r.NumFacturesLiquidades {
+				r.NumFacturesLiquidades = lt.NumFacturesLiquidades
+			}
+		}
 
 		resp.TotalVenut += r.Venut
 		resp.TotalCobrat += r.Cobrat
@@ -805,6 +935,211 @@ func (s *PostgresStore) GetFinLiquidacioEntrenadors(ctx context.Context, mes, mo
 	resp.LiquidacioFinalGlobal = roundCurrency(resp.LiquidacioFinalGlobal)
 
 	return resp, nil
+}
+
+func (s *PostgresStore) ListFinLiquidacionsTancades(ctx context.Context, mes string) ([]models.FinLiquidacioTancada, error) {
+	query := `
+		SELECT fl.id, fl.mes, fl.entrenador_id, en.nom, fl.mode_calcul,
+		       fl.num_factures_liquidades,
+		       fl.venut::float8, fl.cobrat::float8, fl.pendent::float8, fl.impagat::float8,
+		       fl.comprat::float8, fl.net_sobre_cobrat::float8,
+		       fl.comissio_cedida::float8, fl.comissio_rebuda::float8, fl.liquidacio_final::float8,
+		       COALESCE(fl.snapshot_json, '{}'::jsonb),
+		       TO_CHAR(fl.data_liquidacio, 'YYYY-MM-DD'), fl.notes, fl.created_at
+		FROM fin_liquidacions_entrenador fl
+		JOIN entrenadors en ON en.id = fl.entrenador_id
+	`
+	args := []any{}
+	if mes != "" {
+		query += ` WHERE fl.mes = $1`
+		args = append(args, mes)
+	}
+	query += ` ORDER BY fl.mes DESC, fl.data_liquidacio DESC, en.nom ASC LIMIT 100`
+
+	rows, err := s.pool.Query(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	list := []models.FinLiquidacioTancada{}
+	for rows.Next() {
+		var it models.FinLiquidacioTancada
+		var snapBytes []byte
+		if err := rows.Scan(
+			&it.ID, &it.Mes, &it.EntrenadorID, &it.EntrenadorNom, &it.ModeCalcul,
+			&it.NumFacturesLiquidades,
+			&it.Venut, &it.Cobrat, &it.Pendent, &it.Impagat,
+			&it.Comprat, &it.NetSobreCobrat,
+			&it.ComissioCedida, &it.ComissioRebuda, &it.LiquidacioFinal,
+			&snapBytes,
+			&it.DataLiquidacio, &it.Notes, &it.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		if len(snapBytes) > 0 {
+			it.SnapshotJSON = json.RawMessage(snapBytes)
+		}
+		list = append(list, it)
+	}
+	return list, rows.Err()
+}
+
+func (s *PostgresStore) TancarFinLiquidacioEntrenador(ctx context.Context, req models.TancarLiquidacioEntrenadorRequest, createdBy *string) ([]models.FinLiquidacioTancada, error) {
+	modeCalcul := req.ModeCalcul
+	if modeCalcul != "base" {
+		modeCalcul = "total"
+	}
+	dataLiq := req.DataLiquidacio
+	if dataLiq == "" {
+		dataLiq = time.Now().Format("2006-01-02")
+	}
+
+	report, err := s.GetFinLiquidacioEntrenadors(ctx, req.Mes, modeCalcul)
+	if err != nil {
+		return nil, err
+	}
+
+	targets := []models.FinLiquidacioEntrenadorRow{}
+	for _, r := range report.Files {
+		if r.EntrenadorID == "__none__" || r.EntrenadorID == "__estructura__" {
+			continue
+		}
+		if req.EntrenadorID == "all" {
+			if !r.Liquidada {
+				targets = append(targets, r)
+			}
+		} else if r.EntrenadorID == req.EntrenadorID {
+			if r.Liquidada {
+				return nil, fmt.Errorf("la liquidació d'aquest entrenador pel mes %s ja està marcada com a feta", req.Mes)
+			}
+			targets = append(targets, r)
+		}
+	}
+
+	if len(targets) == 0 {
+		return nil, fmt.Errorf("no hi ha cap liquidació pendent de tancar per a la selecció indicada")
+	}
+
+	for _, r := range targets {
+		tx, err := s.pool.Begin(ctx)
+		if err != nil {
+			return nil, err
+		}
+
+		snapBytes, _ := json.Marshal(r)
+		var liqID string
+		err = tx.QueryRow(ctx, `
+			INSERT INTO fin_liquidacions_entrenador (
+				mes, entrenador_id, mode_calcul, num_factures_liquidades,
+				venut, cobrat, pendent, impagat, comprat, net_sobre_cobrat,
+				comissio_cedida, comissio_rebuda, liquidacio_final,
+				snapshot_json, data_liquidacio, notes, created_by
+			) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb,$15::date,$16,$17)
+			RETURNING id
+		`,
+			req.Mes, r.EntrenadorID, modeCalcul, r.NumFacturesLiquidades,
+			r.Venut, r.Cobrat, r.Pendent, r.Impagat, r.Comprat, r.NetSobreCobrat,
+			r.ComissioCedida, r.ComissioRebuda, r.LiquidacioFinal,
+			string(snapBytes), dataLiq, req.Notes, nullableUUID(createdBy),
+		).Scan(&liqID)
+		if err != nil {
+			_ = tx.Rollback(ctx)
+			return nil, err
+		}
+
+		// Marcar com a liquidada = TRUE totes les factures emeses i cobrades d'aquest entrenador incloses en aquest mes
+		tagV, err := tx.Exec(ctx, `
+			UPDATE fin_factures_venda fv
+			SET liquidada = TRUE,
+			    liquidacio_id = $1,
+			    liquidada_at = now(),
+			    entrenador_id = $2::uuid,
+			    updated_at = now()
+			FROM fin_clients fc
+			LEFT JOIN atletes atl ON atl.usuari_id = fc.usuari_id
+			LEFT JOIN entrenadors en ON (
+				en.id = COALESCE(fv.entrenador_id, atl.entrenador_id)
+				OR en.usuari_id = COALESCE(fv.entrenador_id, atl.entrenador_id)
+			)
+			WHERE fv.client_id = fc.id
+			  AND COALESCE(fv.liquidada, FALSE) = FALSE
+			  AND fv.estat_document = 'emesa'
+			  AND fv.estat_cobrament = 'pagada'
+			  AND en.id = $2::uuid
+			  AND (
+				  TO_CHAR(fv.data_emissio, 'YYYY-MM') = $3
+				  OR (fv.data_conciliacio IS NOT NULL AND TO_CHAR(fv.data_conciliacio, 'YYYY-MM') = $3 AND TO_CHAR(fv.data_emissio, 'YYYY-MM') < $3)
+			  )
+		`, liqID, r.EntrenadorID, req.Mes)
+		if err != nil {
+			_ = tx.Rollback(ctx)
+			return nil, err
+		}
+
+		numMarked := int(tagV.RowsAffected())
+		r.NumFacturesLiquidades += numMarked
+		r.Liquidada = true
+		r.LiquidacioID = &liqID
+		r.DataLiquidacio = &dataLiq
+		r.NotesLiquidacio = req.Notes
+		updatedSnap, _ := json.Marshal(r)
+
+		_, _ = tx.Exec(ctx, `
+			UPDATE fin_liquidacions_entrenador
+			SET num_factures_liquidades = $1, snapshot_json = $2::jsonb
+			WHERE id = $3
+		`, r.NumFacturesLiquidades, string(updatedSnap), liqID)
+
+		_, _ = tx.Exec(ctx, `
+			UPDATE fin_compres
+			SET liquidada = TRUE, liquidacio_id = $1, updated_at = now()
+			WHERE COALESCE(liquidada, FALSE) = FALSE
+			  AND entrenador_id = $2::uuid
+			  AND TO_CHAR(data_emissio, 'YYYY-MM') = $3
+		`, liqID, r.EntrenadorID, req.Mes)
+
+		if err := tx.Commit(ctx); err != nil {
+			return nil, err
+		}
+	}
+
+	return s.ListFinLiquidacionsTancades(ctx, req.Mes)
+}
+
+func (s *PostgresStore) ReobrirFinLiquidacioEntrenador(ctx context.Context, id string) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+
+	_, err = tx.Exec(ctx, `
+		UPDATE fin_factures_venda
+		SET liquidada = FALSE, liquidacio_id = NULL, liquidada_at = NULL, updated_at = now()
+		WHERE liquidacio_id = $1
+	`, id)
+	if err != nil {
+		_ = tx.Rollback(ctx)
+		return err
+	}
+
+	_, _ = tx.Exec(ctx, `
+		UPDATE fin_compres
+		SET liquidada = FALSE, liquidacio_id = NULL, updated_at = now()
+		WHERE liquidacio_id = $1
+	`, id)
+
+	tag, err := tx.Exec(ctx, `DELETE FROM fin_liquidacions_entrenador WHERE id = $1`, id)
+	if err != nil {
+		_ = tx.Rollback(ctx)
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		_ = tx.Rollback(ctx)
+		return fmt.Errorf("registre de liquidació no trobat")
+	}
+
+	return tx.Commit(ctx)
 }
 
 // ============================================================

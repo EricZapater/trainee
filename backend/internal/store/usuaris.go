@@ -310,7 +310,7 @@ func (s *PostgresStore) ReassignAtleta(ctx context.Context, atletaID, nouEntrena
 	_, _ = s.pool.Exec(ctx, `
 		UPDATE fin_factures_venda
 		SET entrenador_id = $1
-		WHERE estat_document = 'esborrany'
+		WHERE liquidada = FALSE
 		  AND client_id IN (
 			  SELECT fc.id FROM fin_clients fc
 			  JOIN atletes a ON a.usuari_id = fc.usuari_id

@@ -362,6 +362,8 @@ func main() {
 		financesRoutes.POST("/factures/:id/conciliar", financesHandler.ConciliarFacturaVenda)
 		financesRoutes.POST("/factures/:id/marcar-impagada", financesHandler.MarcarImpagadaFacturaVenda)
 		financesRoutes.POST("/factures/:id/abonament", financesHandler.CrearAbonamentFacturaVenda)
+		financesRoutes.PATCH("/factures/:id/entrenador", financesHandler.UpdateFacturaVendaEntrenador)
+		financesRoutes.PATCH("/factures/:id/liquidada", financesHandler.ToggleFacturaVendaLiquidada)
 		financesRoutes.GET("/factures/:id/cobraments", financesHandler.ListFacturaCobraments)
 		financesRoutes.POST("/factures/:id/cobraments", financesHandler.CreateFacturaCobrament)
 		financesRoutes.DELETE("/factures/:id/cobraments/:cobrament_id", financesHandler.DeleteFacturaCobrament)
@@ -395,6 +397,9 @@ func main() {
 		financesRoutes.DELETE("/comissions-entrenadors/:id", financesHandler.DeleteEntrenadorComissio)
 
 		financesRoutes.GET("/liquidacio-entrenadors", financesHandler.GetLiquidacioEntrenadors)
+		financesRoutes.GET("/liquidacio-entrenadors/tancades", financesHandler.ListLiquidacionsTancades)
+		financesRoutes.POST("/liquidacio-entrenadors/tancar", financesHandler.TancarLiquidacioEntrenador)
+		financesRoutes.DELETE("/liquidacio-entrenadors/:id", financesHandler.ReobrirLiquidacioEntrenador)
 		financesRoutes.GET("/liquidacio-entrenadors/csv", financesHandler.ExportLiquidacioEntrenadorsCSV)
 		financesRoutes.GET("/avisos-cobrament/preview", financesHandler.PreviewAvisosCobrament)
 		financesRoutes.POST("/avisos-cobrament/executar", financesHandler.ExecutarAvisosCobrament)
