@@ -1,0 +1,14 @@
+backend/internal/store/finances_phase2.go
+  h_42175f19913982 1053,1059-1075
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "b1a7cf79d4d8a0f0e5e0b4279c4a503786d54204",
+  "prompts": {},
+  "humans": {
+    "h_42175f19913982": {
+      "author": "Èric Zapater <ericzm@ext.inditex.com>"
+    }
+  }
+}
