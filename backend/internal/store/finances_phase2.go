@@ -1050,27 +1050,30 @@ func (s *PostgresStore) TancarFinLiquidacioEntrenador(ctx context.Context, req m
 
 		// Marcar com a liquidada = TRUE totes les factures emeses i cobrades d'aquest entrenador incloses en aquest mes
 		tagV, err := tx.Exec(ctx, `
-			UPDATE fin_factures_venda fv
+			UPDATE fin_factures_venda
 			SET liquidada = TRUE,
 			    liquidacio_id = $1,
 			    liquidada_at = now(),
 			    entrenador_id = $2::uuid,
 			    updated_at = now()
-			FROM fin_clients fc
-			LEFT JOIN atletes atl ON atl.usuari_id = fc.usuari_id
-			LEFT JOIN entrenadors en ON (
-				en.id = COALESCE(fv.entrenador_id, atl.entrenador_id)
-				OR en.usuari_id = COALESCE(fv.entrenador_id, atl.entrenador_id)
+			WHERE id IN (
+				SELECT fv2.id
+				FROM fin_factures_venda fv2
+				LEFT JOIN fin_clients fc ON fc.id = fv2.client_id
+				LEFT JOIN atletes atl ON atl.usuari_id = fc.usuari_id
+				LEFT JOIN entrenadors en ON (
+					en.id = COALESCE(fv2.entrenador_id, atl.entrenador_id)
+					OR en.usuari_id = COALESCE(fv2.entrenador_id, atl.entrenador_id)
+				)
+				WHERE COALESCE(fv2.liquidada, FALSE) = FALSE
+				  AND fv2.estat_document = 'emesa'
+				  AND fv2.estat_cobrament = 'pagada'
+				  AND en.id = $2::uuid
+				  AND (
+					  TO_CHAR(fv2.data_emissio, 'YYYY-MM') = $3
+					  OR (fv2.data_conciliacio IS NOT NULL AND TO_CHAR(fv2.data_conciliacio, 'YYYY-MM') = $3 AND TO_CHAR(fv2.data_emissio, 'YYYY-MM') < $3)
+				  )
 			)
-			WHERE fv.client_id = fc.id
-			  AND COALESCE(fv.liquidada, FALSE) = FALSE
-			  AND fv.estat_document = 'emesa'
-			  AND fv.estat_cobrament = 'pagada'
-			  AND en.id = $2::uuid
-			  AND (
-				  TO_CHAR(fv.data_emissio, 'YYYY-MM') = $3
-				  OR (fv.data_conciliacio IS NOT NULL AND TO_CHAR(fv.data_conciliacio, 'YYYY-MM') = $3 AND TO_CHAR(fv.data_emissio, 'YYYY-MM') < $3)
-			  )
 		`, liqID, r.EntrenadorID, req.Mes)
 		if err != nil {
 			_ = tx.Rollback(ctx)
