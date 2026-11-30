@@ -1,0 +1,36 @@
+backend/cmd/server/main.go
+  h_42175f19913982 414-423
+backend/internal/handlers/finances.go
+  h_42175f19913982 4,7,1448-1586
+backend/internal/models/finances.go
+  h_42175f19913982 956-1105
+backend/internal/store/finances_reconciliation.go
+  h_42175f19913982 1-1840
+backend/internal/store/finances_reconciliation_test.go
+  h_42175f19913982 1-40
+backend/internal/store/store.go
+  h_42175f19913982 289-298
+backend/migrations/000051_bank_reconciliation.down.sql
+  h_42175f19913982 1-8
+backend/migrations/000051_bank_reconciliation.up.sql
+  h_42175f19913982 1-50
+frontend-pre/src/api/finances.ts
+  h_42175f19913982 839-1011
+frontend-pre/src/components/BankReconciliationTab.tsx
+  h_42175f19913982 1-1902
+frontend-pre/src/components/Navbar.tsx
+  h_42175f19913982 33,89
+frontend-pre/src/pages/FinanceAdminPage.tsx
+  h_42175f19913982 4,117,121,133,155,1678-1703,1706-1719
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "15b6870ef7b1b8ae1c23a45fa502e5401db80b8e",
+  "prompts": {},
+  "humans": {
+    "h_42175f19913982": {
+      "author": "Èric Zapater <ericzm@ext.inditex.com>"
+    }
+  }
+}
