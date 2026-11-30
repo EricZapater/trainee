@@ -1,8 +1,10 @@
 package handlers
 
 import (
+	"context"
 	"encoding/csv"
 	"fmt"
+	"io"
 	"net/http"
 	"strconv"
 	"time"
@@ -1442,4 +1444,143 @@ func (h *FinancesHandler) PreviewAvisosCobrament(c *gin.Context) {
 			},
 		},
 	})
+}
+
+// ============================================================
+// Conciliació Bancària Semi-Automàtica (BBVA CSV + Àlies)
+// ============================================================
+
+func (h *FinancesHandler) ImportarMovimentsBancarisCSV(c *gin.Context) {
+	fileHeader, err := c.FormFile("file")
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "cal adjuntar el fitxer CSV de BBVA al camp 'file'"})
+		return
+	}
+	f, err := fileHeader.Open()
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "no s'ha pogut obrir el fitxer adjunt"})
+		return
+	}
+	defer f.Close()
+
+	raw, err := io.ReadAll(io.LimitReader(f, 10*1024*1024)) // màxim 10 MB
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "error llegint el contingut del fitxer CSV"})
+		return
+	}
+
+	res, err := h.Store.ImportarFinMovimentsBancarisCSV(c.Request.Context(), raw)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, res)
+}
+
+func (h *FinancesHandler) ListMovimentsBancaris(c *gin.Context) {
+	estat := c.Query("estat")
+	tipus := c.Query("tipus")
+	res, err := h.Store.ListFinMovimentsBancaris(c.Request.Context(), estat, tipus)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, res)
+}
+
+func (h *FinancesHandler) ConciliarMovimentBancari(c *gin.Context) {
+	id := c.Param("id")
+	var req models.ConciliarMovimentBancariRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	var uidPtr *string
+	if uid := c.GetString("user_id"); uid != "" {
+		uidPtr = &uid
+	}
+
+	mov, creds, err := h.Store.ConciliarFinMovimentBancari(c.Request.Context(), id, req, uidPtr)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	if creds != nil && h.Mail != nil {
+		go func(cr store.CreatedAthleteCredentials, sendCreds bool) {
+			if sendCreds {
+				_ = h.Mail.SendPasswordResetNotification(cr.Email, cr.Nom, cr.PlainPass, "ca")
+			}
+			if cr.EntrenadorID != "" {
+				if coachUser, errCU := h.Store.GetUsuariByEntrenadorID(context.Background(), cr.EntrenadorID); errCU == nil && coachUser != nil {
+					_ = h.Mail.SendNewAthleteNotification(coachUser.Email, coachUser.Nom, cr.Nom, coachUser.Idioma)
+				}
+			}
+		}(*creds, req.EnviarEmailBenvinguda)
+	}
+
+	c.JSON(http.StatusOK, mov)
+}
+
+func (h *FinancesHandler) ConciliarMovimentsVerdsBatch(c *gin.Context) {
+	var req models.ConciliarVerdsBatchRequest
+	_ = c.ShouldBindJSON(&req)
+
+	var uidPtr *string
+	if uid := c.GetString("user_id"); uid != "" {
+		uidPtr = &uid
+	}
+
+	res, err := h.Store.ConciliarFinMovimentsVerdsBatch(c.Request.Context(), req, uidPtr)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, res)
+}
+
+func (h *FinancesHandler) ToggleIgnorarMovimentBancari(c *gin.Context) {
+	id := c.Param("id")
+	var req struct {
+		Ignorar bool `json:"ignorar"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	mov, err := h.Store.ToggleIgnorarFinMovimentBancari(c.Request.Context(), id, req.Ignorar)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, mov)
+}
+
+func (h *FinancesHandler) DesferConciliacioMovimentBancari(c *gin.Context) {
+	id := c.Param("id")
+	mov, err := h.Store.DesferConciliacioFinMovimentBancari(c.Request.Context(), id)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, mov)
+}
+
+func (h *FinancesHandler) ListConciliacioAlies(c *gin.Context) {
+	list, err := h.Store.ListFinConciliacioAlies(c.Request.Context())
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, list)
+}
+
+func (h *FinancesHandler) DeleteConciliacioAlies(c *gin.Context) {
+	id := c.Param("id")
+	if err := h.Store.DeleteFinConciliacioAlies(c.Request.Context(), id); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"message": "àlies eliminat"})
 }

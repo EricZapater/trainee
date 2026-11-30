@@ -30,6 +30,7 @@ import {
   DollarSign,
   TrendingUp,
   ArrowDownLeft,
+  ArrowRightLeft,
   CreditCard,
   User,
   Zap
@@ -85,6 +86,7 @@ export const Navbar: React.FC = () => {
 
   const financeSubmenu = [
     { to: '/finances?tab=graella', label: '⚡ Facturació del Mes', desc: 'Llançament periòdic de quotes i venciments', icon: Zap },
+    { to: '/finances?tab=conciliacio', label: '🏦 Conciliació BBVA', desc: 'Importació CSV, semàfor 1-clic i memòria d’àlies', icon: ArrowRightLeft },
     { to: '/finances?tab=vendes', label: 'Vendes & Factures', desc: 'Factures puntuals i vendes a terminis', icon: FileText },
     { to: '/finances?tab=compres', label: 'Compres & Proveïdors', desc: 'Factures de compra i centres de cost', icon: ArrowDownLeft },
     { to: '/finances?tab=despeses', label: 'Despeses Operatives', desc: 'Nòmines, autònoms, IRPF i fixes dia 1', icon: CreditCard },

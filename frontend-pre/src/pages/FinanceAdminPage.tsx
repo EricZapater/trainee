@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { ConfirmModal } from '../components/ConfirmModal'
+import { BankReconciliationTab } from '../components/BankReconciliationTab'
 import { 
   Building2, 
   RefreshCw, 
@@ -113,10 +114,11 @@ import {
   type BillingEmailPreviewResponse
 } from '../api/finances'
 
-type TabKey = 'graella' | 'vendes' | 'compres' | 'despeses' | 'liquidacio' | 'resum' | 'tresoreria' | 'config'
+type TabKey = 'graella' | 'conciliacio' | 'vendes' | 'compres' | 'despeses' | 'liquidacio' | 'resum' | 'tresoreria' | 'config'
 
 const TAB_TITLES: Record<TabKey, string> = {
   graella: '⚡ Facturació del Mes',
+  conciliacio: '🏦 Conciliació BBVA',
   vendes: 'Vendes & Factures',
   compres: 'Compres & Proveïdors',
   despeses: 'Despeses Operatives',
@@ -128,6 +130,7 @@ const TAB_TITLES: Record<TabKey, string> = {
 
 const TAB_DESCRIPTIONS: Record<TabKey, string> = {
   graella: 'Llançament periòdic de quotes i venciments del mes (preus IVA inclòs)',
+  conciliacio: 'Importació CSV BBVA, semàfor de confiança 1-clic, vincle 1-a-N, alta al vol i memòria d’àlies',
   vendes: 'Factures amb article vinculat, cobraments parcials (Training Camps) i saldos pendents',
   compres: 'Factures de compra, proveïdors, articles i centres de cost',
   despeses: 'Nòmines, autònoms, IRPF i pagaments fixes dia 1',
@@ -149,7 +152,7 @@ const calcReverseVat = (pvpInput: number, ivaPct: number, irpfPct = 0) => {
 export const FinanceAdminPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams()
   const rawTab = searchParams.get('tab')
-  const allowedTabs: TabKey[] = ['graella', 'vendes', 'compres', 'despeses', 'liquidacio', 'resum', 'tresoreria', 'config']
+  const allowedTabs: TabKey[] = ['graella', 'conciliacio', 'vendes', 'compres', 'despeses', 'liquidacio', 'resum', 'tresoreria', 'config']
   const activeTab: TabKey = allowedTabs.includes(rawTab as TabKey) ? (rawTab as TabKey) : 'graella'
   const [loading, setLoading] = useState(false)
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
@@ -1672,7 +1675,47 @@ export const FinanceAdminPage: React.FC = () => {
             {TAB_DESCRIPTIONS[activeTab]}
           </p>
         </div>
+
+        <div className="flex items-center gap-1.5 flex-wrap">
+          {(
+            [
+              { k: 'graella', label: '⚡ Mes' },
+              { k: 'conciliacio', label: '🏦 Conciliació BBVA' },
+              { k: 'vendes', label: 'Vendes' },
+              { k: 'compres', label: 'Compres' },
+              { k: 'despeses', label: 'Despeses' },
+              { k: 'liquidacio', label: '🤝 Liquidació' }
+            ] as Array<{ k: TabKey; label: string }>
+          ).map(t => (
+            <button
+              key={t.k}
+              type="button"
+              onClick={() => setSearchParams({ tab: t.k })}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                activeTab === t.k
+                  ? 'bg-emerald-600 text-white shadow-xs'
+                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
       </div>
+
+      {/* TAB CONCILIACIÓ BANCÀRIA SEMI-AUTOMÀTICA BBVA */}
+      {activeTab === 'conciliacio' && (
+        <BankReconciliationTab
+          clients={clients}
+          proveidors={proveidors}
+          articles={articles}
+          unitats={unitats}
+          series={series}
+          entrenadors={entrenadorsList}
+          onNotify={showNotify}
+          onRefreshMasters={loadInitialData}
+        />
+      )}
 
       {/* TAB 0: ⚡ GRAELLA DE FACTURACIÓ PERIÒDICA DEL MES */}
       {activeTab === 'graella' && (

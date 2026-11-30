@@ -836,3 +836,176 @@ export const downloadAuthenticatedCsv = async (endpoint: string, filename: strin
   document.body.removeChild(a)
 }
 
+// ============================================================
+// Conciliació Bancària Semi-Automàtica BBVA
+// ============================================================
+
+export interface FinConciliacioAlies {
+  id: string
+  patro_normalitzat: string
+  label_original: string
+  tipus_desti: 'client' | 'proveidor' | 'despesa'
+  client_id?: string | null
+  client_nom?: string | null
+  proveidor_id?: string | null
+  proveidor_nom?: string | null
+  beneficiari_nom: string
+  categoria_despesa: string
+  article_id?: string | null
+  article_nom?: string | null
+  unitat_negoci_id?: string | null
+  unitat_negoci_nom?: string | null
+  entrenador_id?: string | null
+  entrenador_nom?: string | null
+  created_at: string
+}
+
+export interface FinCandidatConciliacio {
+  tipus:
+    | 'factura_venda'
+    | 'factures_multiples'
+    | 'client_sense_factura'
+    | 'compra'
+    | 'despesa'
+    | 'plantilla_proveidor'
+    | 'plantilla_despesa'
+  document_id: string
+  document_ids?: string[]
+  numero_document?: string
+  tercer_id?: string
+  tercer_nom: string
+  concepte: string
+  data_document?: string
+  import_total: number
+  import_pendent: number
+  es_parcial: boolean
+  score: number
+  motiu_match: string
+  categoria?: string
+  article_id?: string | null
+  unitat_negoci_id?: string | null
+  entrenador_id?: string | null
+}
+
+export interface FinMovimentBancari {
+  id: string
+  remesa: string
+  data_proces: string
+  data_valor: string
+  codi: string
+  concepte: string
+  observacions: string
+  oficina: string
+  import: number
+  saldo: number
+  ordre_importacio: number
+  estat: 'pendent' | 'conciliat' | 'ignorat'
+  tipus_conciliacio: string
+  resum_conciliacio: string
+  detall_conciliacio?: Record<string, any>
+  conciliat_at?: string | null
+  semafor: 'verd' | 'ambar' | 'gris' | 'conciliat' | 'ignorat'
+  millor_score: number
+  candidats: FinCandidatConciliacio[]
+  created_at: string
+}
+
+export interface FinConciliacioListResponse {
+  total_moviments: number
+  pendents: number
+  verds: number
+  ambars: number
+  grisos: number
+  conciliats: number
+  ignorats: number
+  ultim_saldo_banc?: number | null
+  ultima_data_banc?: string | null
+  moviments: FinMovimentBancari[]
+}
+
+export interface FinImportCSVResponse {
+  files_llegides: number
+  nous_inserits: number
+  duplicats_omesos: number
+  ultim_saldo?: number | null
+}
+
+export interface ConciliarMovimentBancariPayload {
+  mode: 'factures_venda' | 'crear_venda' | 'compra' | 'crear_compra' | 'despesa' | 'crear_despesa'
+  factura_ids?: string[]
+  imputacions?: Array<{ factura_id: string; import: number }>
+  client_id?: string
+  crear_nou_atleta?: boolean
+  nou_atleta_nom?: string
+  nou_atleta_cognoms?: string
+  nou_atleta_email?: string
+  nou_atleta_nif?: string
+  enviar_email_benvinguda?: boolean
+  article_id?: string | null
+  unitat_negoci_id?: string | null
+  entrenador_id?: string | null
+  concepte?: string
+  modalitat_import_venda?: 'import_moviment' | 'pvp_article_parcial'
+  total_pvp_factura?: number | null
+  serie_id?: string | null
+  compra_id?: string
+  proveidor_id?: string
+  crear_nou_proveidor?: boolean
+  nou_proveidor_nom?: string
+  nou_proveidor_nif?: string
+  num_factura_proveidor?: string
+  iva_percentatge?: number
+  irpf_percentatge?: number
+  despesa_id?: string
+  categoria_despesa?: string
+  beneficiari_nom?: string
+  guardar_alies?: boolean
+  patro_alies?: string
+  notes?: string
+}
+
+export interface ConciliarVerdsBatchResponse {
+  conciliats: number
+  omesos: number
+  errors?: string[]
+}
+
+export const importarMovimentsBancarisCsv = (file: File) => {
+  const formData = new FormData()
+  formData.append('file', file)
+  return api
+    .post<FinImportCSVResponse>('/finances/conciliacio-bancaria/importar-csv', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' }
+    })
+    .then(r => r.data)
+}
+
+export const listMovimentsBancaris = (estat?: string, tipus?: string) =>
+  api
+    .get<FinConciliacioListResponse>('/finances/conciliacio-bancaria/moviments', {
+      params: { estat, tipus }
+    })
+    .then(r => r.data)
+
+export const conciliarMovimentBancari = (id: string, payload: ConciliarMovimentBancariPayload) =>
+  api.post<FinMovimentBancari>(`/finances/conciliacio-bancaria/moviments/${id}/conciliar`, payload).then(r => r.data)
+
+export const conciliarMovimentsVerdsBatch = (moviment_ids?: string[]) =>
+  api
+    .post<ConciliarVerdsBatchResponse>('/finances/conciliacio-bancaria/conciliar-verds', {
+      moviment_ids: moviment_ids || []
+    })
+    .then(r => r.data)
+
+export const toggleIgnorarMovimentBancari = (id: string, ignorar: boolean) =>
+  api.patch<FinMovimentBancari>(`/finances/conciliacio-bancaria/moviments/${id}/ignorar`, { ignorar }).then(r => r.data)
+
+export const desferConciliacioMovimentBancari = (id: string) =>
+  api.post<FinMovimentBancari>(`/finances/conciliacio-bancaria/moviments/${id}/desfer`).then(r => r.data)
+
+export const listConciliacioAlies = () =>
+  api.get<FinConciliacioAlies[]>('/finances/conciliacio-bancaria/alies').then(r => r.data)
+
+export const deleteConciliacioAlies = (id: string) =>
+  api.delete(`/finances/conciliacio-bancaria/alies/${id}`).then(r => r.data)
+

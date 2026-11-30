@@ -411,6 +411,16 @@ func main() {
 		financesRoutes.GET("/graella-mes", financesHandler.GetGraellaMes)
 		financesRoutes.POST("/graella-mes/emetre", financesHandler.EmetreGraella)
 		financesRoutes.POST("/despeses/generar-recurrents", financesHandler.GenerarDespesesRecurrentsMes)
+
+		// Conciliació Bancària Semi-Automàtica BBVA
+		financesRoutes.POST("/conciliacio-bancaria/importar-csv", financesHandler.ImportarMovimentsBancarisCSV)
+		financesRoutes.GET("/conciliacio-bancaria/moviments", financesHandler.ListMovimentsBancaris)
+		financesRoutes.POST("/conciliacio-bancaria/moviments/:id/conciliar", financesHandler.ConciliarMovimentBancari)
+		financesRoutes.POST("/conciliacio-bancaria/conciliar-verds", financesHandler.ConciliarMovimentsVerdsBatch)
+		financesRoutes.PATCH("/conciliacio-bancaria/moviments/:id/ignorar", financesHandler.ToggleIgnorarMovimentBancari)
+		financesRoutes.POST("/conciliacio-bancaria/moviments/:id/desfer", financesHandler.DesferConciliacioMovimentBancari)
+		financesRoutes.GET("/conciliacio-bancaria/alies", financesHandler.ListConciliacioAlies)
+		financesRoutes.DELETE("/conciliacio-bancaria/alies/:id", financesHandler.DeleteConciliacioAlies)
 	}
 
 	// Factures per a l'Atleta i descàrrega PDF

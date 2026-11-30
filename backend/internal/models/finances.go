@@ -953,3 +953,153 @@ type AthletePoliteNoticeItem struct {
 	TotalFactura  float64 `json:"total_factura"`
 	ImportPendent float64 `json:"import_pendent"`
 }
+
+// ============================================================
+// Conciliació Bancària Semi-Automàtica (BBVA CSV + Àlies)
+// ============================================================
+
+type FinConciliacioAlies struct {
+	ID               string    `json:"id"`
+	PatroNormalitzat string    `json:"patro_normalitzat"`
+	LabelOriginal    string    `json:"label_original"`
+	TipusDesti       string    `json:"tipus_desti"` // "client" | "proveidor" | "despesa"
+	ClientID         *string   `json:"client_id,omitempty"`
+	ClientNom        *string   `json:"client_nom,omitempty"`
+	ProveidorID      *string   `json:"proveidor_id,omitempty"`
+	ProveidorNom     *string   `json:"proveidor_nom,omitempty"`
+	BeneficiariNom   string    `json:"beneficiari_nom"`
+	CategoriaDespesa string    `json:"categoria_despesa"`
+	ArticleID        *string   `json:"article_id,omitempty"`
+	ArticleNom       *string   `json:"article_nom,omitempty"`
+	UnitatNegociID   *string   `json:"unitat_negoci_id,omitempty"`
+	UnitatNegociNom  *string   `json:"unitat_negoci_nom,omitempty"`
+	EntrenadorID     *string   `json:"entrenador_id,omitempty"`
+	EntrenadorNom    *string   `json:"entrenador_nom,omitempty"`
+	CreatedAt        time.Time `json:"created_at"`
+}
+
+type FinCandidatConciliacio struct {
+	Tipus          string   `json:"tipus"`        // "factura_venda" | "factures_multiples" | "client_sense_factura" | "compra" | "despesa" | "plantilla_proveidor" | "plantilla_despesa"
+	DocumentID     string   `json:"document_id"`  // factura_id, compra_id, despesa_id o ""
+	DocumentIDs    []string `json:"document_ids,omitempty"`
+	NumeroDocument string   `json:"numero_document,omitempty"`
+	TercerID       string   `json:"tercer_id,omitempty"` // client_id o proveidor_id
+	TercerNom      string   `json:"tercer_nom"`
+	Concepte       string   `json:"concepte"`
+	DataDocument   string   `json:"data_document,omitempty"`
+	ImportTotal    float64  `json:"import_total"`
+	ImportPendent  float64  `json:"import_pendent"`
+	EsParcial      bool     `json:"es_parcial"`
+	Score          int      `json:"score"`
+	MotiuMatch     string   `json:"motiu_match"`
+	Categoria      string   `json:"categoria,omitempty"`
+	ArticleID      *string  `json:"article_id,omitempty"`
+	UnitatNegociID *string  `json:"unitat_negoci_id,omitempty"`
+	EntrenadorID   *string  `json:"entrenador_id,omitempty"`
+}
+
+type FinMovimentBancari struct {
+	ID                string                   `json:"id"`
+	Remesa            string                   `json:"remesa"`
+	DataProces        string                   `json:"data_proces"`
+	DataValor         string                   `json:"data_valor"`
+	Codi              string                   `json:"codi"`
+	Concepte          string                   `json:"concepte"`
+	Observacions      string                   `json:"observacions"`
+	Oficina           string                   `json:"oficina"`
+	Import            float64                  `json:"import"`
+	Saldo             float64                  `json:"saldo"`
+	OrdreImportacio   int                      `json:"ordre_importacio"`
+	Estat             string                   `json:"estat"` // "pendent" | "conciliat" | "ignorat"
+	TipusConciliacio  string                   `json:"tipus_conciliacio"`
+	ResumConciliacio  string                   `json:"resum_conciliacio"`
+	DetallConciliacio json.RawMessage          `json:"detall_conciliacio,omitempty"`
+	ConciliatAt       *time.Time               `json:"conciliat_at,omitempty"`
+	Semafor           string                   `json:"semafor"` // "verd" | "ambar" | "gris" | "conciliat" | "ignorat"
+	MillorScore       int                      `json:"millor_score"`
+	Candidats         []FinCandidatConciliacio `json:"candidats"`
+	CreatedAt         time.Time                `json:"created_at"`
+}
+
+type FinConciliacioListResponse struct {
+	TotalMoviments  int                  `json:"total_moviments"`
+	Pendents        int                  `json:"pendents"`
+	Verds           int                  `json:"verds"`
+	Ambars          int                  `json:"ambars"`
+	Grisos          int                  `json:"grisos"`
+	Conciliats      int                  `json:"conciliats"`
+	Ignorats        int                  `json:"ignorats"`
+	UltimSaldoBanc  *float64             `json:"ultim_saldo_banc,omitempty"`
+	UltimaDataBanc  *string              `json:"ultima_data_banc,omitempty"`
+	Moviments       []FinMovimentBancari `json:"moviments"`
+}
+
+type FinImportCSVResponse struct {
+	FilesLlegides   int      `json:"files_llegides"`
+	NousInserits    int      `json:"nous_inserits"`
+	DuplicatsOmesos int      `json:"duplicats_omesos"`
+	UltimSaldo      *float64 `json:"ultim_saldo,omitempty"`
+}
+
+type ConciliarImputacioFactura struct {
+	FacturaID string  `json:"factura_id"`
+	Import    float64 `json:"import"`
+}
+
+type ConciliarMovimentBancariRequest struct {
+	// Mode:
+	// Entrades (>0): "factures_venda" | "crear_venda"
+	// Sortides (<0): "compra" | "despesa" | "crear_compra" | "crear_despesa"
+	Mode string `json:"mode" binding:"required"`
+
+	// 1. Vincular a factures de venda existents (1 o N)
+	FacturaIDs  []string                    `json:"factura_ids"`
+	Imputacions []ConciliarImputacioFactura `json:"imputacions"`
+
+	// 2. Crear venda al vol (+ opció crear nou atleta/usuari/client amb email obligatori)
+	ClientID               string   `json:"client_id"`
+	CrearNouAtleta         bool     `json:"crear_nou_atleta"`
+	NouAtletaNom           string   `json:"nou_atleta_nom"`
+	NouAtletaCognoms       string   `json:"nou_atleta_cognoms"`
+	NouAtletaEmail         string   `json:"nou_atleta_email"`
+	NouAtletaNif           string   `json:"nou_atleta_nif"`
+	EnviarEmailBenvinguda  bool     `json:"enviar_email_benvinguda"`
+	ArticleID              *string  `json:"article_id"`
+	UnitatNegociID         *string  `json:"unitat_negoci_id"`
+	EntrenadorID           *string  `json:"entrenador_id"`
+	Concepte               string   `json:"concepte"`
+	ModalitatImportVenda   string   `json:"modalitat_import_venda"` // "import_moviment" | "pvp_article_parcial"
+	TotalPvpFactura        *float64 `json:"total_pvp_factura,omitempty"`
+	SerieID                *string  `json:"serie_id,omitempty"`
+
+	// 3. Vincular o crear Compra / Proveïdor
+	CompraID            string   `json:"compra_id"`
+	ProveidorID         string   `json:"proveidor_id"`
+	CrearNouProveidor   bool     `json:"crear_nou_proveidor"`
+	NouProveidorNom     string   `json:"nou_proveidor_nom"`
+	NouProveidorNif     string   `json:"nou_proveidor_nif"`
+	NumFacturaProveidor string   `json:"num_factura_proveidor"`
+	IvaPercentatge      *float64 `json:"iva_percentatge,omitempty"`
+	IrpfPercentatge     *float64 `json:"irpf_percentatge,omitempty"`
+
+	// 4. Vincular o crear Despesa Operativa
+	DespesaID        string `json:"despesa_id"`
+	CategoriaDespesa string `json:"categoria_despesa"`
+	BeneficiariNom   string `json:"beneficiari_nom"`
+
+	// 5. Memòria d'Àlies
+	GuardarAlies bool   `json:"guardar_alies"`
+	PatroAlies   string `json:"patro_alies"`
+	Notes        string `json:"notes"`
+}
+
+type ConciliarVerdsBatchRequest struct {
+	MovimentIDs []string `json:"moviment_ids"`
+}
+
+type ConciliarVerdsBatchResponse struct {
+	Conciliats int      `json:"conciliats"`
+	Omesos     int      `json:"omesos"`
+	Errors     []string `json:"errors,omitempty"`
+}
+

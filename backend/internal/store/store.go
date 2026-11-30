@@ -286,6 +286,16 @@ type Store interface {
 	GetPendingCoachBillingNotices(ctx context.Context, cutoffDate, anyMes string) ([]models.CoachBillingNoticeGroup, error)
 	GetPendingAthletePoliteNotices(ctx context.Context, cutoffDate, anyMes string) ([]models.AthletePoliteNoticeItem, error)
 	LogBillingNoticeSent(ctx context.Context, tipus, anyMes string, destinatariID *string, destinatariEmail string, facturaID *string) error
+
+	// Conciliació Bancària Semi-Automàtica BBVA
+	ImportarFinMovimentsBancarisCSV(ctx context.Context, csvBytes []byte) (*models.FinImportCSVResponse, error)
+	ListFinMovimentsBancaris(ctx context.Context, estatFilter, tipusImport string) (*models.FinConciliacioListResponse, error)
+	ConciliarFinMovimentBancari(ctx context.Context, movimentID string, req models.ConciliarMovimentBancariRequest, userID *string) (*models.FinMovimentBancari, *CreatedAthleteCredentials, error)
+	ConciliarFinMovimentsVerdsBatch(ctx context.Context, req models.ConciliarVerdsBatchRequest, userID *string) (*models.ConciliarVerdsBatchResponse, error)
+	ToggleIgnorarFinMovimentBancari(ctx context.Context, movimentID string, ignorar bool) (*models.FinMovimentBancari, error)
+	DesferConciliacioFinMovimentBancari(ctx context.Context, movimentID string) (*models.FinMovimentBancari, error)
+	ListFinConciliacioAlies(ctx context.Context) ([]models.FinConciliacioAlies, error)
+	DeleteFinConciliacioAlies(ctx context.Context, id string) error
 }
 
 
