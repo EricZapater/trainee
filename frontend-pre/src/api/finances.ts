@@ -897,7 +897,6 @@ export interface FinMovimentBancari {
   observacions: string
   oficina: string
   import: number
-  saldo: number
   ordre_importacio: number
   estat: 'pendent' | 'conciliat' | 'ignorat'
   tipus_conciliacio: string
@@ -918,8 +917,6 @@ export interface FinConciliacioListResponse {
   grisos: number
   conciliats: number
   ignorats: number
-  ultim_saldo_banc?: number | null
-  ultima_data_banc?: string | null
   moviments: FinMovimentBancari[]
 }
 
@@ -927,7 +924,6 @@ export interface FinImportCSVResponse {
   files_llegides: number
   nous_inserits: number
   duplicats_omesos: number
-  ultim_saldo?: number | null
 }
 
 export interface ConciliarMovimentBancariPayload {

@@ -1008,7 +1008,6 @@ type FinMovimentBancari struct {
 	Observacions      string                   `json:"observacions"`
 	Oficina           string                   `json:"oficina"`
 	Import            float64                  `json:"import"`
-	Saldo             float64                  `json:"saldo"`
 	OrdreImportacio   int                      `json:"ordre_importacio"`
 	Estat             string                   `json:"estat"` // "pendent" | "conciliat" | "ignorat"
 	TipusConciliacio  string                   `json:"tipus_conciliacio"`
@@ -1022,23 +1021,20 @@ type FinMovimentBancari struct {
 }
 
 type FinConciliacioListResponse struct {
-	TotalMoviments  int                  `json:"total_moviments"`
-	Pendents        int                  `json:"pendents"`
-	Verds           int                  `json:"verds"`
-	Ambars          int                  `json:"ambars"`
-	Grisos          int                  `json:"grisos"`
-	Conciliats      int                  `json:"conciliats"`
-	Ignorats        int                  `json:"ignorats"`
-	UltimSaldoBanc  *float64             `json:"ultim_saldo_banc,omitempty"`
-	UltimaDataBanc  *string              `json:"ultima_data_banc,omitempty"`
-	Moviments       []FinMovimentBancari `json:"moviments"`
+	TotalMoviments int                  `json:"total_moviments"`
+	Pendents       int                  `json:"pendents"`
+	Verds          int                  `json:"verds"`
+	Ambars         int                  `json:"ambars"`
+	Grisos         int                  `json:"grisos"`
+	Conciliats     int                  `json:"conciliats"`
+	Ignorats       int                  `json:"ignorats"`
+	Moviments      []FinMovimentBancari `json:"moviments"`
 }
 
 type FinImportCSVResponse struct {
-	FilesLlegides   int      `json:"files_llegides"`
-	NousInserits    int      `json:"nous_inserits"`
-	DuplicatsOmesos int      `json:"duplicats_omesos"`
-	UltimSaldo      *float64 `json:"ultim_saldo,omitempty"`
+	FilesLlegides   int `json:"files_llegides"`
+	NousInserits    int `json:"nous_inserits"`
+	DuplicatsOmesos int `json:"duplicats_omesos"`
 }
 
 type ConciliarImputacioFactura struct {

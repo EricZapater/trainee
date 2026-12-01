@@ -347,8 +347,6 @@ func (s *PostgresStore) ImportarFinMovimentsBancarisCSV(ctx context.Context, csv
 			colIdx["oficina"] = idx
 		case strings.Contains(hn, "importe"):
 			colIdx["import"] = idx
-		case strings.Contains(hn, "saldo"):
-			colIdx["saldo"] = idx
 		case strings.Contains(hn, "remesa"):
 			colIdx["remesa"] = idx
 		}
@@ -402,16 +400,6 @@ func (s *PostgresStore) ImportarFinMovimentsBancarisCSV(ctx context.Context, csv
 		if errI != nil {
 			return nil, fmt.Errorf("línia %d: %w", rowOrder+1, errI)
 		}
-		saldo := 0.0
-		if rs := getField(rec, "saldo"); rs != "" {
-			if sv, errS := parseBBVAAmount(rs); errS == nil {
-				saldo = sv
-				if resp.UltimSaldo == nil {
-					sCopy := sv
-					resp.UltimSaldo = &sCopy
-				}
-			}
-		}
 
 		codi := getField(rec, "codi")
 		concepte := getField(rec, "concepte")
@@ -419,17 +407,17 @@ func (s *PostgresStore) ImportarFinMovimentsBancarisCSV(ctx context.Context, csv
 		oficina := getField(rec, "oficina")
 		remesa := getField(rec, "remesa")
 		if remesa == "" {
-			hashInput := fmt.Sprintf("%s|%s|%.2f|%.2f|%s|%s", dataProces, dataValor, imp, saldo, concepte, observacions)
+			hashInput := fmt.Sprintf("%s|%s|%.2f|%s|%s|%d", dataProces, dataValor, imp, concepte, observacions, rowOrder)
 			sum := sha256.Sum256([]byte(hashInput))
 			remesa = "SYNTH-" + hex.EncodeToString(sum[:10])
 		}
 
 		tag, errExec := s.pool.Exec(ctx, `
 			INSERT INTO fin_moviments_bancaris (
-				remesa, data_proces, data_valor, codi, concepte, observacions, oficina, import, saldo, ordre_importacio
-			) VALUES ($1, $2::date, $3::date, $4, $5, $6, $7, $8, $9, $10)
+				remesa, data_proces, data_valor, codi, concepte, observacions, oficina, import, ordre_importacio
+			) VALUES ($1, $2::date, $3::date, $4, $5, $6, $7, $8, $9)
 			ON CONFLICT (remesa) DO NOTHING
-		`, remesa, dataProces, dataValor, codi, concepte, observacions, oficina, imp, saldo, rowOrder)
+		`, remesa, dataProces, dataValor, codi, concepte, observacions, oficina, imp, rowOrder)
 		if errExec != nil {
 			return nil, fmt.Errorf("error desant moviment línia %d: %w", rowOrder+1, errExec)
 		}
@@ -461,7 +449,7 @@ func (s *PostgresStore) ListFinMovimentsBancaris(ctx context.Context, estatFilte
 	// 1. Carregar tots els moviments ordenats com a l'extracte BBVA
 	rows, err := s.pool.Query(ctx, `
 		SELECT id, remesa, TO_CHAR(data_proces, 'YYYY-MM-DD'), TO_CHAR(data_valor, 'YYYY-MM-DD'),
-		       codi, concepte, observacions, oficina, import::float8, saldo::float8,
+		       codi, concepte, observacions, oficina, import::float8,
 		       ordre_importacio, estat, tipus_conciliacio, resum_conciliacio,
 		       detall_conciliacio, conciliat_at, created_at
 		FROM fin_moviments_bancaris
@@ -477,7 +465,7 @@ func (s *PostgresStore) ListFinMovimentsBancaris(ctx context.Context, estatFilte
 		var m models.FinMovimentBancari
 		if err := rows.Scan(
 			&m.ID, &m.Remesa, &m.DataProces, &m.DataValor,
-			&m.Codi, &m.Concepte, &m.Observacions, &m.Oficina, &m.Import, &m.Saldo,
+			&m.Codi, &m.Concepte, &m.Observacions, &m.Oficina, &m.Import,
 			&m.OrdreImportacio, &m.Estat, &m.TipusConciliacio, &m.ResumConciliacio,
 			&m.DetallConciliacio, &m.ConciliatAt, &m.CreatedAt,
 		); err != nil {
@@ -493,12 +481,6 @@ func (s *PostgresStore) ListFinMovimentsBancaris(ctx context.Context, estatFilte
 	out := &models.FinConciliacioListResponse{
 		TotalMoviments: len(allMovs),
 		Moviments:      []models.FinMovimentBancari{},
-	}
-	if len(allMovs) > 0 {
-		sVal := allMovs[0].Saldo
-		dVal := allMovs[0].DataProces
-		out.UltimSaldoBanc = &sVal
-		out.UltimaDataBanc = &dVal
 	}
 	if len(allMovs) == 0 {
 		return out, nil
@@ -1012,14 +994,14 @@ func (s *PostgresStore) getMovimentBancariByID(ctx context.Context, id string) (
 	var m models.FinMovimentBancari
 	err := s.pool.QueryRow(ctx, `
 		SELECT id, remesa, TO_CHAR(data_proces, 'YYYY-MM-DD'), TO_CHAR(data_valor, 'YYYY-MM-DD'),
-		       codi, concepte, observacions, oficina, import::float8, saldo::float8,
+		       codi, concepte, observacions, oficina, import::float8,
 		       ordre_importacio, estat, tipus_conciliacio, resum_conciliacio,
 		       detall_conciliacio, conciliat_at, created_at
 		FROM fin_moviments_bancaris
 		WHERE id = $1
 	`, id).Scan(
 		&m.ID, &m.Remesa, &m.DataProces, &m.DataValor,
-		&m.Codi, &m.Concepte, &m.Observacions, &m.Oficina, &m.Import, &m.Saldo,
+		&m.Codi, &m.Concepte, &m.Observacions, &m.Oficina, &m.Import,
 		&m.OrdreImportacio, &m.Estat, &m.TipusConciliacio, &m.ResumConciliacio,
 		&m.DetallConciliacio, &m.ConciliatAt, &m.CreatedAt,
 	)

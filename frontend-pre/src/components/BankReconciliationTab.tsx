@@ -111,7 +111,6 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
     files_llegides: number
     nous_inserits: number
     duplicats_omesos: number
-    ultim_saldo?: number | null
   } | null>(null)
 
   // Aliases modal
@@ -691,11 +690,6 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
               <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black uppercase tracking-wider bg-blue-100 text-blue-800 border border-blue-200">
                 BBVA CSV · Remesa Anti-Duplicats
               </span>
-              {data?.ultim_saldo_banc !== undefined && data?.ultim_saldo_banc !== null && (
-                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
-                  Saldo extracte ({data.ultima_data_banc}): {fmtEur(data.ultim_saldo_banc)}
-                </span>
-              )}
             </div>
             <h2 className="text-lg sm:text-xl font-black text-text-primary">
               Safata Intel·ligent de Conciliació Bancària (360º)
@@ -959,9 +953,8 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
                         <div className="font-bold text-slate-900 break-words">
                           {m.observacions || <span className="italic text-slate-400">{m.concepte || 'Sense observacions'}</span>}
                         </div>
-                        <div className="text-[10px] text-slate-400 font-mono mt-0.5 flex items-center gap-2">
+                        <div className="text-[10px] text-slate-400 font-mono mt-0.5">
                           <span>{m.remesa}</span>
-                          <span>· Saldo: {fmtEur(m.saldo)}</span>
                         </div>
                       </td>
 
