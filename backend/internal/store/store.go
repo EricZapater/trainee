@@ -104,6 +104,7 @@ type Store interface {
 	GetFormDetails(ctx context.Context, id string) (*models.FormWithQuestions, error)
 	GetPublicForm(ctx context.Context, id string) (*models.FormWithQuestions, error)
 	UpdateForm(ctx context.Context, id string, req models.UpdateFormRequest) error
+	UpdateFormTags(ctx context.Context, id string, rawTags []string) ([]string, error)
 	DeleteForm(ctx context.Context, id string) error
 	CloneForm(ctx context.Context, id string) (string, error)
 

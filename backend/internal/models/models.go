@@ -416,13 +416,14 @@ type JWTClaims struct {
 // ============================================================
 
 type Form struct {
-	ID           string    `json:"id"`
-	Titol        string    `json:"titol"`
-	Descripcio   *string   `json:"descripcio"`
-	Imatges      []string  `json:"imatges"`
-	Actiu        bool      `json:"actiu"`
-	NotificarEntrenadors bool `json:"notificar_entrenadors"`
-	CreatedAt    time.Time `json:"created_at"`
+	ID                   string    `json:"id"`
+	Titol                string    `json:"titol"`
+	Descripcio           *string   `json:"descripcio"`
+	Imatges              []string  `json:"imatges"`
+	Tags                 []string  `json:"tags"`
+	Actiu                bool      `json:"actiu"`
+	NotificarEntrenadors bool      `json:"notificar_entrenadors"`
+	CreatedAt            time.Time `json:"created_at"`
 }
 
 type FormQuestion struct {
@@ -467,19 +468,25 @@ type FormAnswer struct {
 // Request Models
 
 type CreateFormRequest struct {
-	Titol      string   `json:"titol" binding:"required"`
-	Descripcio string   `json:"descripcio"`
-	Imatges    []string `json:"imatges"`
-	Actiu      bool     `json:"actiu"`
-	NotificarEntrenadors bool `json:"notificar_entrenadors"`
+	Titol                string   `json:"titol" binding:"required"`
+	Descripcio           string   `json:"descripcio"`
+	Imatges              []string `json:"imatges"`
+	Tags                 []string `json:"tags"`
+	Actiu                bool     `json:"actiu"`
+	NotificarEntrenadors bool     `json:"notificar_entrenadors"`
 }
 
 type UpdateFormRequest struct {
-	Titol      string   `json:"titol" binding:"required"`
-	Descripcio string   `json:"descripcio"`
-	Imatges    []string `json:"imatges"`
-	Actiu      bool     `json:"actiu"`
-	NotificarEntrenadors bool `json:"notificar_entrenadors"`
+	Titol                string   `json:"titol" binding:"required"`
+	Descripcio           string   `json:"descripcio"`
+	Imatges              []string `json:"imatges"`
+	Tags                 []string `json:"tags"`
+	Actiu                bool     `json:"actiu"`
+	NotificarEntrenadors bool     `json:"notificar_entrenadors"`
+}
+
+type UpdateFormTagsRequest struct {
+	Tags []string `json:"tags"`
 }
 
 type CreateFormQuestionRequest struct {
@@ -532,8 +539,9 @@ type AssignFormResponseRequest struct {
 
 type FormWithQuestions struct {
 	Form
-	Questions []FormQuestion `json:"questions"`
-	ResponsesCount int       `json:"responses_count"`
+	Questions      []FormQuestion `json:"questions"`
+	QuestionsCount int            `json:"questions_count"`
+	ResponsesCount int            `json:"responses_count"`
 }
 
 type FormResponseWithAnswers struct {

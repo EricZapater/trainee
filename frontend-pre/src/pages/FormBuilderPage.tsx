@@ -23,6 +23,7 @@ import {
 } from 'lucide-react'
 import { 
   getFormDetails, 
+  listForms,
   updateForm, 
   cloneForm, 
   addFormQuestion, 
@@ -32,6 +33,7 @@ import {
   type FormWithQuestions, 
   type FormQuestion 
 } from '../api/forms'
+import { FormTagsInput } from '../components/FormTagsInput'
 
 export const FormBuilderPage: React.FC = () => {
   const { id } = useParams<{ id: string }>()
@@ -46,6 +48,8 @@ export const FormBuilderPage: React.FC = () => {
   // Edit form header states
   const [title, setTitle] = useState('')
   const [desc, setDesc] = useState('')
+  const [tags, setTags] = useState<string[]>([])
+  const [allExistingTags, setAllExistingTags] = useState<string[]>([])
   const [actiu, setActiu] = useState(true)
   const [notify, setNotify] = useState(true)
 
@@ -67,12 +71,24 @@ export const FormBuilderPage: React.FC = () => {
     if (!id) return
     setLoading(true)
     try {
-      const data = await getFormDetails(id)
+      const [data, allForms] = await Promise.all([
+        getFormDetails(id),
+        listForms().catch(() => [] as FormWithQuestions[])
+      ])
       setForm(data)
       setTitle(data.titol)
       setDesc(data.descripcio || '')
+      setTags(data.tags || [])
       setActiu(data.actiu)
       setNotify(data.notificar_entrenadors)
+
+      const pool = new Map<string, string>()
+      for (const f of allForms) {
+        for (const t of f.tags || []) {
+          if (!pool.has(t.toLowerCase())) pool.set(t.toLowerCase(), t)
+        }
+      }
+      setAllExistingTags(Array.from(pool.values()))
     } catch {
       showToast('Error en carregar el formulari', 'error')
       navigate('/entrenador/forms')
@@ -96,12 +112,13 @@ export const FormBuilderPage: React.FC = () => {
       await updateForm(form.id, {
         titol: title.trim(),
         descripcio: desc.trim() || null,
+        tags,
         actiu,
         notificar_entrenadors: notify,
         imatges: form.imatges || []
       })
       showToast('Configuració desada correctament!')
-      setForm(prev => prev ? { ...prev, titol: title.trim(), descripcio: desc.trim() || null, actiu, notificar_entrenadors: notify } : null)
+      setForm(prev => prev ? { ...prev, titol: title.trim(), descripcio: desc.trim() || null, tags, actiu, notificar_entrenadors: notify } : null)
     } catch {
       showToast('Error en actualitzar el formulari', 'error')
     } finally {
@@ -337,6 +354,17 @@ export const FormBuilderPage: React.FC = () => {
                 value={title}
                 onChange={e => setTitle(e.target.value)}
                 className="w-full bg-bg-surface border border-border rounded-xl px-4 py-2.5 text-text-primary placeholder-text-muted focus:outline-none focus:border-brand-500 text-sm font-semibold"
+              />
+            </div>
+
+            <div className="md:col-span-2">
+              <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1.5">
+                Tags de Categoria
+              </label>
+              <FormTagsInput
+                tags={tags}
+                onChange={setTags}
+                existingTags={allExistingTags}
               />
             </div>
 

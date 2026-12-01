@@ -154,6 +154,26 @@ func (h *Handler) UpdateForm(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"message": "Actualitzat correctament"})
 }
 
+// UpdateFormTags - Actualitza únicament els tags de categorització del formulari
+func (h *Handler) UpdateFormTags(c *gin.Context) {
+	id := c.Param("id")
+	var req models.UpdateFormTagsRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	tags, err := h.Store.UpdateFormTags(c.Request.Context(), id, req.Tags)
+	if err != nil {
+		if err.Error() == "not found or forbidden" {
+			c.JSON(http.StatusNotFound, gin.H{"error": "Formulari no trobat"})
+		} else {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		}
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"tags": tags})
+}
+
 // AddFormQuestion - Afegeix una pregunta al formulari. NO es permet si ja té respostes.
 func (h *Handler) AddFormQuestion(c *gin.Context) {
 	id := c.Param("id")

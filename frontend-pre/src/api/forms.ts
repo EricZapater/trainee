@@ -5,6 +5,7 @@ export interface Form {
   titol: string
   descripcio: string | null
   imatges: string[]
+  tags: string[]
   actiu: boolean
   notificar_entrenadors: boolean
   created_at: string
@@ -24,6 +25,7 @@ export interface FormQuestion {
 
 export interface FormWithQuestions extends Form {
   questions: FormQuestion[]
+  questions_count?: number
   responses_count: number
 }
 
@@ -71,14 +73,16 @@ export const createForm = async (
   descripcio: string | null, 
   actiu: boolean, 
   imatges?: string[], 
-  notificar_entrenadors?: boolean
+  notificar_entrenadors?: boolean,
+  tags?: string[]
 ): Promise<Form> => {
   const { data } = await api.post<Form>('/entrenador/forms', { 
     titol, 
     descripcio, 
     actiu, 
     imatges: imatges || [], 
-    notificar_entrenadors: !!notificar_entrenadors 
+    notificar_entrenadors: !!notificar_entrenadors,
+    tags: tags || []
   })
   return data
 }
@@ -93,9 +97,14 @@ export const getFormById = getFormDetails
 
 export const updateForm = async (
   id: string, 
-  payload: { titol: string; descripcio: string | null; actiu: boolean; imatges?: string[]; notificar_entrenadors?: boolean }
+  payload: { titol: string; descripcio: string | null; actiu: boolean; imatges?: string[]; notificar_entrenadors?: boolean; tags?: string[] }
 ): Promise<void> => {
   await api.put(`/entrenador/forms/${id}`, payload)
+}
+
+export const updateFormTags = async (id: string, tags: string[]): Promise<{ tags: string[] }> => {
+  const { data } = await api.patch<{ tags: string[] }>(`/entrenador/forms/${id}/tags`, { tags })
+  return data
 }
 
 export const deleteForm = async (id: string): Promise<void> => {

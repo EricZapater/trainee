@@ -270,6 +270,7 @@ func main() {
 		entrenadorRoutes.POST("/forms/upload", h.UploadFormImage)
 		entrenadorRoutes.GET("/forms/:id", h.GetFormDetails)
 		entrenadorRoutes.PUT("/forms/:id", h.UpdateForm)
+		entrenadorRoutes.PATCH("/forms/:id/tags", h.UpdateFormTags)
 		entrenadorRoutes.DELETE("/forms/:id", h.DeleteForm)
 		entrenadorRoutes.POST("/forms/:id/clone", h.CloneForm)
 		
