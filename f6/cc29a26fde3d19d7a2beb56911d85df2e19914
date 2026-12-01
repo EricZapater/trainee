@@ -1,0 +1,40 @@
+backend/cmd/server/main.go
+  h_42175f19913982 312-313
+backend/internal/handlers/admin.go
+  h_42175f19913982 143-166
+backend/internal/models/finances.go
+  h_42175f19913982 644,646-659,663-691,1114-1199
+backend/internal/store/admin_billing_sync.go
+  h_42175f19913982 1-648
+backend/internal/store/finances_recurring.go
+  h_42175f19913982 55-57,72-74,84-114,168,178-182,198-207,213-217,224-238
+backend/internal/store/store.go
+  h_42175f19913982 300-303
+backend/migrations/000054_athlete_unes_and_billing_sync.down.sql
+  h_42175f19913982 1-6
+backend/migrations/000054_athlete_unes_and_billing_sync.up.sql
+  h_42175f19913982 1-29
+frontend-pre/src/App.tsx
+  h_42175f19913982 32,194-201
+frontend-pre/src/api/admin.ts
+  h_42175f19913982 54-147
+frontend-pre/src/api/finances.ts
+  h_42175f19913982 496,500-501,503-506,528,532-533,535-536
+frontend-pre/src/components/Navbar.tsx
+  h_42175f19913982 84,559-571,915-922
+frontend-pre/src/pages/AdminBillingSyncPage.tsx
+  h_42175f19913982 1-661
+frontend-pre/src/pages/AthletesManagerPage.tsx
+  h_42175f19913982 115,119-120,122-123,932-966,1029-1071
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "f6cc29a26fde3d19d7a2beb56911d85df2e19914",
+  "prompts": {},
+  "humans": {
+    "h_42175f19913982": {
+      "author": "Èric Zapater <ericzm@ext.inditex.com>"
+    }
+  }
+}
