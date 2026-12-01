@@ -52,7 +52,9 @@ func (s *PostgresStore) GetAtletaEconomica(ctx context.Context, athleteOrUserID 
 
 	err = s.pool.QueryRow(ctx, `
 		SELECT u.id, u.nom, COALESCE(u.cognoms, ''), u.email,
-		       COALESCE(fc.nom_fiscal, ''), COALESCE(fc.nif_cif, ''), COALESCE(fc.adreca, ''), COALESCE(fc.poblacio, ''), COALESCE(fc.cp, ''),
+		       COALESCE(fc.nom_fiscal, ''), COALESCE(fc.tipus_id_fiscal, 'NIF'), COALESCE(fc.nif_cif, ''),
+		       COALESCE(fc.adreca, ''), COALESCE(fc.poblacio, ''), COALESCE(fc.provincia, ''), COALESCE(fc.pais, 'ES'),
+		       COALESCE(fc.cp, ''), COALESCE(fc.telefon, ''),
 		       u.article_quota_id, a.nom, a.preu_base::float8, a.iva_percentatge::float8,
 		       CASE WHEN a.preu_final IS NOT NULL AND a.preu_final <> 0 THEN a.preu_final::float8
 		            ELSE ROUND((a.preu_base * (1 + a.iva_percentatge / 100.0))::numeric, 2)::float8 END,
@@ -67,7 +69,9 @@ func (s *PostgresStore) GetAtletaEconomica(ctx context.Context, athleteOrUserID 
 		WHERE u.id = $1
 	`, usuariID).Scan(
 		&res.UsuariID, &res.Nom, &res.Cognoms, &res.Email,
-		&res.NomFiscal, &res.NifCif, &res.Adreca, &res.Poblacio, &res.Cp,
+		&res.NomFiscal, &res.TipusIDFiscal, &res.NifCif,
+		&res.Adreca, &res.Poblacio, &res.Provincia, &res.Pais,
+		&res.Cp, &res.Telefon,
 		&res.ArticleQuotaID, &artNom, &preuBase, &ivaPct, &totalPvp, &periodicitat,
 		&unID, &unNom,
 		&res.FormaPagament, &res.Iban,
@@ -75,6 +79,37 @@ func (s *PostgresStore) GetAtletaEconomica(ctx context.Context, athleteOrUserID 
 	)
 	if err != nil {
 		return nil, err
+	}
+
+	res.UnitatNegociIDs = []string{}
+	res.UnitatNegociNoms = []string{}
+	rowsU, errU := s.pool.Query(ctx, `
+		SELECT aun.unitat_negoci_id::text, un.nom
+		FROM atleta_unitats_negoci aun
+		JOIN fin_unitats_negoci un ON un.id = aun.unitat_negoci_id
+		WHERE aun.usuari_id = $1
+		ORDER BY un.ordre ASC, un.nom ASC
+	`, usuariID)
+	if errU == nil {
+		for rowsU.Next() {
+			var uid, unom string
+			if err := rowsU.Scan(&uid, &unom); err == nil {
+				res.UnitatNegociIDs = append(res.UnitatNegociIDs, uid)
+				res.UnitatNegociNoms = append(res.UnitatNegociNoms, unom)
+			}
+		}
+		rowsU.Close()
+	}
+
+	allUNEs, errAllU := s.ListFinUnitatsNegoci(ctx)
+	if errAllU == nil {
+		activeUNEs := []models.FinUnitatNegoci{}
+		for _, u := range allUNEs {
+			if u.Activa {
+				activeUNEs = append(activeUNEs, u)
+			}
+		}
+		res.DisponiblesUnitatsNegoci = activeUNEs
 	}
 
 	res.ArticleQuotaNom = artNom
@@ -130,19 +165,19 @@ func (s *PostgresStore) UpdateAtletaEconomica(ctx context.Context, athleteOrUser
 		  AND NOT EXISTS (SELECT 1 FROM fin_clients fc WHERE fc.usuari_id = $1)
 	`, usuariID)
 
-	// Sincronitzar camps fiscals i IBAN a fin_clients si s'han especificat
+	// Sincronitzar camps fiscals a fin_clients (iban viu a usuaris, NO a fin_clients!)
 	setClauses := []string{"updated_at = now()"}
 	args := []interface{}{usuariID}
 	argIdx := 2
 
-	if strings.TrimSpace(req.Iban) != "" {
-		setClauses = append(setClauses, fmt.Sprintf("iban = $%d", argIdx))
-		args = append(args, strings.TrimSpace(req.Iban))
-		argIdx++
-	}
 	if req.NomFiscal != nil && strings.TrimSpace(*req.NomFiscal) != "" {
 		setClauses = append(setClauses, fmt.Sprintf("nom_fiscal = $%d", argIdx))
 		args = append(args, strings.TrimSpace(*req.NomFiscal))
+		argIdx++
+	}
+	if req.TipusIDFiscal != nil && strings.TrimSpace(*req.TipusIDFiscal) != "" {
+		setClauses = append(setClauses, fmt.Sprintf("tipus_id_fiscal = $%d", argIdx))
+		args = append(args, strings.TrimSpace(*req.TipusIDFiscal))
 		argIdx++
 	}
 	if req.NifCif != nil {
@@ -160,15 +195,45 @@ func (s *PostgresStore) UpdateAtletaEconomica(ctx context.Context, athleteOrUser
 		args = append(args, strings.TrimSpace(*req.Poblacio))
 		argIdx++
 	}
+	if req.Provincia != nil {
+		setClauses = append(setClauses, fmt.Sprintf("provincia = $%d", argIdx))
+		args = append(args, strings.TrimSpace(*req.Provincia))
+		argIdx++
+	}
+	if req.Pais != nil && strings.TrimSpace(*req.Pais) != "" {
+		setClauses = append(setClauses, fmt.Sprintf("pais = $%d", argIdx))
+		args = append(args, strings.TrimSpace(*req.Pais))
+		argIdx++
+	}
 	if req.Cp != nil {
 		setClauses = append(setClauses, fmt.Sprintf("cp = $%d", argIdx))
 		args = append(args, strings.TrimSpace(*req.Cp))
+		argIdx++
+	}
+	if req.Telefon != nil {
+		setClauses = append(setClauses, fmt.Sprintf("telefon = $%d", argIdx))
+		args = append(args, strings.TrimSpace(*req.Telefon))
 		argIdx++
 	}
 
 	if len(setClauses) > 1 {
 		query := fmt.Sprintf("UPDATE fin_clients SET %s WHERE usuari_id = $1", strings.Join(setClauses, ", "))
 		_, _ = s.pool.Exec(ctx, query, args...)
+	}
+
+	if req.UnitatNegociIDs != nil {
+		_, _ = s.pool.Exec(ctx, `DELETE FROM atleta_unitats_negoci WHERE usuari_id = $1`, usuariID)
+		for _, rawUID := range req.UnitatNegociIDs {
+			uid := strings.TrimSpace(rawUID)
+			if uid == "" {
+				continue
+			}
+			_, _ = s.pool.Exec(ctx, `
+				INSERT INTO atleta_unitats_negoci (usuari_id, unitat_negoci_id)
+				VALUES ($1, $2)
+				ON CONFLICT DO NOTHING
+			`, usuariID, uid)
+		}
 	}
 
 	return s.GetAtletaEconomica(ctx, usuariID)

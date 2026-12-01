@@ -81,7 +81,7 @@ export const Navbar: React.FC = () => {
   const clubPaths = ['/anuncis', '/material', '/feedback']
   const planningPaths = ['/planning', '/competicions/entrenador', '/tests', '/weeks']
   const coachPaths = ['/dashboard', '/atletes', '/nutricio', '/entrenador/forms', '/forms']
-  const adminPaths = ['/admin', '/activitats', '/forms', '/settings', '/logs']
+  const adminPaths = ['/admin', '/admin/sync-facturacio', '/activitats', '/forms', '/settings', '/logs']
   const financePaths = ['/finances']
 
   const financeSubmenu = [
@@ -557,6 +557,19 @@ export const Navbar: React.FC = () => {
                   </Link>
 
                   <Link
+                    to="/admin/sync-facturacio"
+                    className={`px-3 py-2.5 rounded-xl flex items-center gap-2.5 transition-colors ${
+                      isActive('/admin/sync-facturacio') ? 'bg-purple-50 text-purple-700 font-bold' : 'text-text-secondary hover:bg-bg-hover hover:text-text-primary'
+                    }`}
+                  >
+                    <ArrowRightLeft className="w-4 h-4 text-purple-600" />
+                    <div>
+                      <p className="font-bold text-text-primary leading-tight">Quadratura Datos Facturación</p>
+                      <p className="text-[11px] text-text-muted">Volcat ad-hoc cap a fitxes i UNEs</p>
+                    </div>
+                  </Link>
+
+                  <Link
                     to="/settings"
                     className={`px-3 py-2.5 rounded-xl flex items-center gap-2.5 transition-colors ${
                       isActive('/settings') ? 'bg-purple-50 text-purple-700 font-bold' : 'text-text-secondary hover:bg-bg-hover hover:text-text-primary'
@@ -898,6 +911,14 @@ export const Navbar: React.FC = () => {
                 }`}
               >
                 <FileSpreadsheet className="w-4 h-4 text-teal-600" /> Formularis Dinàmics
+              </Link>
+              <Link
+                to="/admin/sync-facturacio"
+                className={`px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-2.5 transition-colors ${
+                  isActive('/admin/sync-facturacio') ? 'bg-purple-100 text-purple-800' : 'text-text-secondary hover:bg-bg-hover'
+                }`}
+              >
+                <ArrowRightLeft className="w-4 h-4 text-purple-600" /> Quadratura Datos Facturación
               </Link>
               <Link
                 to="/settings"

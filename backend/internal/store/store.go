@@ -297,6 +297,10 @@ type Store interface {
 	DesferConciliacioFinMovimentBancari(ctx context.Context, movimentID string) (*models.FinMovimentBancari, error)
 	ListFinConciliacioAlies(ctx context.Context) ([]models.FinConciliacioAlies, error)
 	DeleteFinConciliacioAlies(ctx context.Context, id string) error
+
+	// Quadratura Ad-hoc Admin DATOS FACTURACION -> Atletes & UNEs
+	GetAdminBillingSyncPreview(ctx context.Context, formID string) (*models.AdminBillingSyncPreviewResponse, error)
+	ApplyAdminBillingSync(ctx context.Context, req models.AdminBillingSyncApplyRequest) (*models.AdminBillingSyncApplyResponse, error)
 }
 
 

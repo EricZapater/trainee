@@ -112,10 +112,15 @@ export const AthletesManagerPage: React.FC = () => {
         iban: economicaData.iban || '',
         pausat_facturacio: !!economicaData.pausat_facturacio,
         nom_fiscal: economicaData.nom_fiscal,
+        tipus_id_fiscal: economicaData.tipus_id_fiscal || 'NIF',
         nif_cif: economicaData.nif_cif,
         adreca: economicaData.adreca,
         poblacio: economicaData.poblacio,
+        provincia: economicaData.provincia,
+        pais: economicaData.pais || 'ES',
         cp: economicaData.cp,
+        telefon: economicaData.telefon,
+        unitat_negoci_ids: economicaData.unitat_negoci_ids || [],
       })
       showToast('Configuració econòmica guardada!')
       setEconomicaAtleta(null)
@@ -924,6 +929,41 @@ export const AthletesManagerPage: React.FC = () => {
                   </div>
                 </div>
 
+                {/* UNITATS DE NEGOCI DE L'ATLETA (1 o N) */}
+                {economicaData.disponibles_unitats_negoci && economicaData.disponibles_unitats_negoci.length > 0 && (
+                  <div className="p-3 bg-indigo-50/50 border border-indigo-200/80 rounded-xl space-y-2">
+                    <label className="block text-xs font-bold text-indigo-950 uppercase">
+                      Unitats de Negoci de l'Atleta (1 o N)
+                    </label>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      {economicaData.disponibles_unitats_negoci.map(une => {
+                        const currentIDs = economicaData.unitat_negoci_ids || []
+                        const active = currentIDs.includes(une.id)
+                        return (
+                          <button
+                            key={une.id}
+                            type="button"
+                            onClick={() => {
+                              const next = active
+                                ? currentIDs.filter(id => id !== une.id)
+                                : [...currentIDs, une.id]
+                              setEconomicaData({ ...economicaData, unitat_negoci_ids: next })
+                            }}
+                            className={`px-2.5 py-1 rounded-full text-xs font-bold border transition-all ${
+                              active
+                                ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs'
+                                : 'bg-white text-slate-600 border-slate-300 hover:border-indigo-400'
+                            }`}
+                          >
+                            {active ? '✓ ' : '+ '}
+                            {une.nom}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+                )}
+
                 {/* DADES FISCALS DE FACTURACIÓ */}
                 <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
                   <div className="flex items-center justify-between border-b border-slate-200 pb-1.5">
@@ -983,6 +1023,49 @@ export const AthletesManagerPage: React.FC = () => {
                         onChange={e => setEconomicaData({ ...economicaData, cp: e.target.value })}
                         placeholder="08001"
                         className="w-full px-3 py-1.5 bg-white border border-slate-300 rounded-xl text-xs font-mono"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    <div>
+                      <label className="block text-slate-600 font-bold text-[11px] mb-1">Població</label>
+                      <input
+                        type="text"
+                        value={economicaData.poblacio || ''}
+                        onChange={e => setEconomicaData({ ...economicaData, poblacio: e.target.value })}
+                        placeholder="Girona"
+                        className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-xl text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-slate-600 font-bold text-[11px] mb-1">Província</label>
+                      <input
+                        type="text"
+                        value={economicaData.provincia || ''}
+                        onChange={e => setEconomicaData({ ...economicaData, provincia: e.target.value })}
+                        placeholder="Girona"
+                        className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-xl text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-slate-600 font-bold text-[11px] mb-1">País</label>
+                      <input
+                        type="text"
+                        value={economicaData.pais || 'ES'}
+                        onChange={e => setEconomicaData({ ...economicaData, pais: e.target.value })}
+                        placeholder="ES"
+                        className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-xl text-xs uppercase font-mono"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-slate-600 font-bold text-[11px] mb-1">Telèfon</label>
+                      <input
+                        type="text"
+                        value={economicaData.telefon || ''}
+                        onChange={e => setEconomicaData({ ...economicaData, telefon: e.target.value })}
+                        placeholder="+34 600..."
+                        className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-xl text-xs"
                       />
                     </div>
                   </div>

@@ -493,10 +493,17 @@ export interface AtletaEconomicaResponse {
   cognoms: string
   email: string
   nom_fiscal?: string
+  tipus_id_fiscal?: string
   nif_cif: string
   adreca?: string
   poblacio?: string
+  provincia?: string
+  pais?: string
   cp?: string
+  telefon?: string
+  unitat_negoci_ids?: string[]
+  unitat_negoci_noms?: string[]
+  disponibles_unitats_negoci?: FinUnitatNegoci[]
   article_quota_id?: string | null
   article_quota_nom?: string
   article_preu_base?: number
@@ -518,10 +525,15 @@ export interface AtletaEconomicaRequest {
   iban: string
   pausat_facturacio: boolean
   nom_fiscal?: string
+  tipus_id_fiscal?: string
   nif_cif?: string
   adreca?: string
   poblacio?: string
+  provincia?: string
+  pais?: string
   cp?: string
+  telefon?: string
+  unitat_negoci_ids?: string[]
 }
 
 export interface GraellaMesItem {

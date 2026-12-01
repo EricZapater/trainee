@@ -140,3 +140,27 @@ func (h *AdminHandler) ForceBrevoSync(c *gin.Context) {
 
 	c.JSON(http.StatusOK, gin.H{"message": "Sincronització en procés"})
 }
+
+func (h *AdminHandler) GetBillingFormSyncPreview(c *gin.Context) {
+	formID := c.Query("form_id")
+	res, err := h.Store.GetAdminBillingSyncPreview(c.Request.Context(), formID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, res)
+}
+
+func (h *AdminHandler) ApplyBillingFormSync(c *gin.Context) {
+	var req models.AdminBillingSyncApplyRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	res, err := h.Store.ApplyAdminBillingSync(c.Request.Context(), req)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, res)
+}

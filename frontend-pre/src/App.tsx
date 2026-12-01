@@ -29,6 +29,7 @@ import { FormBuilderPage } from './pages/FormBuilderPage'
 import { FormResponsesPage } from './pages/FormResponsesPage'
 import { PublicFormPage } from './pages/PublicFormPage'
 import { SystemLogsPage } from './pages/SystemLogsPage'
+import { AdminBillingSyncPage } from './pages/AdminBillingSyncPage'
 import { AlertTriangle, Undo2 } from 'lucide-react'
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -187,6 +188,14 @@ const AppContent: React.FC = () => {
             element={
               <ProtectedRoute>
                 <AdminDashboardPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/sync-facturacio"
+            element={
+              <ProtectedRoute>
+                <AdminBillingSyncPage />
               </ProtectedRoute>
             }
           />

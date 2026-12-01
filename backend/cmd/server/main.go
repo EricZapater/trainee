@@ -309,6 +309,8 @@ func main() {
 		adminRoutes.POST("/impersonate/:id", adminHandler.Impersonate)
 		adminRoutes.POST("/usuaris/:id/reset-password", adminHandler.ResetPassword)
 		adminRoutes.POST("/usuaris/:id/brevo-sync", adminHandler.ForceBrevoSync)
+		adminRoutes.GET("/forms/facturacio-sync", adminHandler.GetBillingFormSyncPreview)
+		adminRoutes.POST("/forms/facturacio-sync/aplicar", adminHandler.ApplyBillingFormSync)
 	}
 
 	// Mòdul d'Administració i Finances (Protegit: Admin o Entrenador amb es_administracio=true)

@@ -641,42 +641,54 @@ type FinCashflowForecastResponse struct {
 	MovimentsProjectats    []FinCashflowItem        `json:"moviments_projectats"`
 }
 
-// Model per a la configuració econòmica de l'atleta (Fase 1)
+// Model per a la configuració econòmica de l'atleta (Fase 1 + UNEs 1-a-N)
 type AtletaEconomicaRequest struct {
-	ArticleQuotaID   *string `json:"article_quota_id"`
-	FormaPagament    string  `json:"forma_pagament"` // sepa_domiciliacio, transferencia, targeta, efectiu
-	Iban             string  `json:"iban"`
-	PausatFacturacio bool    `json:"pausat_facturacio"`
-	NomFiscal        *string `json:"nom_fiscal,omitempty"`
-	NifCif           *string `json:"nif_cif,omitempty"`
-	Adreca           *string `json:"adreca,omitempty"`
-	Poblacio         *string `json:"poblacio,omitempty"`
-	Cp               *string `json:"cp,omitempty"`
+	ArticleQuotaID   *string  `json:"article_quota_id"`
+	FormaPagament    string   `json:"forma_pagament"` // sepa_domiciliacio, transferencia, targeta, efectiu
+	Iban             string   `json:"iban"`
+	PausatFacturacio bool     `json:"pausat_facturacio"`
+	NomFiscal        *string  `json:"nom_fiscal,omitempty"`
+	TipusIDFiscal    *string  `json:"tipus_id_fiscal,omitempty"`
+	NifCif           *string  `json:"nif_cif,omitempty"`
+	Adreca           *string  `json:"adreca,omitempty"`
+	Poblacio         *string  `json:"poblacio,omitempty"`
+	Provincia        *string  `json:"provincia,omitempty"`
+	Pais             *string  `json:"pais,omitempty"`
+	Cp               *string  `json:"cp,omitempty"`
+	Telefon          *string  `json:"telefon,omitempty"`
+	UnitatNegociIDs  []string `json:"unitat_negoci_ids,omitempty"`
 }
 
 type AtletaEconomicaResponse struct {
-	UsuariID            string     `json:"usuari_id"`
-	Nom                 string     `json:"nom"`
-	Cognoms             string     `json:"cognoms"`
-	Email               string     `json:"email"`
-	NomFiscal           string     `json:"nom_fiscal"`
-	NifCif              string     `json:"nif_cif"`
-	Adreca              string     `json:"adreca"`
-	Poblacio            string     `json:"poblacio"`
-	Cp                  string     `json:"cp"`
-	ArticleQuotaID      *string    `json:"article_quota_id"`
-	ArticleQuotaNom     *string    `json:"article_quota_nom,omitempty"`
-	ArticlePreuBase     *float64   `json:"article_preu_base,omitempty"`
-	ArticleIvaPct       *float64   `json:"article_iva_pct,omitempty"`
-	ArticleTotalPvp     *float64   `json:"article_total_pvp,omitempty"`
-	PeriodicitatMesos   *int       `json:"periodicitat_mesos,omitempty"`
-	CentreCostID        *string    `json:"centre_cost_id,omitempty"`
-	CentreCostNom       *string    `json:"centre_cost_nom,omitempty"`
-	FormaPagament       string     `json:"forma_pagament"`
-	Iban                string     `json:"iban"`
-	PausatFacturacio    bool       `json:"pausat_facturacio"`
-	PausatFacturacioPer *string    `json:"pausat_facturacio_per,omitempty"`
-	PausatData          *time.Time `json:"pausat_facturacio_data,omitempty"`
+	UsuariID                 string            `json:"usuari_id"`
+	Nom                      string            `json:"nom"`
+	Cognoms                  string            `json:"cognoms"`
+	Email                    string            `json:"email"`
+	NomFiscal                string            `json:"nom_fiscal"`
+	TipusIDFiscal            string            `json:"tipus_id_fiscal"`
+	NifCif                   string            `json:"nif_cif"`
+	Adreca                   string            `json:"adreca"`
+	Poblacio                 string            `json:"poblacio"`
+	Provincia                string            `json:"provincia"`
+	Pais                     string            `json:"pais"`
+	Cp                       string            `json:"cp"`
+	Telefon                  string            `json:"telefon"`
+	UnitatNegociIDs          []string          `json:"unitat_negoci_ids"`
+	UnitatNegociNoms         []string          `json:"unitat_negoci_noms"`
+	DisponiblesUnitatsNegoci []FinUnitatNegoci `json:"disponibles_unitats_negoci,omitempty"`
+	ArticleQuotaID           *string           `json:"article_quota_id"`
+	ArticleQuotaNom          *string           `json:"article_quota_nom,omitempty"`
+	ArticlePreuBase          *float64          `json:"article_preu_base,omitempty"`
+	ArticleIvaPct            *float64          `json:"article_iva_pct,omitempty"`
+	ArticleTotalPvp          *float64          `json:"article_total_pvp,omitempty"`
+	PeriodicitatMesos        *int              `json:"periodicitat_mesos,omitempty"`
+	CentreCostID             *string           `json:"centre_cost_id,omitempty"`
+	CentreCostNom            *string           `json:"centre_cost_nom,omitempty"`
+	FormaPagament            string            `json:"forma_pagament"`
+	Iban                     string            `json:"iban"`
+	PausatFacturacio         bool              `json:"pausat_facturacio"`
+	PausatFacturacioPer      *string           `json:"pausat_facturacio_per,omitempty"`
+	PausatData               *time.Time        `json:"pausat_facturacio_data,omitempty"`
 }
 
 // Graella de Facturació Periòdica del Mes (Fase 1)
@@ -1097,5 +1109,91 @@ type ConciliarVerdsBatchResponse struct {
 	Conciliats int      `json:"conciliats"`
 	Omesos     int      `json:"omesos"`
 	Errors     []string `json:"errors,omitempty"`
+}
+
+// ============================================================
+// Quadratura Ad-hoc Admin: Formulari DATOS FACTURACION -> Atletes & UNEs
+// ============================================================
+
+type AdminFormSimpleOption struct {
+	ID             string `json:"id"`
+	Titol          string `json:"titol"`
+	ResponsesCount int    `json:"responses_count"`
+}
+
+type AdminAthleteCandidateOption struct {
+	UsuariID        string   `json:"usuari_id"`
+	AtletaID        string   `json:"atleta_id"`
+	NomComplet      string   `json:"nom_complet"`
+	Email           string   `json:"email"`
+	Actiu           bool     `json:"actiu"`
+	NifActual       string   `json:"nif_actual"`
+	UnitatNegociIDs []string `json:"unitat_negoci_ids"`
+}
+
+type AdminBillingSyncRow struct {
+	ResponseID         string     `json:"response_id"`
+	CreatedAt          time.Time  `json:"created_at"`
+	SincronitzatAt     *time.Time `json:"sincronitzat_at,omitempty"`
+	EsDuplicatAntic    bool       `json:"es_duplicat_antic"`
+	NomCandidat        string     `json:"nom_candidat"`
+	EmailCandidat      string     `json:"email_candidat"`
+	TelefonCandidat    string     `json:"telefon_candidat"`
+	Semafor            string     `json:"semafor"` // "verd" | "ambar" | "gris" | "sincronitzat"
+	MotiuMatch         string     `json:"motiu_match"`
+	MatchedUsuariID    *string    `json:"matched_usuari_id,omitempty"`
+	MatchedNom         string     `json:"matched_nom,omitempty"`
+	MatchedEmail       string     `json:"matched_email,omitempty"`
+	NifActualAtleta    string     `json:"nif_actual_atleta,omitempty"`
+	NomFiscal          string     `json:"nom_fiscal"`
+	TipusIDFiscal      string     `json:"tipus_id_fiscal"`
+	NifCif             string     `json:"nif_cif"`
+	Adreca             string     `json:"adreca"`
+	CP                 string     `json:"cp"`
+	Poblacio           string     `json:"poblacio"`
+	Provincia          string     `json:"provincia"`
+	Pais               string     `json:"pais"`
+	ActivitatRaw       string     `json:"activitat_raw"`
+	SuggestedUNEIDs    []string   `json:"suggested_une_ids"`
+}
+
+type AdminBillingSyncPreviewResponse struct {
+	SelectedFormID   string                        `json:"selected_form_id"`
+	SelectedFormNom  string                        `json:"selected_form_nom"`
+	Forms            []AdminFormSimpleOption       `json:"forms"`
+	UnitatsNegoci    []FinUnitatNegoci             `json:"unitats_negoci"`
+	Atletes          []AdminAthleteCandidateOption `json:"atletes"`
+	ActivitatsUniques []string                     `json:"activitats_uniques"`
+	DefaultMapUNE    map[string][]string           `json:"default_map_une"`
+	TotalRespostes   int                           `json:"total_respostes"`
+	Verds            int                           `json:"verds"`
+	Ambars           int                           `json:"ambars"`
+	Grisos           int                           `json:"grisos"`
+	JaSincronitzats  int                           `json:"ja_sincronitzats"`
+	Files            []AdminBillingSyncRow         `json:"files"`
+}
+
+type AdminBillingSyncApplyItem struct {
+	ResponseID      string   `json:"response_id" binding:"required"`
+	UsuariID        string   `json:"usuari_id" binding:"required"`
+	NomFiscal       string   `json:"nom_fiscal"`
+	TipusIDFiscal   string   `json:"tipus_id_fiscal"`
+	NifCif          string   `json:"nif_cif"`
+	Adreca          string   `json:"adreca"`
+	CP              string   `json:"cp"`
+	Poblacio        string   `json:"poblacio"`
+	Provincia       string   `json:"provincia"`
+	Pais            string   `json:"pais"`
+	Telefon         string   `json:"telefon"`
+	UnitatNegociIDs []string `json:"unitat_negoci_ids"`
+}
+
+type AdminBillingSyncApplyRequest struct {
+	Items []AdminBillingSyncApplyItem `json:"items" binding:"required,min=1"`
+}
+
+type AdminBillingSyncApplyResponse struct {
+	Aplicats int      `json:"aplicats"`
+	Errors   []string `json:"errors,omitempty"`
 }
 
