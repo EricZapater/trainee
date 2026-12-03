@@ -317,6 +317,26 @@ type Store interface {
 	RecordAcademiaLlicoVisita(ctx context.Context, llicoID string, usuariID *string, visitantNom, visitantEmail, origen string) error
 	RecordAcademiaVideoProgres(ctx context.Context, llicoID, videoID string, usuariID *string, req models.AcademiaVideoProgressRequest) error
 	GetAcademiaLlicoAnalitica(ctx context.Context, llicoID string) (*models.AcademiaLlicoAnaliticaResponse, error)
+
+	// Mòdul Club · Sortides Mensuals
+	ListClubSortides(ctx context.Context, includeDrafts bool, viewerUserID *string) ([]models.ClubSortida, error)
+	GetClubSortidaDetailByID(ctx context.Context, id string, viewerUserID *string, viewerEmail string, manageToken string, isCoach bool) (*models.ClubSortidaDetailResponse, error)
+	GetClubSortidaDetailByPublicToken(ctx context.Context, token string, viewerUserID *string, viewerEmail string, manageToken string, isCoach bool) (*models.ClubSortidaDetailResponse, error)
+	CreateClubSortida(ctx context.Context, req models.UpsertClubSortidaRequest, creatPer *string) (*models.ClubSortida, error)
+	UpdateClubSortida(ctx context.Context, id string, req models.UpsertClubSortidaRequest) (*models.ClubSortida, []string, error)
+	DeleteClubSortida(ctx context.Context, id string) ([]string, error)
+	GetClubModalitatGPXLocation(ctx context.Context, sortidaID, publicToken, modalitatID string) (r2Key string, gpxURL string, filename string, err error)
+	UpsertClubInscripcioInterna(ctx context.Context, sortidaID, usuariID string, req models.InscriureInternRequest) (*models.ClubSortidaInscripcio, error)
+	UpsertClubInscripcioExternaByToken(ctx context.Context, publicToken string, req models.InscriureExternRequest) (*models.ClubSortidaInscripcio, *models.ClubSortida, error)
+	CancelClubInscripcio(ctx context.Context, sortidaID string, usuariID *string, publicToken string, manageToken string) error
+	GetClubSortidaCoordinacio(ctx context.Context, sortidaID string) (*models.ClubSortidaCoordinacioResponse, error)
+	AssignarCotxeManual(ctx context.Context, inscripcioID string, cotxeInscripcioID *string) error
+	ListClubSortidaFotos(ctx context.Context, sortidaID string, viewerUserID *string, viewerEmail string, isCoach bool) ([]models.ClubSortidaFoto, error)
+	VerifyClubExternUploadAuth(ctx context.Context, publicToken, email, manageToken string) (sortidaID string, uploaderNom string, uploaderEmail string, err error)
+	AddClubSortidaFoto(ctx context.Context, sortidaID string, usuariID *string, uploaderNom, uploaderEmail string, req models.CreateClubFotoRequest) (*models.ClubSortidaFoto, error)
+	DeleteClubSortidaFoto(ctx context.Context, sortidaID, fotoID string, usuariID *string, viewerEmail string, isCoach bool) (r2Key string, url string, err error)
+	ListClubExterns(ctx context.Context, onlyOptIn bool, captatFilter *bool, query string) ([]models.ClubContacteExtern, error)
+	UpdateClubExtern(ctx context.Context, id string, req models.UpdateClubExternRequest) (*models.ClubContacteExtern, error)
 }
 
 

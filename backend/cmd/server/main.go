@@ -109,6 +109,7 @@ func main() {
 	adminHandler := handlers.NewAdminHandler(s, mailService, cfg.JWTSecret)
 	financesHandler := handlers.NewFinancesHandler(s, fileUploader, mailService)
 	academiaHandler := handlers.NewAcademiaHandler(s, fileUploader)
+	clubSortidesHandler := handlers.NewClubSortidesHandler(s, fileUploader, mailService, cfg.FrontendURL)
 
 	if cfg.Env == "production" {
 		gin.SetMode(gin.ReleaseMode)
@@ -465,6 +466,41 @@ func main() {
 		publicRoutes.GET("/academia/:token", middleware.OptionalJWTAuth(cfg.JWTSecret), academiaHandler.PublicGetMagicLlico)
 		publicRoutes.POST("/academia/:token/desbloquejar", academiaHandler.PublicUnlockMagicLlico)
 		publicRoutes.POST("/academia/:token/videos/:videoId/progres", middleware.OptionalJWTAuth(cfg.JWTSecret), academiaHandler.PublicRecordVideoProgres)
+
+		// Enllaços públics de Sortides del Club (Inscripció externs, 2 tracks GPX i Àlbum Hoffman)
+		publicRoutes.GET("/club/sortides/:token", middleware.OptionalJWTAuth(cfg.JWTSecret), clubSortidesHandler.PublicGetSortida)
+		publicRoutes.GET("/club/sortides/:token/modalitats/:modalitatId/gpx", clubSortidesHandler.PublicGetModalitatGPX)
+		publicRoutes.POST("/club/sortides/:token/inscriure", clubSortidesHandler.PublicInscriureExtern)
+		publicRoutes.POST("/club/sortides/:token/cancelar", clubSortidesHandler.PublicCancelarExtern)
+		publicRoutes.POST("/club/sortides/:token/fotos/presign", clubSortidesHandler.PublicPresignFoto)
+		publicRoutes.POST("/club/sortides/:token/fotos/upload", clubSortidesHandler.PublicUploadFotoDirect)
+		publicRoutes.POST("/club/sortides/:token/fotos", clubSortidesHandler.PublicAddFoto)
+		publicRoutes.DELETE("/club/sortides/:token/fotos/:fotoId", clubSortidesHandler.PublicDeleteFoto)
+	}
+
+	// Mòdul Club · Sortides Mensuals (Trainees autenticats + Backoffice Entrenadors/Admin)
+	authenticated.GET("/club/sortides", clubSortidesHandler.ListSortides)
+	authenticated.GET("/club/sortides/:id", clubSortidesHandler.GetSortida)
+	authenticated.GET("/club/sortides/:id/modalitats/:modalitatId/gpx", clubSortidesHandler.GetModalitatGPX)
+	authenticated.POST("/club/sortides/:id/inscriure", clubSortidesHandler.InscriureIntern)
+	authenticated.DELETE("/club/sortides/:id/inscriure", clubSortidesHandler.CancelarInscripcioInterna)
+	authenticated.POST("/club/sortides/:id/fotos/presign", clubSortidesHandler.PresignFotoIntern)
+	authenticated.POST("/club/sortides/:id/fotos/upload", clubSortidesHandler.UploadFotoDirectIntern)
+	authenticated.POST("/club/sortides/:id/fotos", clubSortidesHandler.AddFotoIntern)
+	authenticated.DELETE("/club/sortides/:id/fotos/:fotoId", clubSortidesHandler.DeleteFotoIntern)
+
+	clubGestioRoutes := api.Group("/club/gestio")
+	clubGestioRoutes.Use(middleware.JWTAuth(cfg.JWTSecret), middleware.RequireConsent(s, "v1.0"), middleware.RequireRole("entrenador"))
+	{
+		clubGestioRoutes.POST("/sortides", clubSortidesHandler.CreateSortida)
+		clubGestioRoutes.PUT("/sortides/:id", clubSortidesHandler.UpdateSortida)
+		clubGestioRoutes.DELETE("/sortides/:id", clubSortidesHandler.DeleteSortida)
+		clubGestioRoutes.POST("/upload-r2", clubSortidesHandler.UploadGestioAssetR2)
+		clubGestioRoutes.GET("/sortides/:id/coordinacio", clubSortidesHandler.GetCoordinacio)
+		clubGestioRoutes.PATCH("/inscripcions/:inscripcioId/assignar-cotxe", clubSortidesHandler.AssignarCotxeManual)
+		clubGestioRoutes.GET("/externs", clubSortidesHandler.ListExterns)
+		clubGestioRoutes.PATCH("/externs/:externId", clubSortidesHandler.UpdateExtern)
+		clubGestioRoutes.GET("/externs/export-csv", clubSortidesHandler.ExportExternsCSV)
 	}
 
 	authenticated.GET("/competicions/:id", h.GetCompeticio)

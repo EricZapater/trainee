@@ -91,6 +91,9 @@ var nutricioFeedbackCATHTML string
 //go:embed nutricio_revision_CAT.html
 var nutricioRevisionCATHTML string
 
+//go:embed club_sortida_confirmacio_CAT.html
+var clubSortidaConfirmacioCATHTML string
+
 type Mailer interface {
 	SendReminder(toEmail, toName, magicToken, weekStart, idioma string) error
 	SendNewAthleteNotification(entrenadorEmail, entrenadorNom, atletaNom, idioma string) error
@@ -105,6 +108,7 @@ type Mailer interface {
 	SendNutricioFeedbackNotification(toEmail, toName, atletaNom, planTitol, dataSortida, sensacions, idioma string) error
 	SendCoachUnconciliatedSummary(coachEmail, coachNom, mesLabel string, items []models.CoachUnconciliatedInvoice, idioma string) error
 	SendPolitePaymentReminder(atletaEmail, atletaNom, numFactura, concepte string, totalFactura, importPendent float64, dataVenciment, ibanEmpresa, nomComercial, idioma string) error
+	SendClubSortidaConfirmation(toEmail, toName, sortidaTitol, dataHoraLabel, puntTrobada, googleMapsURL, modalitatNom, transportResum, manageURL string) error
 }
 
 type LogMailer struct{}
@@ -171,6 +175,11 @@ func (m *LogMailer) SendCoachUnconciliatedSummary(coachEmail, coachNom, mesLabel
 
 func (m *LogMailer) SendPolitePaymentReminder(atletaEmail, atletaNom, numFactura, concepte string, totalFactura, importPendent float64, dataVenciment, ibanEmpresa, nomComercial, idioma string) error {
 	log.Printf("[LOG-MAILER] Recordatori amable (dia limit+1) a atleta %s (%s) per factura %s (%s) pendent %.2f € [idioma=%s]", atletaNom, atletaEmail, numFactura, concepte, importPendent, idioma)
+	return nil
+}
+
+func (m *LogMailer) SendClubSortidaConfirmation(toEmail, toName, sortidaTitol, dataHoraLabel, puntTrobada, googleMapsURL, modalitatNom, transportResum, manageURL string) error {
+	log.Printf("[LOG-MAILER] Confirmacio sortida club '%s' a %s (%s). Modalitat=%s | Transport=%s | URL=%s", sortidaTitol, toName, toEmail, modalitatNom, transportResum, manageURL)
 	return nil
 }
 
@@ -1072,6 +1081,38 @@ func (m *SMTPMailer) SendPolitePaymentReminder(atletaEmail, atletaNom, numFactur
 		return err
 	}
 	return m.sendRawEmail(atletaEmail, subject, htmlBody)
+}
+
+func (m *SMTPMailer) SendClubSortidaConfirmation(toEmail, toName, sortidaTitol, dataHoraLabel, puntTrobada, googleMapsURL, modalitatNom, transportResum, manageURL string) error {
+	tmpl, err := template.New("club_sortida_confirmacio").Parse(clubSortidaConfirmacioCATHTML)
+	if err != nil {
+		return err
+	}
+	data := struct {
+		ToName         string
+		SortidaTitol   string
+		DataHoraLabel  string
+		PuntTrobada    string
+		GoogleMapsURL  string
+		ModalitatNom   string
+		TransportResum string
+		ManageURL      string
+	}{
+		ToName:         toName,
+		SortidaTitol:   sortidaTitol,
+		DataHoraLabel:  dataHoraLabel,
+		PuntTrobada:    puntTrobada,
+		GoogleMapsURL:  googleMapsURL,
+		ModalitatNom:   modalitatNom,
+		TransportResum: transportResum,
+		ManageURL:      manageURL,
+	}
+	var body bytes.Buffer
+	if err := tmpl.Execute(&body, data); err != nil {
+		return err
+	}
+	subject := fmt.Sprintf("Inscripció confirmada · %s (Club TrainEE)", sortidaTitol)
+	return m.sendRawEmail(toEmail, subject, body.String())
 }
 
 // NewMailer creates a new Mailer. If host is empty, it returns a LogMailer.

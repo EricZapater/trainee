@@ -33,6 +33,10 @@ import { AdminBillingSyncPage } from './pages/AdminBillingSyncPage'
 import { AcademiaCatalogPage } from './pages/AcademiaCatalogPage'
 import { AcademiaLessonPage } from './pages/AcademiaLessonPage'
 import { AcademiaManagerPage } from './pages/AcademiaManagerPage'
+import { ClubSortidesListPage } from './pages/ClubSortidesListPage'
+import { ClubSortidaDetailPage } from './pages/ClubSortidaDetailPage'
+import { ClubSortidesManagerPage } from './pages/ClubSortidesManagerPage'
+import { ClubExternsCrmPage } from './pages/ClubExternsCrmPage'
 import { AlertTriangle, Undo2 } from 'lucide-react'
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -94,6 +98,9 @@ const AppContent: React.FC = () => {
   // Detect standalone public Magic Link Academy route: /academia/p/:token
   const isPublicAcademiaView = /^\/academia\/p\/[^/]+$/.test(location.pathname)
 
+  // Detect standalone public Club Sortida route: /club/s/:token
+  const isPublicClubSortidaView = /^\/club\/s\/[^/]+$/.test(location.pathname)
+
   if (isPublicFormView) {
     return (
       <Routes>
@@ -106,6 +113,14 @@ const AppContent: React.FC = () => {
     return (
       <Routes>
         <Route path="/academia/p/:token" element={<AcademiaLessonPage isPublicMagic />} />
+      </Routes>
+    )
+  }
+
+  if (isPublicClubSortidaView) {
+    return (
+      <Routes>
+        <Route path="/club/s/:token" element={<ClubSortidaDetailPage isPublicMode />} />
       </Routes>
     )
   }
@@ -389,6 +404,39 @@ const AppContent: React.FC = () => {
             element={
               <ProtectedRoute>
                 <AcademiaLessonPage />
+              </ProtectedRoute>
+            }
+          />
+          {/* Club · Sortides Mensuals & CRM Externs */}
+          <Route
+            path="/club/sortides"
+            element={
+              <ProtectedRoute>
+                <ClubSortidesListPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/club/sortides/gestio"
+            element={
+              <ProtectedRoute>
+                <ClubSortidesManagerPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/club/sortides/:id"
+            element={
+              <ProtectedRoute>
+                <ClubSortidaDetailPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/club/externs"
+            element={
+              <ProtectedRoute>
+                <ClubExternsCrmPage />
               </ProtectedRoute>
             }
           />

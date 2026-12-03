@@ -151,6 +151,69 @@ func (u *Uploader) GeneratePresignedGetURL(ctx context.Context, r2Key string, tt
 	return presigned.URL, nil
 }
 
+// GetR2ObjectBytes descarrega els bytes d'un fitxer emmagatzemat a R2 (o del disc local si no hi ha R2), ex. per servir tracks GPX sense CORS.
+func (u *Uploader) GetR2ObjectBytes(ctx context.Context, r2Key, fallbackURL string) ([]byte, string, error) {
+	if u.useR2 && u.s3Client != nil && strings.TrimSpace(r2Key) != "" {
+		out, err := u.s3Client.GetObject(ctx, &s3.GetObjectInput{
+			Bucket: aws.String(u.bucketName),
+			Key:    aws.String(r2Key),
+		})
+		if err == nil {
+			defer out.Body.Close()
+			data, errRead := io.ReadAll(out.Body)
+			if errRead == nil {
+				ct := "application/gpx+xml"
+				if out.ContentType != nil && *out.ContentType != "" {
+					ct = *out.ContentType
+				}
+				return data, ct, nil
+			}
+			return nil, "", errRead
+		}
+		return nil, "", err
+	}
+
+	if strings.HasPrefix(fallbackURL, "/api/uploads/") {
+		rel := strings.TrimPrefix(fallbackURL, "/api/uploads/")
+		cleanPath := filepath.Clean(filepath.Join("uploads", rel))
+		if strings.HasPrefix(cleanPath, "uploads"+string(filepath.Separator)) || cleanPath == "uploads" {
+			data, err := os.ReadFile(cleanPath)
+			if err != nil {
+				return nil, "", err
+			}
+			return data, "application/gpx+xml", nil
+		}
+	}
+	return nil, "", fmt.Errorf("fitxer no disponible")
+}
+
+// DeleteR2Object esborra un objecte de Cloudflare R2 (o del directori local en entorn dev) perquè no quedi brossa al servidor ni al bucket.
+func (u *Uploader) DeleteR2Object(ctx context.Context, r2Key string, fallbackURL string) error {
+	cleanKey := strings.TrimSpace(r2Key)
+	if cleanKey != "" && u.useR2 && u.s3Client != nil {
+		_, err := u.s3Client.DeleteObject(ctx, &s3.DeleteObjectInput{
+			Bucket: aws.String(u.bucketName),
+			Key:    aws.String(cleanKey),
+		})
+		if err != nil {
+			log.Printf("Avis: No s'ha pogut esborrar l'objecte R2 (%s): %v", cleanKey, err)
+			return err
+		}
+		return nil
+	}
+
+	if strings.HasPrefix(fallbackURL, "/api/uploads/") {
+		rel := strings.TrimPrefix(fallbackURL, "/api/uploads/")
+		cleanPath := filepath.Clean(filepath.Join("uploads", rel))
+		if strings.HasPrefix(cleanPath, "uploads"+string(filepath.Separator)) {
+			if err := os.Remove(cleanPath); err != nil && !os.IsNotExist(err) {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 // UploadAssetR2 puja imatges o documents directament a R2 sense deixar còpia al disc local del VPS (amb fallback local en dev).
 func (u *Uploader) UploadAssetR2(ctx context.Context, fileHeader *multipart.FileHeader, folder string) (r2Key string, finalURL string, err error) {
 	file, err := fileHeader.Open()

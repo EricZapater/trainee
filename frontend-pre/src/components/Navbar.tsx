@@ -35,7 +35,10 @@ import {
   User,
   Zap,
   GraduationCap,
-  BarChart3
+  BarChart3,
+  Compass,
+  Flame,
+  Car
 } from 'lucide-react'
 
 export const Navbar: React.FC = () => {
@@ -80,7 +83,7 @@ export const Navbar: React.FC = () => {
 
   const trainingPaths = ['/calendar', '/wellness', '/informe', '/nutricio', '/perfil', '/factures']
   const racesPaths = ['/competicions/atleta', '/team-races']
-  const clubPaths = ['/anuncis', '/material', '/feedback']
+  const clubPaths = ['/club/sortides', '/club/sortides/gestio', '/club/externs', '/anuncis', '/material', '/feedback']
   const planningPaths = ['/planning', '/competicions/entrenador', '/tests', '/weeks']
   const coachPaths = ['/dashboard', '/atletes', '/nutricio', '/entrenador/forms', '/forms']
   const adminPaths = ['/admin', '/admin/sync-facturacio', '/activitats', '/forms', '/settings', '/logs']
@@ -254,18 +257,62 @@ export const Navbar: React.FC = () => {
             <button
               onClick={() => toggleDropdown('club')}
               className={`px-3 py-2 rounded-xl transition-all flex items-center gap-1.5 ${
-                openDropdown === 'club' || isAnyActive(clubPaths)
+                openDropdown === 'club' || isAnyActive(clubPaths) || location.pathname.startsWith('/club')
                   ? 'bg-brand-50 text-brand-600 font-bold shadow-sm'
                   : 'text-text-secondary hover:text-text-primary hover:bg-bg-hover'
               }`}
             >
               <Users className="w-4 h-4 text-teal-600" />
-              <span>Club & Serveis</span>
+              <span>Club</span>
               <ChevronDown className={`w-3.5 h-3.5 transition-transform ${openDropdown === 'club' ? 'rotate-180' : ''}`} />
             </button>
 
             {openDropdown === 'club' && (
-              <div className="absolute left-0 mt-2 w-64 glass-card bg-bg-surface p-2 rounded-2xl shadow-xl border border-border flex flex-col gap-1 z-50 animate-fade-in text-xs font-medium">
+              <div className="absolute left-0 mt-2 w-72 glass-card bg-bg-surface p-2 rounded-2xl shadow-xl border border-border flex flex-col gap-1 z-50 animate-fade-in text-xs font-medium">
+                <Link
+                  to="/club/sortides"
+                  className={`px-3 py-2.5 rounded-xl flex items-center gap-2.5 transition-colors ${
+                    isActive('/club/sortides') ? 'bg-brand-50 text-brand-600 font-bold' : 'text-text-secondary hover:bg-bg-hover hover:text-text-primary'
+                  }`}
+                >
+                  <Compass className="w-4 h-4 text-brand-500" />
+                  <div>
+                    <p className="font-bold text-text-primary leading-tight">Sortides del Club</p>
+                    <p className="text-[11px] text-text-muted mt-0.5">Tracks GPX, cotxes i àlbum Hoffman</p>
+                  </div>
+                </Link>
+
+                {(isEntrenador || isAdmin) && (
+                  <>
+                    <Link
+                      to="/club/sortides/gestio"
+                      className={`px-3 py-2.5 rounded-xl flex items-center gap-2.5 transition-colors ${
+                        isActive('/club/sortides/gestio') ? 'bg-indigo-50 text-indigo-700 font-bold' : 'text-text-secondary hover:bg-bg-hover hover:text-text-primary'
+                      }`}
+                    >
+                      <Car className="w-4 h-4 text-indigo-600" />
+                      <div>
+                        <p className="font-bold text-text-primary leading-tight">Gestió Sortides &amp; Cotxes</p>
+                        <p className="text-[11px] text-text-muted mt-0.5">Publicar sortides i coordinar places</p>
+                      </div>
+                    </Link>
+
+                    <Link
+                      to="/club/externs"
+                      className={`px-3 py-2.5 rounded-xl flex items-center gap-2.5 transition-colors ${
+                        isActive('/club/externs') ? 'bg-rose-50 text-rose-700 font-bold' : 'text-text-secondary hover:bg-bg-hover hover:text-text-primary'
+                      }`}
+                    >
+                      <Flame className="w-4 h-4 text-rose-500" />
+                      <div>
+                        <p className="font-bold text-text-primary leading-tight">CRM Externs «Secta»</p>
+                        <p className="text-[11px] text-text-muted mt-0.5">Contactes opt-in, CSV i conversió</p>
+                      </div>
+                    </Link>
+                    <div className="my-1 border-t border-border" />
+                  </>
+                )}
+
                 <Link
                   to="/anuncis"
                   className={`px-3 py-2.5 rounded-xl flex items-center gap-2.5 transition-colors ${
@@ -800,12 +847,40 @@ export const Navbar: React.FC = () => {
             </Link>
           </div>
 
-          {/* Section 3: Club & Serveis */}
+          {/* Section 3: Club */}
           <div className="space-y-1 pt-2 border-t border-border">
             <p className="text-[11px] font-bold text-text-muted uppercase tracking-wider px-2 mb-1.5 flex items-center gap-1.5">
               <Users className="w-3.5 h-3.5 text-teal-600" />
-              Club & Serveis
+              Club
             </p>
+            <Link
+              to="/club/sortides"
+              className={`px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-2.5 transition-colors ${
+                isActive('/club/sortides') ? 'bg-brand-50 text-brand-600' : 'text-text-secondary hover:bg-bg-hover'
+              }`}
+            >
+              <Compass className="w-4 h-4 text-brand-500" /> Sortides del Club
+            </Link>
+            {(isEntrenador || isAdmin) && (
+              <>
+                <Link
+                  to="/club/sortides/gestio"
+                  className={`px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-2.5 transition-colors ${
+                    isActive('/club/sortides/gestio') ? 'bg-indigo-50 text-indigo-700' : 'text-text-secondary hover:bg-bg-hover'
+                  }`}
+                >
+                  <Car className="w-4 h-4 text-indigo-600" /> Gestió Sortides &amp; Cotxes
+                </Link>
+                <Link
+                  to="/club/externs"
+                  className={`px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-2.5 transition-colors ${
+                    isActive('/club/externs') ? 'bg-rose-50 text-rose-700' : 'text-text-secondary hover:bg-bg-hover'
+                  }`}
+                >
+                  <Flame className="w-4 h-4 text-rose-500" /> CRM Externs «Secta»
+                </Link>
+              </>
+            )}
             <Link
               to="/anuncis"
               className={`px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-2.5 transition-colors ${

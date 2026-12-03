@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8" />
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #1e293b; line-height: 1.65; background: #f8fafc; margin: 0; padding: 24px 12px; }
+  .card { max-width: 600px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 18px; padding: 28px; box-shadow: 0 10px 25px -10px rgba(15,23,42,0.08); }
+  .badge { display: inline-block; padding: 4px 12px; background: #fff7ed; color: #c2410c; border: 1px solid #fdba74; border-radius: 999px; font-size: 12px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; }
+  .box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 14px; padding: 16px 18px; margin: 18px 0; font-size: 14px; }
+  .row { margin: 6px 0; }
+  .btn { display: inline-block; padding: 12px 24px; background-color: #ea580c; color: #ffffff !important; text-decoration: none; border-radius: 12px; font-weight: 800; font-size: 14px; margin-top: 8px; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <span class="badge">Club TrainEE · Sortida Confirmada</span>
+    <h2 style="color: #0f172a; margin: 14px 0 8px 0;">Hola {{.ToName}}! Ens veiem a la sortida 👋</h2>
+    <p style="margin-top: 0;">Hem registrat correctament la teva inscripció a <strong>{{.SortidaTitol}}</strong>. Aquí tens tots els detalls pràctics perquè no se t'escapi res:</p>
+
+    <div class="box">
+      <div class="row"><strong>📅 Data i hora:</strong> {{.DataHoraLabel}}</div>
+      {{if .PuntTrobada}}<div class="row"><strong>📍 Punt de trobada:</strong> {{.PuntTrobada}}</div>{{end}}
+      {{if .GoogleMapsURL}}<div class="row"><strong>🗺️ Com arribar-hi:</strong> <a href="{{.GoogleMapsURL}}" style="color:#ea580c;font-weight:700;">Obrir ubicació a Google Maps ↗</a></div>{{end}}
+      {{if .ModalitatNom}}<div class="row"><strong>🏃 Modalitat triada:</strong> {{.ModalitatNom}}</div>{{end}}
+      <div class="row"><strong>🚗 Desplaçament / Cotxe:</strong> {{.TransportResum}}</div>
+    </div>
+
+    <p style="font-size: 14px; color: #475569;">
+      Des del teu enllaç personal podràs consultar els tracks <code>.gpx</code>, canviar d'opció de cotxe, cancel·lar la plaça si et sorgeix un imprevist i <strong>pujar o veure les fotos a l'àlbum Hoffman de la sortida</strong>:
+    </p>
+
+    <a href="{{.ManageURL}}" class="btn">Gestionar Inscripció i Veure Sortida →</a>
+
+    <p style="margin-top: 26px; color: #64748b; font-size: 13px; border-top: 1px solid #f1f5f9; padding-top: 16px;">
+      Salut i quilòmetres!<br>
+      <strong>L'equip del Club TrainEE</strong>
+    </p>
+  </div>
+</body>
+</html>
