@@ -1,0 +1,60 @@
+backend/cmd/server/main.go
+  h_42175f19913982 111,310,438-457,463-467
+backend/internal/handlers/academia.go
+  h_42175f19913982 1-426
+backend/internal/handlers/admin.go
+  h_42175f19913982 59-67,88-103
+backend/internal/middleware/role.go
+  h_42175f19913982 54-81
+backend/internal/models/academia.go
+  h_42175f19913982 1-172
+backend/internal/models/models.go
+  h_42175f19913982 17,30-33
+backend/internal/store/academia.go
+  h_42175f19913982 1-846
+backend/internal/store/store.go
+  h_42175f19913982 21,305-319
+backend/internal/store/usuaris.go
+  h_42175f19913982 17,19,34,37,47,50,110,121,143-156
+backend/internal/uploader/uploader.go
+  h_42175f19913982 18,23-27,58-196
+backend/migrations/000055_create_academia_module.down.sql
+  h_42175f19913982 1-10
+backend/migrations/000055_create_academia_module.up.sql
+  h_42175f19913982 1-106
+frontend-pre/src/App.tsx
+  h_42175f19913982 33-35,94-96,105-112,370-394
+frontend-pre/src/api/academia.ts
+  h_42175f19913982 1-350
+frontend-pre/src/api/admin.ts
+  h_42175f19913982 10,26,52-56
+frontend-pre/src/components/AcademiaLessonContent.tsx
+  h_42175f19913982 1-737
+frontend-pre/src/components/MarkdownContent.tsx
+  h_42175f19913982 1-155
+frontend-pre/src/components/Navbar.tsx
+  h_42175f19913982 36-38,42,311-370,835-860
+frontend-pre/src/context/AuthContext.tsx
+  h_42175f19913982 15,116,134
+frontend-pre/src/pages/AcademiaCatalogPage.tsx
+  h_42175f19913982 1-440
+frontend-pre/src/pages/AcademiaLessonPage.tsx
+  h_42175f19913982 1-381
+frontend-pre/src/pages/AcademiaManagerPage.tsx
+  h_42175f19913982 1-1489
+frontend-pre/src/pages/AdminDashboardPage.tsx
+  h_42175f19913982 16,64-65,110-121,235,280-301,360-388
+frontend-pre/src/types/index.ts
+  h_42175f19913982 8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "48c5e5b9788e2baa33f4e3094433e237daa9a2e4",
+  "prompts": {},
+  "humans": {
+    "h_42175f19913982": {
+      "author": "Èric Zapater <ericzm@ext.inditex.com>"
+    }
+  }
+}
