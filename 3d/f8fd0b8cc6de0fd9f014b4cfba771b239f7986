@@ -1,0 +1,56 @@
+backend/cmd/server/main.go
+  h_42175f19913982 112,469-503
+backend/internal/handlers/club_sortides.go
+  h_42175f19913982 1-678
+backend/internal/mailer/club_sortida_confirmacio_CAT.html
+  h_42175f19913982 1-40
+backend/internal/mailer/mailer.go
+  h_42175f19913982 94-96,111,181-185,1086-1117
+backend/internal/models/club_sortides.go
+  h_42175f19913982 1-243
+backend/internal/store/club_sortides.go
+  h_42175f19913982 1-1421
+backend/internal/store/store.go
+  h_42175f19913982 320-339
+backend/internal/uploader/uploader.go
+  h_42175f19913982 154-216
+backend/migrations/000056_create_club_sortides.down.sql
+  h_42175f19913982 1-5
+backend/migrations/000056_create_club_sortides.up.sql
+  h_42175f19913982 1-117
+frontend-pre/package-lock.json
+  h_42175f19913982 11,14,1335-1349,2230-2235
+frontend-pre/package.json
+  h_42175f19913982 12,15
+frontend-pre/src/App.tsx
+  h_42175f19913982 36-39,101-103,120-127,410-442
+frontend-pre/src/api/clubSortides.ts
+  h_42175f19913982 1-452
+frontend-pre/src/components/ClubCarpoolSelector.tsx
+  h_42175f19913982 1-249
+frontend-pre/src/components/ClubGpxMapAndProfile.tsx
+  h_42175f19913982 1-515
+frontend-pre/src/components/ClubHoffmanAlbum.tsx
+  h_42175f19913982 1-352
+frontend-pre/src/components/Navbar.tsx
+  h_42175f19913982 38-41,86,260,266,271-315,850,854,856-883
+frontend-pre/src/pages/ClubExternsCrmPage.tsx
+  h_42175f19913982 1-279
+frontend-pre/src/pages/ClubSortidaDetailPage.tsx
+  h_42175f19913982 1-667
+frontend-pre/src/pages/ClubSortidesListPage.tsx
+  h_42175f19913982 1-289
+frontend-pre/src/pages/ClubSortidesManagerPage.tsx
+  h_42175f19913982 1-951
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "3df8fd0b8cc6de0fd9f014b4cfba771b239f7986",
+  "prompts": {},
+  "humans": {
+    "h_42175f19913982": {
+      "author": "Èric Zapater <ericzm@ext.inditex.com>"
+    }
+  }
+}
