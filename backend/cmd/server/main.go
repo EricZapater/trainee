@@ -106,7 +106,7 @@ func main() {
 	h := handlers.NewHandler(s, mailService, cfg.JWTSecret, fileUploader, cfg.FrontendURL)
 	systemLogsHandler := handlers.NewSystemLogsHandler(s)
 	settingsHandler := handlers.NewSettingsHandler(s, jm)
-	adminHandler := handlers.NewAdminHandler(s, mailService, cfg.JWTSecret)
+	adminHandler := handlers.NewAdminHandler(s, mailService, cfg.JWTSecret, fileUploader)
 	financesHandler := handlers.NewFinancesHandler(s, fileUploader, mailService)
 	academiaHandler := handlers.NewAcademiaHandler(s, fileUploader)
 	clubSortidesHandler := handlers.NewClubSortidesHandler(s, fileUploader, mailService, cfg.FrontendURL)
@@ -314,6 +314,8 @@ func main() {
 		adminRoutes.POST("/usuaris/:id/brevo-sync", adminHandler.ForceBrevoSync)
 		adminRoutes.GET("/forms/facturacio-sync", adminHandler.GetBillingFormSyncPreview)
 		adminRoutes.POST("/forms/facturacio-sync/aplicar", adminHandler.ApplyBillingFormSync)
+		adminRoutes.GET("/r2-storage", adminHandler.GetR2StorageStats)
+		adminRoutes.DELETE("/r2-storage/object", adminHandler.DeleteR2StorageObject)
 	}
 
 	// Mòdul d'Administració i Finances (Protegit: Admin o Entrenador amb es_administracio=true)

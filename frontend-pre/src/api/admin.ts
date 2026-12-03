@@ -152,3 +152,50 @@ export async function applyAdminBillingSync(items: AdminBillingSyncApplyItem[]):
   const res = await api.post<AdminBillingSyncApplyResponse>('/admin/forms/facturacio-sync/aplicar', { items })
   return res.data
 }
+
+// ============================================================
+// Monitor d'Emmagatzematge Cloudflare R2 (Admin)
+// ============================================================
+
+export interface R2FolderUsage {
+  prefix: string
+  label: string
+  files_count: number
+  total_bytes: number
+  percent: number
+}
+
+export interface R2FileSummary {
+  key: string
+  url: string
+  folder: string
+  size_bytes: number
+  last_modified: string
+}
+
+export interface R2StorageStats {
+  use_r2: boolean
+  bucket_name: string
+  free_tier_limit_bytes: number
+  total_bytes: number
+  total_files: number
+  usage_percent: number
+  folders: R2FolderUsage[]
+  top_files: R2FileSummary[]
+  cached_at: string
+  from_cache: boolean
+}
+
+export async function getR2StorageStats(refresh = false): Promise<R2StorageStats> {
+  const res = await api.get<R2StorageStats>('/admin/r2-storage', {
+    params: refresh ? { refresh: 'true' } : {}
+  })
+  return res.data
+}
+
+export async function deleteR2StorageObject(key: string): Promise<{ status: string }> {
+  const res = await api.delete<{ status: string }>('/admin/r2-storage/object', {
+    data: { key }
+  })
+  return res.data
+}

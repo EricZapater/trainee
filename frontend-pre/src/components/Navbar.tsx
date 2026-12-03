@@ -38,7 +38,8 @@ import {
   BarChart3,
   Compass,
   Flame,
-  Car
+  Car,
+  HardDrive
 } from 'lucide-react'
 
 export const Navbar: React.FC = () => {
@@ -86,7 +87,7 @@ export const Navbar: React.FC = () => {
   const clubPaths = ['/club/sortides', '/club/sortides/gestio', '/club/externs', '/anuncis', '/material', '/feedback']
   const planningPaths = ['/planning', '/competicions/entrenador', '/tests', '/weeks']
   const coachPaths = ['/dashboard', '/atletes', '/nutricio', '/entrenador/forms', '/forms']
-  const adminPaths = ['/admin', '/admin/sync-facturacio', '/activitats', '/forms', '/settings', '/logs']
+  const adminPaths = ['/admin', '/admin/sync-facturacio', '/admin/r2-storage', '/activitats', '/forms', '/settings', '/logs']
   const financePaths = ['/finances']
 
   const financeSubmenu = [
@@ -679,6 +680,19 @@ export const Navbar: React.FC = () => {
                   </Link>
 
                   <Link
+                    to="/admin/r2-storage"
+                    className={`px-3 py-2.5 rounded-xl flex items-center gap-2.5 transition-colors ${
+                      isActive('/admin/r2-storage') ? 'bg-purple-50 text-purple-700 font-bold' : 'text-text-secondary hover:bg-bg-hover hover:text-text-primary'
+                    }`}
+                  >
+                    <HardDrive className="w-4 h-4 text-orange-500" />
+                    <div>
+                      <p className="font-bold text-text-primary leading-tight">Emmagatzematge Cloudflare R2</p>
+                      <p className="text-[11px] text-text-muted">Consum vs 10 GB, carpetes i top fitxers</p>
+                    </div>
+                  </Link>
+
+                  <Link
                     to="/settings"
                     className={`px-3 py-2.5 rounded-xl flex items-center gap-2.5 transition-colors ${
                       isActive('/settings') ? 'bg-purple-50 text-purple-700 font-bold' : 'text-text-secondary hover:bg-bg-hover hover:text-text-primary'
@@ -1082,6 +1096,14 @@ export const Navbar: React.FC = () => {
                 }`}
               >
                 <ArrowRightLeft className="w-4 h-4 text-purple-600" /> Quadratura Datos Facturación
+              </Link>
+              <Link
+                to="/admin/r2-storage"
+                className={`px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-2.5 transition-colors ${
+                  isActive('/admin/r2-storage') ? 'bg-purple-100 text-purple-800' : 'text-text-secondary hover:bg-bg-hover'
+                }`}
+              >
+                <HardDrive className="w-4 h-4 text-orange-500" /> Emmagatzematge Cloudflare R2
               </Link>
               <Link
                 to="/settings"

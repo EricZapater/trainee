@@ -4,11 +4,14 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"io/fs"
 	"log"
 	"mime/multipart"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -25,6 +28,38 @@ type Uploader struct {
 	bucketName    string
 	publicURL     string
 	useR2         bool
+	statsMu       sync.Mutex
+	cachedStats   *R2StorageStats
+	cachedStatsAt time.Time
+}
+
+type R2FolderUsage struct {
+	Prefix     string  `json:"prefix"`
+	Label      string  `json:"label"`
+	FilesCount int     `json:"files_count"`
+	TotalBytes int64   `json:"total_bytes"`
+	Percent    float64 `json:"percent"`
+}
+
+type R2FileSummary struct {
+	Key          string    `json:"key"`
+	URL          string    `json:"url"`
+	Folder       string    `json:"folder"`
+	SizeBytes    int64     `json:"size_bytes"`
+	LastModified time.Time `json:"last_modified"`
+}
+
+type R2StorageStats struct {
+	UseR2              bool            `json:"use_r2"`
+	BucketName         string          `json:"bucket_name"`
+	FreeTierLimitBytes int64           `json:"free_tier_limit_bytes"`
+	TotalBytes         int64           `json:"total_bytes"`
+	TotalFiles         int             `json:"total_files"`
+	UsagePercent       float64         `json:"usage_percent"`
+	Folders            []R2FolderUsage `json:"folders"`
+	TopFiles           []R2FileSummary `json:"top_files"`
+	CachedAt           time.Time       `json:"cached_at"`
+	FromCache          bool            `json:"from_cache"`
 }
 
 func NewUploader() (*Uploader, error) {
@@ -199,6 +234,7 @@ func (u *Uploader) DeleteR2Object(ctx context.Context, r2Key string, fallbackURL
 			log.Printf("Avis: No s'ha pogut esborrar l'objecte R2 (%s): %v", cleanKey, err)
 			return err
 		}
+		u.InvalidateStorageStatsCache()
 		return nil
 	}
 
@@ -209,9 +245,154 @@ func (u *Uploader) DeleteR2Object(ctx context.Context, r2Key string, fallbackURL
 			if err := os.Remove(cleanPath); err != nil && !os.IsNotExist(err) {
 				return err
 			}
+			u.InvalidateStorageStatsCache()
 		}
 	}
 	return nil
+}
+
+func (u *Uploader) InvalidateStorageStatsCache() {
+	u.statsMu.Lock()
+	u.cachedStats = nil
+	u.statsMu.Unlock()
+}
+
+func folderLabelForPrefix(prefix string) string {
+	switch prefix {
+	case "academia":
+		return "Acadèmia TrainEE (Vídeos, PDFs i Portades)"
+	case "club":
+		return "Club · Sortides i Àlbums Hoffman"
+	case "finances":
+		return "Finances i Factures"
+	case "gpx":
+		return "Tracks GPX (Curses)"
+	case "anuncis":
+		return "Tauler d'Anuncis"
+	case "material":
+		return "Equipament i Material"
+	case "forms":
+		return "Formularis Dinàmics"
+	default:
+		return "Altres (" + prefix + ")"
+	}
+}
+
+func (u *Uploader) GetR2StorageStats(ctx context.Context, forceRefresh bool) (*R2StorageStats, error) {
+	u.statsMu.Lock()
+	if !forceRefresh && u.cachedStats != nil && time.Since(u.cachedStatsAt) < 5*time.Minute {
+		copyStats := *u.cachedStats
+		copyStats.FromCache = true
+		u.statsMu.Unlock()
+		return &copyStats, nil
+	}
+	u.statsMu.Unlock()
+
+	const freeTierLimitBytes int64 = 10 * 1024 * 1024 * 1024 // 10 GiB gratuïts de Cloudflare R2
+
+	folderMap := map[string]*R2FolderUsage{}
+	allFiles := make([]R2FileSummary, 0, 256)
+	var totalBytes int64
+	var totalFiles int
+
+	addEntry := func(key string, size int64, modTime time.Time, url string) {
+		normKey := strings.TrimPrefix(filepath.ToSlash(key), "/")
+		parts := strings.SplitN(normKey, "/", 2)
+		prefix := "altres"
+		if len(parts) > 1 && parts[0] != "" {
+			prefix = parts[0]
+		}
+		if folderMap[prefix] == nil {
+			folderMap[prefix] = &R2FolderUsage{
+				Prefix: prefix,
+				Label:  folderLabelForPrefix(prefix),
+			}
+		}
+		folderMap[prefix].FilesCount++
+		folderMap[prefix].TotalBytes += size
+		totalBytes += size
+		totalFiles++
+
+		allFiles = append(allFiles, R2FileSummary{
+			Key:          normKey,
+			URL:          url,
+			Folder:       prefix,
+			SizeBytes:    size,
+			LastModified: modTime,
+		})
+	}
+
+	if u.useR2 && u.s3Client != nil {
+		paginator := s3.NewListObjectsV2Paginator(u.s3Client, &s3.ListObjectsV2Input{
+			Bucket: aws.String(u.bucketName),
+		})
+		for paginator.HasMorePages() {
+			page, err := paginator.NextPage(ctx)
+			if err != nil {
+				return nil, fmt.Errorf("error llistant objectes de Cloudflare R2: %w", err)
+			}
+			for _, obj := range page.Contents {
+				key := aws.ToString(obj.Key)
+				size := aws.ToInt64(obj.Size)
+				mod := aws.ToTime(obj.LastModified)
+				addEntry(key, size, mod, u.PublicURLForKey(key))
+			}
+		}
+	} else {
+		_ = filepath.WalkDir("uploads", func(path string, d fs.DirEntry, errWalk error) error {
+			if errWalk != nil || d == nil || d.IsDir() {
+				return nil
+			}
+			info, errInfo := d.Info()
+			if errInfo != nil {
+				return nil
+			}
+			rel := strings.TrimPrefix(filepath.ToSlash(path), "uploads/")
+			addEntry(rel, info.Size(), info.ModTime(), "/api/uploads/"+rel)
+			return nil
+		})
+	}
+
+	folders := make([]R2FolderUsage, 0, len(folderMap))
+	for _, f := range folderMap {
+		if totalBytes > 0 {
+			f.Percent = float64(f.TotalBytes) * 100 / float64(totalBytes)
+		}
+		folders = append(folders, *f)
+	}
+	sort.Slice(folders, func(i, j int) bool {
+		return folders[i].TotalBytes > folders[j].TotalBytes
+	})
+
+	sort.Slice(allFiles, func(i, j int) bool {
+		return allFiles[i].SizeBytes > allFiles[j].SizeBytes
+	})
+	if len(allFiles) > 15 {
+		allFiles = allFiles[:15]
+	}
+
+	usagePct := float64(totalBytes) * 100 / float64(freeTierLimitBytes)
+	now := time.Now()
+	stats := &R2StorageStats{
+		UseR2:              u.useR2,
+		BucketName:         u.bucketName,
+		FreeTierLimitBytes: freeTierLimitBytes,
+		TotalBytes:         totalBytes,
+		TotalFiles:         totalFiles,
+		UsagePercent:       usagePct,
+		Folders:            folders,
+		TopFiles:           allFiles,
+		CachedAt:           now,
+		FromCache:          false,
+	}
+
+	u.statsMu.Lock()
+	u.cachedStats = stats
+	u.cachedStatsAt = now
+	u.statsMu.Unlock()
+
+	copyOut := *stats
+	return &copyOut, nil
 }
 
 // UploadAssetR2 puja imatges o documents directament a R2 sense deixar còpia al disc local del VPS (amb fallback local en dev).

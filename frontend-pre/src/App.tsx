@@ -30,6 +30,7 @@ import { FormResponsesPage } from './pages/FormResponsesPage'
 import { PublicFormPage } from './pages/PublicFormPage'
 import { SystemLogsPage } from './pages/SystemLogsPage'
 import { AdminBillingSyncPage } from './pages/AdminBillingSyncPage'
+import { AdminR2StoragePage } from './pages/AdminR2StoragePage'
 import { AcademiaCatalogPage } from './pages/AcademiaCatalogPage'
 import { AcademiaLessonPage } from './pages/AcademiaLessonPage'
 import { AcademiaManagerPage } from './pages/AcademiaManagerPage'
@@ -225,6 +226,14 @@ const AppContent: React.FC = () => {
             element={
               <ProtectedRoute>
                 <AdminBillingSyncPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/r2-storage"
+            element={
+              <ProtectedRoute>
+                <AdminR2StoragePage />
               </ProtectedRoute>
             }
           />

@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"golang.org/x/crypto/bcrypt"
@@ -11,16 +12,18 @@ import (
 	"trainee-backend/internal/mailer"
 	"trainee-backend/internal/models"
 	"trainee-backend/internal/store"
+	"trainee-backend/internal/uploader"
 )
 
 type AdminHandler struct {
 	Store     store.Store
 	Mailer    mailer.Mailer
 	JWTSecret string
+	Uploader  *uploader.Uploader
 }
 
-func NewAdminHandler(s store.Store, m mailer.Mailer, jwtSecret string) *AdminHandler {
-	return &AdminHandler{Store: s, Mailer: m, JWTSecret: jwtSecret}
+func NewAdminHandler(s store.Store, m mailer.Mailer, jwtSecret string, u *uploader.Uploader) *AdminHandler {
+	return &AdminHandler{Store: s, Mailer: m, JWTSecret: jwtSecret, Uploader: u}
 }
 
 // GetUsuaris returns all users in the system for admin view
@@ -180,4 +183,46 @@ func (h *AdminHandler) ApplyBillingFormSync(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, res)
+}
+
+func (h *AdminHandler) GetR2StorageStats(c *gin.Context) {
+	if h.Uploader == nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "uploader no disponible"})
+		return
+	}
+	forceRefresh := c.Query("refresh") == "true"
+	stats, err := h.Uploader.GetR2StorageStats(c.Request.Context(), forceRefresh)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, stats)
+}
+
+func (h *AdminHandler) DeleteR2StorageObject(c *gin.Context) {
+	if h.Uploader == nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "uploader no disponible"})
+		return
+	}
+	var req struct {
+		Key string `json:"key" binding:"required"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	clean := strings.TrimSpace(req.Key)
+	if clean == "" || strings.Contains(clean, "..") {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "clau de fitxer no vàlida"})
+		return
+	}
+	fallback := ""
+	if !h.Uploader.UseR2() {
+		fallback = "/api/uploads/" + strings.TrimPrefix(clean, "/")
+	}
+	if err := h.Uploader.DeleteR2Object(c.Request.Context(), clean, fallback); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"status": "eliminat"})
 }
