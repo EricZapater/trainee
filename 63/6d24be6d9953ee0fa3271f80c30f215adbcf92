@@ -1,0 +1,26 @@
+backend/cmd/server/main.go
+  h_42175f19913982 109,317-318
+backend/internal/handlers/admin.go
+  h_42175f19913982 7,15,22,25-26,187-228
+backend/internal/uploader/uploader.go
+  h_42175f19913982 7,12,14,31-62,237,248,254-397
+frontend-pre/src/App.tsx
+  h_42175f19913982 33,232-239
+frontend-pre/src/api/admin.ts
+  h_42175f19913982 155-201
+frontend-pre/src/components/Navbar.tsx
+  h_42175f19913982 41-42,90,682-694,1100-1107
+frontend-pre/src/pages/AdminR2StoragePage.tsx
+  h_42175f19913982 1-311
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "636d24be6d9953ee0fa3271f80c30f215adbcf92",
+  "prompts": {},
+  "humans": {
+    "h_42175f19913982": {
+      "author": "Èric Zapater <ericzm@ext.inditex.com>"
+    }
+  }
+}
