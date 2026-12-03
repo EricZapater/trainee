@@ -238,15 +238,25 @@ export const recordPublicMagicVideoProgres = (
 // Pujada Multimèdia a Cloudflare R2 (Imatges, PDFs i Vídeos Directes)
 // ============================================================
 
-export const uploadAcademiaAsset = (file: File, folder = 'academia/assets') => {
+export const uploadAcademiaAsset = async (file: File, folder = 'academia/assets') => {
   const fd = new FormData()
   fd.append('file', file)
   fd.append('folder', folder)
-  return api
-    .post<{ r2_key: string; url: string; filename: string; mida_bytes: number }>('/academia/gestio/upload-asset', fd, {
-      headers: { 'Content-Type': 'multipart/form-data' }
-    })
-    .then(r => r.data)
+  try {
+    const r = await api.post<{ r2_key: string; url: string; filename: string; mida_bytes: number }>(
+      '/academia/gestio/upload-asset',
+      fd,
+      {
+        headers: { 'Content-Type': 'multipart/form-data' }
+      }
+    )
+    return r.data
+  } catch (err: any) {
+    if (err?.response?.status === 413) {
+      throw new Error('El fitxer supera el límit de mida permès pel servidor (HTTP 413).')
+    }
+    throw err
+  }
 }
 
 export function inspectLocalVideoFile(file: File): Promise<{ durationSeconds: number; playable: boolean }> {

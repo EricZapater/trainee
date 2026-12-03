@@ -269,7 +269,7 @@ export const AcademiaManagerPage: React.FC = () => {
       setPortadaR2Key(res.r2_key)
       setPortadaUrl(res.url)
     } catch (err: any) {
-      setEditorError(err.response?.data?.error || 'Error pujant la imatge de portada a Cloudflare R2.')
+      setEditorError(err.response?.data?.error || err.message || 'Error pujant la imatge de portada a Cloudflare R2.')
     } finally {
       setUploadingCover(false)
     }
@@ -295,7 +295,7 @@ export const AcademiaManagerPage: React.FC = () => {
         ])
       }
     } catch (err: any) {
-      setEditorError(err.response?.data?.error || 'Error pujant imatge a Cloudflare R2.')
+      setEditorError(err.response?.data?.error || err.message || 'Error pujant imatge a Cloudflare R2.')
     } finally {
       setUploadingGallery(false)
     }
@@ -322,7 +322,7 @@ export const AcademiaManagerPage: React.FC = () => {
         ])
       }
     } catch (err: any) {
-      setEditorError(err.response?.data?.error || 'Error pujant document a Cloudflare R2.')
+      setEditorError(err.response?.data?.error || err.message || 'Error pujant document a Cloudflare R2.')
     } finally {
       setUploadingDoc(false)
     }
