@@ -14,6 +14,7 @@ type Usuari struct {
 	PasswordHash        string    `json:"-"`
 	Rol                 string    `json:"rol"`
 	EsAdministracio     bool      `json:"es_administracio"`
+	EsEditorAcademia    bool      `json:"es_editor_academia"`
 	Actiu               bool      `json:"actiu"`
 	Idioma              string    `json:"idioma"`
 	NotificacionsTauler bool      `json:"notificacions_tauler"`
@@ -24,6 +25,10 @@ type Usuari struct {
 
 type ToggleUsuariAdministracioRequest struct {
 	EsAdministracio bool `json:"es_administracio"`
+}
+
+type ToggleUsuariEditorAcademiaRequest struct {
+	EsEditorAcademia bool `json:"es_editor_academia"`
 }
 
 type Entrenador struct {

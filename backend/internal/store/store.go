@@ -18,6 +18,7 @@ type Store interface {
 	UpdateUsuariProfile(ctx context.Context, id, nom, cognoms, email string, notificacionsTauler *bool) error
 	ToggleUserStatus(ctx context.Context, usuariID string, actiu bool, changedBy *string) error
 	UpdateUsuariAdministracio(ctx context.Context, usuariID string, esAdministracio bool) error
+	UpdateUsuariEditorAcademia(ctx context.Context, usuariID string, esEditor bool) error
 	GetUserStatusHistory(ctx context.Context, usuariID string) ([]models.UserStatusHistory, error)
 	ForceBrevoSync(ctx context.Context, id string) error
 
@@ -301,6 +302,21 @@ type Store interface {
 	// Quadratura Ad-hoc Admin DATOS FACTURACION -> Atletes & UNEs
 	GetAdminBillingSyncPreview(ctx context.Context, formID string) (*models.AdminBillingSyncPreviewResponse, error)
 	ApplyAdminBillingSync(ctx context.Context, req models.AdminBillingSyncApplyRequest) (*models.AdminBillingSyncApplyResponse, error)
+
+	// Mòdul Acadèmia TrainEE
+	ListAcademiaCategories(ctx context.Context) ([]models.AcademiaCategoria, error)
+	UpsertAcademiaCategoriaOnTheFly(ctx context.Context, rawNom string, ordre int) (*models.AcademiaCategoria, error)
+	DeleteAcademiaCategoria(ctx context.Context, id string) error
+	ListAcademiaLlicons(ctx context.Context, includeDrafts bool, viewerUserID *string) ([]models.AcademiaLlico, error)
+	GetAcademiaLlicoByID(ctx context.Context, id string, viewerUserID *string, visitorEmail string) (*models.AcademiaLlico, error)
+	GetAcademiaLlicoByMagicToken(ctx context.Context, magicToken string, viewerUserID *string, visitorEmail string) (*models.AcademiaLlico, error)
+	CreateAcademiaLlico(ctx context.Context, req models.UpsertAcademiaLlicoRequest, autorID *string) (*models.AcademiaLlico, error)
+	UpdateAcademiaLlico(ctx context.Context, id string, req models.UpsertAcademiaLlicoRequest) (*models.AcademiaLlico, error)
+	DeleteAcademiaLlico(ctx context.Context, id string) error
+	RegenerarAcademiaMagicToken(ctx context.Context, llicoID string) (string, error)
+	RecordAcademiaLlicoVisita(ctx context.Context, llicoID string, usuariID *string, visitantNom, visitantEmail, origen string) error
+	RecordAcademiaVideoProgres(ctx context.Context, llicoID, videoID string, usuariID *string, req models.AcademiaVideoProgressRequest) error
+	GetAcademiaLlicoAnalitica(ctx context.Context, llicoID string) (*models.AcademiaLlicoAnaliticaResponse, error)
 }
 
 

@@ -51,3 +51,31 @@ func RequireAdministracio(s store.Store) gin.HandlerFunc {
 		c.Abort()
 	}
 }
+
+// RequireEditorAcademia permet l'accés a 'admin' o a entrenadors amb es_editor_academia = true.
+func RequireEditorAcademia(s store.Store) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		userRole, exists := c.Get("rol")
+		if !exists {
+			c.JSON(http.StatusForbidden, gin.H{"error": "no tens permisos per editar l'Acadèmia"})
+			c.Abort()
+			return
+		}
+		uRoleStr, _ := userRole.(string)
+		if uRoleStr == "admin" {
+			c.Next()
+			return
+		}
+		if uRoleStr == "entrenador" {
+			uid := c.GetString("user_id")
+			if uid != "" {
+				if u, err := s.GetUsuariByID(c.Request.Context(), uid); err == nil && u != nil && u.EsEditorAcademia {
+					c.Next()
+					return
+				}
+			}
+		}
+		c.JSON(http.StatusForbidden, gin.H{"error": "accés d'edició restringit a administradors i editors de l'Acadèmia"})
+		c.Abort()
+	}
+}

@@ -56,14 +56,15 @@ func (h *AdminHandler) Impersonate(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"token": token,
 		"user": gin.H{
-			"id":               targetUser.ID,
-			"nom":              targetUser.Nom,
-			"cognoms":          targetUser.Cognoms,
-			"email":            targetUser.Email,
-			"rol":              targetUser.Rol,
-			"es_administracio": targetUser.EsAdministracio,
-			"actiu":            targetUser.Actiu,
-			"idioma":           targetUser.Idioma,
+			"id":                 targetUser.ID,
+			"nom":                targetUser.Nom,
+			"cognoms":            targetUser.Cognoms,
+			"email":              targetUser.Email,
+			"rol":                targetUser.Rol,
+			"es_administracio":   targetUser.EsAdministracio,
+			"es_editor_academia": targetUser.EsEditorAcademia,
+			"actiu":              targetUser.Actiu,
+			"idioma":             targetUser.Idioma,
 		},
 	})
 }
@@ -82,6 +83,22 @@ func (h *AdminHandler) ToggleUsuariAdministracio(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{"message": "permís d'administració actualitzat", "es_administracio": req.EsAdministracio})
+}
+
+func (h *AdminHandler) ToggleUsuariEditorAcademia(c *gin.Context) {
+	targetID := c.Param("id")
+	var req models.ToggleUsuariEditorAcademiaRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	if err := h.Store.UpdateUsuariEditorAcademia(c.Request.Context(), targetID, req.EsEditorAcademia); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"message": "permís d'editor d'Acadèmia actualitzat", "es_editor_academia": req.EsEditorAcademia})
 }
 
 func generateRandomPassword(length int) (string, error) {

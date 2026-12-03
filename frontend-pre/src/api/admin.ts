@@ -7,6 +7,7 @@ export interface AdminUser {
   email: string
   rol: 'atleta' | 'entrenador' | 'admin'
   es_administracio?: boolean
+  es_editor_academia?: boolean
   actiu: boolean
   idioma?: string
   brevo_sync_status?: string
@@ -22,6 +23,7 @@ export interface ImpersonateResponse {
     email: string
     rol: 'atleta' | 'entrenador' | 'admin'
     es_administracio?: boolean
+    es_editor_academia?: boolean
     idioma?: string
     actiu: boolean
   }
@@ -44,6 +46,11 @@ export async function resetUserPassword(id: string): Promise<{ message: string }
 
 export async function toggleUserAdministracio(id: string, es_administracio: boolean): Promise<{ message: string; es_administracio: boolean }> {
   const res = await api.patch<{ message: string; es_administracio: boolean }>(`/admin/usuaris/${id}/administracio`, { es_administracio })
+  return res.data
+}
+
+export async function toggleUserEditorAcademia(id: string, es_editor_academia: boolean): Promise<{ message: string; es_editor_academia: boolean }> {
+  const res = await api.patch<{ message: string; es_editor_academia: boolean }>(`/admin/usuaris/${id}/editor-academia`, { es_editor_academia })
   return res.data
 }
 

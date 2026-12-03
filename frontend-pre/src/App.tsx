@@ -30,6 +30,9 @@ import { FormResponsesPage } from './pages/FormResponsesPage'
 import { PublicFormPage } from './pages/PublicFormPage'
 import { SystemLogsPage } from './pages/SystemLogsPage'
 import { AdminBillingSyncPage } from './pages/AdminBillingSyncPage'
+import { AcademiaCatalogPage } from './pages/AcademiaCatalogPage'
+import { AcademiaLessonPage } from './pages/AcademiaLessonPage'
+import { AcademiaManagerPage } from './pages/AcademiaManagerPage'
 import { AlertTriangle, Undo2 } from 'lucide-react'
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -88,10 +91,21 @@ const AppContent: React.FC = () => {
     !location.pathname.endsWith('/edit') && 
     !location.pathname.endsWith('/responses')
 
+  // Detect standalone public Magic Link Academy route: /academia/p/:token
+  const isPublicAcademiaView = /^\/academia\/p\/[^/]+$/.test(location.pathname)
+
   if (isPublicFormView) {
     return (
       <Routes>
         <Route path="/forms/:id" element={<PublicFormPage />} />
+      </Routes>
+    )
+  }
+
+  if (isPublicAcademiaView) {
+    return (
+      <Routes>
+        <Route path="/academia/p/:token" element={<AcademiaLessonPage isPublicMagic />} />
       </Routes>
     )
   }
@@ -350,6 +364,31 @@ const AppContent: React.FC = () => {
             element={
               <ProtectedRoute>
                 <SystemLogsPage />
+              </ProtectedRoute>
+            }
+          />
+          {/* Acadèmia TrainEE Routes */}
+          <Route
+            path="/academia"
+            element={
+              <ProtectedRoute>
+                <AcademiaCatalogPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/academia/gestio"
+            element={
+              <ProtectedRoute>
+                <AcademiaManagerPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/academia/:id"
+            element={
+              <ProtectedRoute>
+                <AcademiaLessonPage />
               </ProtectedRoute>
             }
           />

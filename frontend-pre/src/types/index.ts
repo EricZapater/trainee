@@ -5,6 +5,7 @@ export interface Usuari {
   email: string
   rol: 'atleta' | 'entrenador' | 'admin'
   es_administracio?: boolean
+  es_editor_academia?: boolean
   actiu: boolean
   idioma?: string
   notificacions_tauler?: boolean

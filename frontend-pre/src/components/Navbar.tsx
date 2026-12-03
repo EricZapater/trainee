@@ -33,11 +33,13 @@ import {
   ArrowRightLeft,
   CreditCard,
   User,
-  Zap
+  Zap,
+  GraduationCap,
+  BarChart3
 } from 'lucide-react'
 
 export const Navbar: React.FC = () => {
-  const { user, isAuthenticated, isEntrenador, isAtleta, isAdmin, hasFinanceAccess, logout } = useAuth()
+  const { user, isAuthenticated, isEntrenador, isAtleta, isAdmin, hasFinanceAccess, hasAcademiaEditAccess, logout } = useAuth()
   const [mobileOpen, setMobileOpen] = useState(false)
   const [openDropdown, setOpenDropdown] = useState<string | null>(null)
   
@@ -305,6 +307,66 @@ export const Navbar: React.FC = () => {
               </div>
             )}
           </div>
+
+          {/* 3b. Acadèmia TrainEE */}
+          {hasAcademiaEditAccess ? (
+            <div className="relative">
+              <button
+                onClick={() => toggleDropdown('academia')}
+                className={`px-3 py-2 rounded-xl transition-all flex items-center gap-1.5 ${
+                  openDropdown === 'academia' || location.pathname.startsWith('/academia')
+                    ? 'bg-brand-50 text-brand-600 font-bold shadow-sm'
+                    : 'text-text-secondary hover:text-text-primary hover:bg-bg-hover'
+                }`}
+              >
+                <GraduationCap className="w-4 h-4 text-brand-500" />
+                <span>Acadèmia</span>
+                <ChevronDown className={`w-3.5 h-3.5 transition-transform ${openDropdown === 'academia' ? 'rotate-180' : ''}`} />
+              </button>
+
+              {openDropdown === 'academia' && (
+                <div className="absolute left-0 mt-2 w-64 glass-card bg-bg-surface p-2 rounded-2xl shadow-xl border border-border flex flex-col gap-1 z-50 animate-fade-in text-xs font-medium">
+                  <Link
+                    to="/academia"
+                    className={`px-3 py-2.5 rounded-xl flex items-center gap-2.5 transition-colors ${
+                      isActive('/academia') ? 'bg-brand-50 text-brand-600 font-bold' : 'text-text-secondary hover:bg-bg-hover hover:text-text-primary'
+                    }`}
+                  >
+                    <GraduationCap className="w-4 h-4 text-brand-500" />
+                    <div>
+                      <p className="font-bold text-text-primary leading-tight">Catàleg de Lliçons</p>
+                      <p className="text-[11px] text-text-muted mt-0.5">Vídeos, píndoles i recursos</p>
+                    </div>
+                  </Link>
+
+                  <Link
+                    to="/academia/gestio"
+                    className={`px-3 py-2.5 rounded-xl flex items-center gap-2.5 transition-colors ${
+                      isActive('/academia/gestio') ? 'bg-indigo-50 text-indigo-700 font-bold' : 'text-text-secondary hover:bg-bg-hover hover:text-text-primary'
+                    }`}
+                  >
+                    <BarChart3 className="w-4 h-4 text-indigo-600" />
+                    <div>
+                      <p className="font-bold text-text-primary leading-tight">Gestió & Analítica</p>
+                      <p className="text-[11px] text-text-muted mt-0.5">Publicar vídeos, Magic Links i % vist</p>
+                    </div>
+                  </Link>
+                </div>
+              )}
+            </div>
+          ) : (
+            <Link
+              to="/academia"
+              className={`px-3 py-2 rounded-xl transition-all flex items-center gap-1.5 ${
+                location.pathname.startsWith('/academia')
+                  ? 'bg-brand-50 text-brand-600 font-bold shadow-sm'
+                  : 'text-text-secondary hover:text-text-primary hover:bg-bg-hover'
+              }`}
+            >
+              <GraduationCap className="w-4 h-4 text-brand-500" />
+              <span>Acadèmia</span>
+            </Link>
+          )}
 
           {/* 4. Planificació (Only if coach or admin) */}
           {(isEntrenador || isAdmin) && (
@@ -768,6 +830,32 @@ export const Navbar: React.FC = () => {
             >
               <Bug className="w-4 h-4 text-purple-500" /> Bústia de Feedback & Bugs
             </Link>
+          </div>
+
+          {/* Section 3b: Acadèmia TrainEE */}
+          <div className="space-y-1 pt-2 border-t border-border">
+            <p className="text-[11px] font-bold text-brand-700 uppercase tracking-wider px-2 mb-1.5 flex items-center gap-1.5">
+              <GraduationCap className="w-3.5 h-3.5 text-brand-500" />
+              Acadèmia TrainEE
+            </p>
+            <Link
+              to="/academia"
+              className={`px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-2.5 transition-colors ${
+                isActive('/academia') ? 'bg-brand-50 text-brand-600' : 'text-text-secondary hover:bg-bg-hover'
+              }`}
+            >
+              <GraduationCap className="w-4 h-4 text-brand-500" /> Biblioteca de Lliçons i Vídeos
+            </Link>
+            {hasAcademiaEditAccess && (
+              <Link
+                to="/academia/gestio"
+                className={`px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-2.5 transition-colors ${
+                  isActive('/academia/gestio') ? 'bg-indigo-50 text-indigo-700' : 'text-text-secondary hover:bg-bg-hover'
+                }`}
+              >
+                <BarChart3 className="w-4 h-4 text-indigo-600" /> Backoffice Acadèmia & Analítica
+              </Link>
+            )}
           </div>
 
           {/* Section 4: Planificació & Temporada (Coach/Admin) */}

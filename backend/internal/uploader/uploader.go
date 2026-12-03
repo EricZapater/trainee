@@ -15,14 +15,16 @@ import (
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 	"github.com/google/uuid"
 )
 
 type Uploader struct {
-	s3Client   *s3.Client
-	bucketName string
-	publicURL  string
-	useR2      bool
+	s3Client      *s3.Client
+	presignClient *s3.PresignClient
+	bucketName    string
+	publicURL     string
+	useR2         bool
 }
 
 func NewUploader() (*Uploader, error) {
@@ -53,12 +55,145 @@ func NewUploader() (*Uploader, error) {
 		o.BaseEndpoint = aws.String(r2Endpoint)
 	})
 
-	return &Uploader{
-		s3Client:   client,
-		bucketName: bucketName,
-		publicURL:  publicURL,
-		useR2:      true,
-	}, nil
+	u := &Uploader{
+		s3Client:      client,
+		presignClient: s3.NewPresignClient(client),
+		bucketName:    bucketName,
+		publicURL:     publicURL,
+		useR2:         true,
+	}
+
+	// Configurar CORS al bucket R2 de forma asíncrona per habilitar pujades directes Browser -> R2 (PUT) i streaming Range (GET)
+	go u.ensureBucketCORS()
+
+	return u, nil
+}
+
+func (u *Uploader) ensureBucketCORS() {
+	if !u.useR2 || u.s3Client == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	maxAge := int32(86400)
+	_, err := u.s3Client.PutBucketCors(ctx, &s3.PutBucketCorsInput{
+		Bucket: aws.String(u.bucketName),
+		CORSConfiguration: &types.CORSConfiguration{
+			CORSRules: []types.CORSRule{
+				{
+					AllowedOrigins: []string{"*"},
+					AllowedMethods: []string{"GET", "PUT", "HEAD"},
+					AllowedHeaders: []string{"*"},
+					ExposeHeaders:  []string{"ETag", "Content-Length", "Content-Range", "Accept-Ranges"},
+					MaxAgeSeconds:  &maxAge,
+				},
+			},
+		},
+	})
+	if err != nil {
+		log.Printf("Avis: No s'ha pogut actualitzar automaticament la politica CORS d'R2 (%v).", err)
+	} else {
+		log.Println("✓ Politica CORS de Cloudflare R2 verificada per a pujades directes i streaming d'Academia.")
+	}
+}
+
+func (u *Uploader) UseR2() bool {
+	return u.useR2
+}
+
+func (u *Uploader) PublicURLForKey(key string) string {
+	if !u.useR2 || u.publicURL == "" || key == "" {
+		return ""
+	}
+	return fmt.Sprintf("%s/%s", strings.TrimSuffix(u.publicURL, "/"), strings.TrimPrefix(key, "/"))
+}
+
+// GeneratePresignedPutURL signa una URL temporal perquè el navegador pugi un vídeo/fitxer pesat directament a Cloudflare R2.
+func (u *Uploader) GeneratePresignedPutURL(ctx context.Context, folder, filename, contentType string, ttl time.Duration) (uploadURL string, r2Key string, pubURL string, err error) {
+	if !u.useR2 || u.presignClient == nil {
+		return "", "", "", fmt.Errorf("cloudflare R2 no està configurat per a pujades presignades")
+	}
+	ext := strings.ToLower(filepath.Ext(filename))
+	if ext == "" {
+		ext = ".mp4"
+	}
+	newFilename := fmt.Sprintf("%d_%s%s", time.Now().UnixNano(), uuid.New().String(), ext)
+	r2Key = fmt.Sprintf("%s/%s", strings.Trim(folder, "/"), newFilename)
+
+	in := &s3.PutObjectInput{
+		Bucket: aws.String(u.bucketName),
+		Key:    aws.String(r2Key),
+	}
+	if contentType != "" {
+		in.ContentType = aws.String(contentType)
+	}
+
+	presigned, err := u.presignClient.PresignPutObject(ctx, in, s3.WithPresignExpires(ttl))
+	if err != nil {
+		return "", "", "", fmt.Errorf("error generant presigned PUT URL d'R2: %w", err)
+	}
+	return presigned.URL, r2Key, u.PublicURLForKey(r2Key), nil
+}
+
+// GeneratePresignedGetURL signa una URL temporal (ex. 3h) per reproduir vídeos privats o descarregar recursos des de R2.
+func (u *Uploader) GeneratePresignedGetURL(ctx context.Context, r2Key string, ttl time.Duration) (string, error) {
+	if !u.useR2 || u.presignClient == nil || strings.TrimSpace(r2Key) == "" {
+		return "", fmt.Errorf("R2 presign no disponible")
+	}
+	presigned, err := u.presignClient.PresignGetObject(ctx, &s3.GetObjectInput{
+		Bucket: aws.String(u.bucketName),
+		Key:    aws.String(r2Key),
+	}, s3.WithPresignExpires(ttl))
+	if err != nil {
+		return "", err
+	}
+	return presigned.URL, nil
+}
+
+// UploadAssetR2 puja imatges o documents directament a R2 sense deixar còpia al disc local del VPS (amb fallback local en dev).
+func (u *Uploader) UploadAssetR2(ctx context.Context, fileHeader *multipart.FileHeader, folder string) (r2Key string, finalURL string, err error) {
+	file, err := fileHeader.Open()
+	if err != nil {
+		return "", "", fmt.Errorf("error obrint fitxer: %w", err)
+	}
+	defer file.Close()
+
+	ext := filepath.Ext(fileHeader.Filename)
+	newFilename := fmt.Sprintf("%d_%s%s", time.Now().UnixNano(), uuid.New().String(), ext)
+	key := fmt.Sprintf("%s/%s", strings.Trim(folder, "/"), newFilename)
+
+	if u.useR2 && u.s3Client != nil {
+		_, errPut := u.s3Client.PutObject(ctx, &s3.PutObjectInput{
+			Bucket:      aws.String(u.bucketName),
+			Key:         aws.String(key),
+			Body:        file,
+			ContentType: aws.String(fileHeader.Header.Get("Content-Type")),
+		})
+		if errPut == nil {
+			return key, u.PublicURLForKey(key), nil
+		}
+		log.Printf("Avis: Error pujant recurs d'Academia a R2 (%v), usant fallback local.", errPut)
+		if seeker, ok := file.(io.Seeker); ok {
+			_, _ = seeker.Seek(0, io.SeekStart)
+		}
+	}
+
+	localFolder := filepath.Join("uploads", folder)
+	if err := os.MkdirAll(localFolder, 0755); err != nil {
+		return "", "", err
+	}
+	localPath := filepath.Join(localFolder, newFilename)
+	out, err := os.Create(localPath)
+	if err != nil {
+		return "", "", err
+	}
+	defer out.Close()
+	if _, err := io.Copy(out, file); err != nil {
+		return "", "", err
+	}
+	localURL := fmt.Sprintf("/api/uploads/%s/%s", folder, newFilename)
+	return "", localURL, nil
 }
 
 func (u *Uploader) UploadFile(ctx context.Context, fileHeader *multipart.FileHeader, folder string) (string, error) {
@@ -128,4 +263,3 @@ func (u *Uploader) UploadFile(ctx context.Context, fileHeader *multipart.FileHea
 	publicURLClean := strings.TrimSuffix(u.publicURL, "/")
 	return fmt.Sprintf("%s/%s", publicURLClean, key), nil
 }
-

@@ -108,6 +108,7 @@ func main() {
 	settingsHandler := handlers.NewSettingsHandler(s, jm)
 	adminHandler := handlers.NewAdminHandler(s, mailService, cfg.JWTSecret)
 	financesHandler := handlers.NewFinancesHandler(s, fileUploader, mailService)
+	academiaHandler := handlers.NewAcademiaHandler(s, fileUploader)
 
 	if cfg.Env == "production" {
 		gin.SetMode(gin.ReleaseMode)
@@ -306,6 +307,7 @@ func main() {
 		adminRoutes.GET("/system-logs", systemLogsHandler.GetSystemLogs)
 		adminRoutes.GET("/usuaris", adminHandler.GetUsuaris)
 		adminRoutes.PATCH("/usuaris/:id/administracio", adminHandler.ToggleUsuariAdministracio)
+		adminRoutes.PATCH("/usuaris/:id/editor-academia", adminHandler.ToggleUsuariEditorAcademia)
 		adminRoutes.POST("/impersonate/:id", adminHandler.Impersonate)
 		adminRoutes.POST("/usuaris/:id/reset-password", adminHandler.ResetPassword)
 		adminRoutes.POST("/usuaris/:id/brevo-sync", adminHandler.ForceBrevoSync)
@@ -433,11 +435,36 @@ func main() {
 	authenticated.PUT("/perfil/facturacio", financesHandler.UpdateMyFacturacio)
 	authenticated.GET("/finances/factures/:id/pdf", financesHandler.DownloadFacturaPDF)
 
+	// Mòdul Acadèmia TrainEE (Lectura per a usuaris autenticats + Backoffice per a editors/admin)
+	authenticated.GET("/academia/categories", academiaHandler.ListCategories)
+	authenticated.GET("/academia/llicons", academiaHandler.ListLlicons)
+	authenticated.GET("/academia/llicons/:id", academiaHandler.GetLlico)
+	authenticated.POST("/academia/llicons/:id/videos/:videoId/progres", academiaHandler.RecordVideoProgres)
+
+	academiaEditorRoutes := api.Group("/academia/gestio")
+	academiaEditorRoutes.Use(middleware.JWTAuth(cfg.JWTSecret), middleware.RequireConsent(s, "v1.0"), middleware.RequireEditorAcademia(s))
+	{
+		academiaEditorRoutes.POST("/categories", academiaHandler.CreateCategoria)
+		academiaEditorRoutes.DELETE("/categories/:id", academiaHandler.DeleteCategoria)
+		academiaEditorRoutes.POST("/presign-video", academiaHandler.PresignVideoUpload)
+		academiaEditorRoutes.POST("/upload-asset", academiaHandler.UploadAsset)
+		academiaEditorRoutes.POST("/llicons", academiaHandler.CreateLlico)
+		academiaEditorRoutes.PUT("/llicons/:id", academiaHandler.UpdateLlico)
+		academiaEditorRoutes.DELETE("/llicons/:id", academiaHandler.DeleteLlico)
+		academiaEditorRoutes.POST("/llicons/:id/regenerar-magic-token", academiaHandler.RegenerarMagicToken)
+		academiaEditorRoutes.GET("/llicons/:id/analitica", academiaHandler.GetAnaliticaLlico)
+	}
+
 	publicRoutes := api.Group("/public")
 	{
 		publicRoutes.GET("/forms/:id", h.PublicGetForm)
 		publicRoutes.GET("/forms/:id/preview", h.PublicFormOGPreview)
 		publicRoutes.POST("/forms/:id/submit", middleware.OptionalJWTAuth(cfg.JWTSecret), h.SubmitFormResponse)
+
+		// Magic Links públics d'Acadèmia (amb porta Nom + Email quan no hi ha sessió iniciada)
+		publicRoutes.GET("/academia/:token", middleware.OptionalJWTAuth(cfg.JWTSecret), academiaHandler.PublicGetMagicLlico)
+		publicRoutes.POST("/academia/:token/desbloquejar", academiaHandler.PublicUnlockMagicLlico)
+		publicRoutes.POST("/academia/:token/videos/:videoId/progres", middleware.OptionalJWTAuth(cfg.JWTSecret), academiaHandler.PublicRecordVideoProgres)
 	}
 
 	authenticated.GET("/competicions/:id", h.GetCompeticio)

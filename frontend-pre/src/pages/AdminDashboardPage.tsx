@@ -13,7 +13,7 @@ import {
   UserX,
   Users
 } from 'lucide-react'
-import { getUsuaris, impersonateUser, resetUserPassword, toggleUserAdministracio, type AdminUser } from '../api/admin'
+import { getUsuaris, impersonateUser, resetUserPassword, toggleUserAdministracio, toggleUserEditorAcademia, type AdminUser } from '../api/admin'
 
 export const AdminDashboardPage: React.FC = () => {
   const { user, impersonate } = useAuth()
@@ -61,7 +61,8 @@ export const AdminDashboardPage: React.FC = () => {
         rol: res.user.rol,
         actiu: res.user.actiu,
         idioma: res.user.idioma,
-        es_administracio: res.user.es_administracio ?? targetUser.es_administracio
+        es_administracio: res.user.es_administracio ?? targetUser.es_administracio,
+        es_editor_academia: res.user.es_editor_academia ?? targetUser.es_editor_academia
       })
 
       showNotification('success', `Has entrat com a ${res.user.nom} (${res.user.rol})`)
@@ -103,6 +104,18 @@ export const AdminDashboardPage: React.FC = () => {
     } catch (err: any) {
       console.error('Error toggle administracio:', err)
       showNotification('error', err.response?.data?.error || 'No s\'ha pogut modificar el permís d\'administració.')
+    }
+  }
+
+  const handleToggleEditorAcademia = async (targetUser: AdminUser) => {
+    const nextVal = !targetUser.es_editor_academia
+    try {
+      await toggleUserEditorAcademia(targetUser.id, nextVal)
+      setUsuaris(prev => prev.map(u => u.id === targetUser.id ? { ...u, es_editor_academia: nextVal } : u))
+      showNotification('success', `Permís d'edició d'Acadèmia ${nextVal ? 'activat' : 'desactivat'} per a ${targetUser.nom}`)
+    } catch (err: any) {
+      console.error('Error toggle editor academia:', err)
+      showNotification('error', err.response?.data?.error || "No s'ha pogut modificar el permís d'Acadèmia.")
     }
   }
 
@@ -219,6 +232,7 @@ export const AdminDashboardPage: React.FC = () => {
                   <th className="py-3 px-4">Correu Electrònic</th>
                   <th className="py-3 px-4">Rol</th>
                   <th className="py-3 px-4">Administració</th>
+                  <th className="py-3 px-4">Editor Acadèmia</th>
                   <th className="py-3 px-4">Estat</th>
                   <th className="py-3 px-4 text-right">Accions</th>
                 </tr>
@@ -258,6 +272,28 @@ export const AdminDashboardPage: React.FC = () => {
                         >
                           <span className={`w-2 h-2 rounded-full ${u.es_administracio ? 'bg-emerald-500' : 'bg-slate-300'}`}></span>
                           {u.es_administracio ? 'Autoritzat' : 'Sense permís'}
+                        </button>
+                      ) : (
+                        <span className="text-[11px] text-text-muted">-</span>
+                      )}
+                    </td>
+                    <td className="py-3.5 px-4">
+                      {u.rol === 'admin' ? (
+                        <span className="text-[11px] font-bold text-purple-700 bg-purple-50 border border-purple-200 px-2 py-0.5 rounded-full">
+                          Accés Total (Admin)
+                        </span>
+                      ) : u.rol === 'entrenador' ? (
+                        <button
+                          onClick={() => handleToggleEditorAcademia(u)}
+                          className={`text-[11px] font-bold px-2.5 py-1 rounded-full border transition-all flex items-center gap-1.5 ${
+                            u.es_editor_academia
+                              ? 'bg-indigo-50 text-indigo-800 border-indigo-300 hover:bg-indigo-100'
+                              : 'bg-slate-50 text-slate-500 border-slate-200 hover:bg-slate-100'
+                          }`}
+                          title="Fes clic per commutar el permís d'editar l'Acadèmia"
+                        >
+                          <span className={`w-2 h-2 rounded-full ${u.es_editor_academia ? 'bg-indigo-500' : 'bg-slate-300'}`}></span>
+                          {u.es_editor_academia ? '🎓 Pot editar' : 'Només lectura'}
                         </button>
                       ) : (
                         <span className="text-[11px] text-text-muted">-</span>
@@ -321,19 +357,35 @@ export const AdminDashboardPage: React.FC = () => {
                 </div>
 
                 {u.rol === 'entrenador' && (
-                  <div className="flex items-center justify-between bg-slate-50 p-2 rounded-xl border border-slate-200">
-                    <span className="text-xs font-semibold text-slate-700">Mòdul d'Administració:</span>
-                    <button
-                      onClick={() => handleToggleAdministracio(u)}
-                      className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border transition-all flex items-center gap-1.5 ${
-                        u.es_administracio
-                          ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
-                          : 'bg-white text-slate-500 border-slate-300'
-                      }`}
-                    >
-                      <span className={`w-2 h-2 rounded-full ${u.es_administracio ? 'bg-emerald-500' : 'bg-slate-300'}`}></span>
-                      {u.es_administracio ? 'Autoritzat' : 'Sense permís'}
-                    </button>
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between bg-slate-50 p-2 rounded-xl border border-slate-200">
+                      <span className="text-xs font-semibold text-slate-700">Mòdul d'Administració:</span>
+                      <button
+                        onClick={() => handleToggleAdministracio(u)}
+                        className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border transition-all flex items-center gap-1.5 ${
+                          u.es_administracio
+                            ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                            : 'bg-white text-slate-500 border-slate-300'
+                        }`}
+                      >
+                        <span className={`w-2 h-2 rounded-full ${u.es_administracio ? 'bg-emerald-500' : 'bg-slate-300'}`}></span>
+                        {u.es_administracio ? 'Autoritzat' : 'Sense permís'}
+                      </button>
+                    </div>
+                    <div className="flex items-center justify-between bg-slate-50 p-2 rounded-xl border border-slate-200">
+                      <span className="text-xs font-semibold text-slate-700">Editor d'Acadèmia:</span>
+                      <button
+                        onClick={() => handleToggleEditorAcademia(u)}
+                        className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border transition-all flex items-center gap-1.5 ${
+                          u.es_editor_academia
+                            ? 'bg-indigo-50 text-indigo-800 border-indigo-300'
+                            : 'bg-white text-slate-500 border-slate-300'
+                        }`}
+                      >
+                        <span className={`w-2 h-2 rounded-full ${u.es_editor_academia ? 'bg-indigo-500' : 'bg-slate-300'}`}></span>
+                        {u.es_editor_academia ? '🎓 Pot editar' : 'Només lectura'}
+                      </button>
+                    </div>
                   </div>
                 )}
 
