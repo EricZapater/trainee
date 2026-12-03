@@ -1,0 +1,20 @@
+frontend-pre/nginx.conf
+  h_42175f19913982 4,30
+frontend-pre/src/api/academia.ts
+  h_42175f19913982 241,245-259
+frontend-pre/src/pages/AcademiaManagerPage.tsx
+  h_42175f19913982 272,298,325
+frontend/nginx.conf
+  h_42175f19913982 4,30
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "dd2dcc53efd5821c3de1c4310ddbe540198e754b",
+  "prompts": {},
+  "humans": {
+    "h_42175f19913982": {
+      "author": "Èric Zapater <ericzm@ext.inditex.com>"
+    }
+  }
+}
