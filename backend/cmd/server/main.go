@@ -325,6 +325,7 @@ func main() {
 		adminRoutes.GET("/usuaris", adminHandler.GetUsuaris)
 		adminRoutes.PATCH("/usuaris/:id/administracio", adminHandler.ToggleUsuariAdministracio)
 		adminRoutes.PATCH("/usuaris/:id/editor-academia", adminHandler.ToggleUsuariEditorAcademia)
+		adminRoutes.PATCH("/usuaris/:id/compromis-wellness", adminHandler.ToggleUsuariCompromisWellness)
 		adminRoutes.POST("/impersonate/:id", adminHandler.Impersonate)
 		adminRoutes.POST("/usuaris/:id/reset-password", adminHandler.ResetPassword)
 		adminRoutes.POST("/usuaris/:id/brevo-sync", adminHandler.ForceBrevoSync)

@@ -8,6 +8,7 @@ export interface AdminUser {
   rol: 'atleta' | 'entrenador' | 'admin'
   es_administracio?: boolean
   es_editor_academia?: boolean
+  compromis_wellness?: boolean
   actiu: boolean
   idioma?: string
   brevo_sync_status?: string
@@ -51,6 +52,11 @@ export async function toggleUserAdministracio(id: string, es_administracio: bool
 
 export async function toggleUserEditorAcademia(id: string, es_editor_academia: boolean): Promise<{ message: string; es_editor_academia: boolean }> {
   const res = await api.patch<{ message: string; es_editor_academia: boolean }>(`/admin/usuaris/${id}/editor-academia`, { es_editor_academia })
+  return res.data
+}
+
+export async function toggleUserCompromisWellness(id: string, compromis_wellness: boolean): Promise<{ message: string; compromis_wellness: boolean }> {
+  const res = await api.patch<{ message: string; compromis_wellness: boolean }>(`/admin/usuaris/${id}/compromis-wellness`, { compromis_wellness })
   return res.data
 }
 

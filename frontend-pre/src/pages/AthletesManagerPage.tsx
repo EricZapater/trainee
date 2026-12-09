@@ -60,7 +60,7 @@ export const AthletesManagerPage: React.FC = () => {
 
   // Edit details modal state
   const [editingAtleta, setEditingAtleta] = useState<AtletaItem | null>(null)
-  const [editForm, setEditForm] = useState({ nom: '', cognoms: '' })
+  const [editForm, setEditForm] = useState({ nom: '', cognoms: '', compromis_wellness: false })
   const [savingDetails, setSavingDetails] = useState(false)
 
   // History modal state
@@ -204,7 +204,11 @@ export const AthletesManagerPage: React.FC = () => {
   // Open edit modal
   const openEditModal = (atleta: AtletaItem) => {
     setEditingAtleta(atleta)
-    setEditForm({ nom: atleta.nom || '', cognoms: atleta.cognoms || '' })
+    setEditForm({
+      nom: atleta.nom || '',
+      cognoms: atleta.cognoms || '',
+      compromis_wellness: Boolean(atleta.compromis_wellness)
+    })
   }
 
   const handleSaveDetails = async (e: React.FormEvent) => {
@@ -217,6 +221,9 @@ export const AthletesManagerPage: React.FC = () => {
         nom: editForm.nom.trim(),
         cognoms: editForm.cognoms.trim()
       })
+      if (editForm.compromis_wellness !== Boolean(editingAtleta.compromis_wellness)) {
+        await toggleAtletaCompromisWellness(editingAtleta.id, editForm.compromis_wellness)
+      }
       showToast('Dades de l\'atleta actualitzades correctament')
       setEditingAtleta(null)
       loadData()
@@ -454,6 +461,25 @@ export const AthletesManagerPage: React.FC = () => {
                   </button>
                 </div>
 
+                {/* Compromís Wellness Row (Mobile) */}
+                <div className="flex items-center justify-between bg-slate-50/80 px-3 py-2 rounded-xl border border-border/80">
+                  <span className="text-xs font-semibold text-text-secondary flex items-center gap-1.5">
+                    <HeartPulse className="w-3.5 h-3.5 text-emerald-600" /> Compromís Wellness
+                  </span>
+                  <button
+                    onClick={() => handleToggleCompromisWellness(atleta)}
+                    className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border transition-colors flex items-center gap-1 ${
+                      atleta.compromis_wellness
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
+                        : 'bg-white text-text-muted border-border'
+                    }`}
+                    title="Activar/Desactivar compromís de seguiment Wellness"
+                  >
+                    <span className={`w-1.5 h-1.5 rounded-full ${atleta.compromis_wellness ? 'bg-emerald-500' : 'bg-slate-300'}`} />
+                    {atleta.compromis_wellness ? 'Actiu' : 'No actiu'}
+                  </button>
+                </div>
+
                 {/* Actions row */}
                 <div className="pt-2 border-t border-border flex items-center justify-between gap-1 text-xs">
                   <button
@@ -482,23 +508,11 @@ export const AthletesManagerPage: React.FC = () => {
                   </button>
                   <button
                     onClick={() => openEconomicaModal(atleta)}
-                    className="p-2 text-emerald-700 hover:bg-emerald-50 rounded-lg flex items-center gap-1 font-bold transition-colors"
+                    className="p-2 text-emerald-700 hover:bg-emerald-50 rounded-lg flex items-center gap-1 font-bold transition-colors ml-auto"
                     title="Quota i Facturació Recurrent"
                   >
                     <CreditCard className="w-3.5 h-3.5 text-emerald-600" />
                     <span>Quota</span>
-                  </button>
-                  <button
-                    onClick={() => handleToggleCompromisWellness(atleta)}
-                    className={`p-2 rounded-lg flex items-center gap-1 font-bold transition-colors ml-auto ${
-                      atleta.compromis_wellness
-                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                        : 'text-text-muted hover:bg-bg-hover border border-transparent'
-                    }`}
-                    title="Activar/Desactivar compromís de seguiment Wellness"
-                  >
-                    <HeartPulse className="w-3.5 h-3.5" />
-                    <span>Wellness</span>
                   </button>
                 </div>
               </div>
@@ -515,6 +529,7 @@ export const AthletesManagerPage: React.FC = () => {
                     <th className="py-3.5 px-4">Correu Electrònic</th>
                     <th className="py-3.5 px-4">Entrenador Actual</th>
                     <th className="py-3.5 px-4 text-center">Estat</th>
+                    <th className="py-3.5 px-4 text-center">Compromís Wellness</th>
                     <th className="py-3.5 px-4 text-right">Accions</th>
                   </tr>
                 </thead>
@@ -570,6 +585,29 @@ export const AthletesManagerPage: React.FC = () => {
                           </span>
                         </div>
                       </td>
+                      <td className="py-3 px-4 text-center">
+                        <div className="inline-flex items-center gap-2">
+                          <button
+                            onClick={() => handleToggleCompromisWellness(atleta)}
+                            className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+                              atleta.compromis_wellness ? 'bg-emerald-500' : 'bg-slate-300'
+                            }`}
+                            title="Activar/Desactivar seguiment setmanal de Wellness"
+                          >
+                            <span
+                              className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out ${
+                                atleta.compromis_wellness ? 'translate-x-4' : 'translate-x-0'
+                              }`}
+                            />
+                          </button>
+                          <span className={`text-xs font-bold px-2 py-0.5 rounded-full inline-flex items-center gap-1 ${
+                            atleta.compromis_wellness ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'
+                          }`}>
+                            <HeartPulse className="w-3 h-3" />
+                            {atleta.compromis_wellness ? 'Actiu' : 'No'}
+                          </span>
+                        </div>
+                      </td>
                       <td className="py-3 px-4 text-right">
                         <div className="flex items-center justify-end gap-1.5">
                           <button
@@ -600,18 +638,6 @@ export const AthletesManagerPage: React.FC = () => {
                           >
                             <CreditCard className="w-4 h-4 text-emerald-600" />
                             <span>Quota</span>
-                          </button>
-                          <button
-                            onClick={() => handleToggleCompromisWellness(atleta)}
-                            className={`px-2.5 py-1 text-xs font-bold rounded-lg border transition-colors flex items-center gap-1 ${
-                              atleta.compromis_wellness
-                                ? 'bg-emerald-50 text-emerald-700 border-emerald-300 hover:bg-emerald-100'
-                                : 'bg-bg-surface text-text-muted border-border hover:bg-bg-hover'
-                            }`}
-                            title="Seguiment obligatori del check-in Wellness"
-                          >
-                            <HeartPulse className="w-3.5 h-3.5" />
-                            <span>Wellness</span>
                           </button>
                         </div>
                       </td>
@@ -668,6 +694,24 @@ export const AthletesManagerPage: React.FC = () => {
                   placeholder="Ex: Garcia Puig"
                 />
               </div>
+
+              <label className="flex items-start gap-3 p-3 rounded-xl border border-border bg-bg-base/70 cursor-pointer hover:bg-bg-hover/60 transition-colors">
+                <input
+                  type="checkbox"
+                  checked={editForm.compromis_wellness}
+                  onChange={e => setEditForm(prev => ({ ...prev, compromis_wellness: e.target.checked }))}
+                  className="mt-0.5 rounded border-border text-emerald-600 focus:ring-emerald-500"
+                />
+                <div className="space-y-0.5">
+                  <div className="text-xs font-bold text-text-primary flex items-center gap-1.5">
+                    <HeartPulse className="w-3.5 h-3.5 text-emerald-600" />
+                    <span>Compromís Wellness</span>
+                  </div>
+                  <p className="text-[11px] text-text-muted leading-snug">
+                    Si està actiu, es fa seguiment setmanal de Wellness i apareix com a pendent si no l'envia.
+                  </p>
+                </div>
+              </label>
 
               <div className="pt-3 border-t border-border flex items-center justify-end gap-2">
                 <button

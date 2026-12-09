@@ -19,6 +19,7 @@ type Store interface {
 	ToggleUserStatus(ctx context.Context, usuariID string, actiu bool, changedBy *string) error
 	UpdateUsuariAdministracio(ctx context.Context, usuariID string, esAdministracio bool) error
 	UpdateUsuariEditorAcademia(ctx context.Context, usuariID string, esEditor bool) error
+	UpdateUsuariCompromisWellness(ctx context.Context, usuariID string, enabled bool) error
 	GetUserStatusHistory(ctx context.Context, usuariID string) ([]models.UserStatusHistory, error)
 	ForceBrevoSync(ctx context.Context, id string) error
 

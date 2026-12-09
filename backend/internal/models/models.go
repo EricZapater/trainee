@@ -15,6 +15,7 @@ type Usuari struct {
 	Rol                 string    `json:"rol"`
 	EsAdministracio     bool      `json:"es_administracio"`
 	EsEditorAcademia    bool      `json:"es_editor_academia"`
+	CompromisWellness   bool      `json:"compromis_wellness"`
 	Actiu               bool      `json:"actiu"`
 	Idioma              string    `json:"idioma"`
 	NotificacionsTauler bool      `json:"notificacions_tauler"`

@@ -107,8 +107,10 @@ func (s *PostgresStore) UpdateUsuariProfile(ctx context.Context, id, nom, cognom
 
 func (s *PostgresStore) ListAllUsuaris(ctx context.Context) ([]models.Usuari, error) {
 	rows, err := s.pool.Query(ctx,
-		`SELECT id, nom, cognoms, email, rol, es_administracio, COALESCE(es_editor_academia, FALSE), actiu, idioma, notificacions_tauler, brevo_id, brevo_sync_status, created_at
-		 FROM usuaris ORDER BY nom`,
+		`SELECT u.id, u.nom, u.cognoms, u.email, u.rol, u.es_administracio, COALESCE(u.es_editor_academia, FALSE),
+		        COALESCE((SELECT a.compromis_wellness FROM atletes a WHERE a.usuari_id = u.id LIMIT 1), FALSE),
+		        u.actiu, u.idioma, u.notificacions_tauler, u.brevo_id, u.brevo_sync_status, u.created_at
+		 FROM usuaris u ORDER BY u.nom`,
 	)
 	if err != nil {
 		return nil, err
@@ -118,7 +120,7 @@ func (s *PostgresStore) ListAllUsuaris(ctx context.Context) ([]models.Usuari, er
 	var usuaris []models.Usuari
 	for rows.Next() {
 		var u models.Usuari
-		if err := rows.Scan(&u.ID, &u.Nom, &u.Cognoms, &u.Email, &u.Rol, &u.EsAdministracio, &u.EsEditorAcademia, &u.Actiu, &u.Idioma, &u.NotificacionsTauler, &u.BrevoID, &u.BrevoSyncStatus, &u.CreatedAt); err != nil {
+		if err := rows.Scan(&u.ID, &u.Nom, &u.Cognoms, &u.Email, &u.Rol, &u.EsAdministracio, &u.EsEditorAcademia, &u.CompromisWellness, &u.Actiu, &u.Idioma, &u.NotificacionsTauler, &u.BrevoID, &u.BrevoSyncStatus, &u.CreatedAt); err != nil {
 			return nil, err
 		}
 		usuaris = append(usuaris, u)
@@ -150,6 +152,20 @@ func (s *PostgresStore) UpdateUsuariEditorAcademia(ctx context.Context, usuariID
 	}
 	if tag.RowsAffected() == 0 {
 		return fmt.Errorf("només es pot modificar el permís d'editor d'Acadèmia a usuaris amb rol entrenador")
+	}
+	return nil
+}
+
+func (s *PostgresStore) UpdateUsuariCompromisWellness(ctx context.Context, usuariID string, enabled bool) error {
+	tag, err := s.pool.Exec(ctx,
+		`UPDATE atletes SET compromis_wellness = $1 WHERE usuari_id = $2`,
+		enabled, usuariID,
+	)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return fmt.Errorf("aquest usuari no té fitxa d'atleta")
 	}
 	return nil
 }

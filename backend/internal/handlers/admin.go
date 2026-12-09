@@ -104,6 +104,22 @@ func (h *AdminHandler) ToggleUsuariEditorAcademia(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"message": "permís d'editor d'Acadèmia actualitzat", "es_editor_academia": req.EsEditorAcademia})
 }
 
+func (h *AdminHandler) ToggleUsuariCompromisWellness(c *gin.Context) {
+	targetID := c.Param("id")
+	var req models.ToggleCompromisWellnessRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	if err := h.Store.UpdateUsuariCompromisWellness(c.Request.Context(), targetID, req.CompromisWellness); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"message": "compromís wellness actualitzat", "compromis_wellness": req.CompromisWellness})
+}
+
 func generateRandomPassword(length int) (string, error) {
 	b := make([]byte, length)
 	_, err := rand.Read(b)
