@@ -1,0 +1,76 @@
+backend/cmd/server/main.go
+  h_42175f19913982 22,116-124,514-527
+backend/config/config.go
+  h_42175f19913982 23-31,127-131
+backend/internal/handlers/auth.go
+  h_42175f19913982 22
+backend/internal/handlers/club_carpool.go
+  h_42175f19913982 4,6,14-15,45-46,52,57-59,90-145
+backend/internal/handlers/club_sortides.go
+  h_42175f19913982 26,178-180
+backend/internal/handlers/missatges.go
+  h_42175f19913982 1-296
+backend/internal/handlers/team_competitions.go
+  h_42175f19913982 126-128
+backend/internal/mailer/mailer.go
+  h_42175f19913982 112,187-191,1124-1228
+backend/internal/models/club_carpool.go
+  h_42175f19913982 38-40,62
+backend/internal/models/club_sortides.go
+  h_42175f19913982 90
+backend/internal/models/missatges.go
+  h_42175f19913982 1-90
+backend/internal/store/club_carpool.go
+  h_42175f19913982 29,74,151-152,158-166,172,179-182,184-195,197,224-227,237,312-314,338-347,352-363,392,462,470-471,473,477,510-511,516-518,545,552-555,557,567,575,579,642,703,711,717,727-952
+backend/internal/store/club_sortides.go
+  h_42175f19913982 103,172,221,295,306,318,329,682-683,707,710,714,722-723,728-742,798-799,805,816-817,824,837,847,1068,1093,1121-1127,1181,1189,1195
+backend/internal/store/missatges.go
+  h_42175f19913982 1-312
+backend/internal/store/store.go
+  h_42175f19913982 351-367
+backend/internal/store/team_competitions.go
+  h_42175f19913982 94
+backend/internal/webpush/webpush.go
+  h_42175f19913982 1-363
+backend/internal/webpush/webpush_test.go
+  h_42175f19913982 1-138
+backend/migrations/000059_messaging_and_push_notifications.down.sql
+  h_42175f19913982 1-3
+backend/migrations/000059_messaging_and_push_notifications.up.sql
+  h_42175f19913982 1-47
+frontend-pre/index.html
+  h_42175f19913982 8-11,13-14
+frontend-pre/nginx.conf
+  h_42175f19913982 13-23
+frontend-pre/public/manifest.webmanifest
+  h_42175f19913982 1-25
+frontend-pre/public/sw.js
+  h_42175f19913982 1-57
+frontend-pre/src/App.tsx
+  h_42175f19913982 41,454-461
+frontend-pre/src/api/clubCarpool.ts
+  h_42175f19913982 41,63
+frontend-pre/src/api/missatges.ts
+  h_42175f19913982 1-122
+frontend-pre/src/components/Navbar.tsx
+  h_42175f19913982 42-43,45,51,68,72-89,375-394,767-783,808-830,994-1008
+frontend-pre/src/pages/ClubCarpoolHubPage.tsx
+  h_42175f19913982 13,18-19,22,43,228-242,475-477,479,567-586,589-594,602,607,609-654,666,670-674,709-724
+frontend-pre/src/pages/MissatgesPage.tsx
+  h_42175f19913982 1-574
+frontend-pre/src/pages/ProfilePage.tsx
+  h_42175f19913982 13-15,18-24,43-106,326-405
+frontend-pre/src/utils/pushNotifications.ts
+  h_42175f19913982 1-151
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "9ae42029e20cc5d6f616ddb0e3042b9b9062d15e",
+  "prompts": {},
+  "humans": {
+    "h_42175f19913982": {
+      "author": "Èric Zapater <ericzm@ext.inditex.com>"
+    }
+  }
+}
