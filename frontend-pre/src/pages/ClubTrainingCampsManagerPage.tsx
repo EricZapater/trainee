@@ -64,6 +64,25 @@ const EMPTY_NIVELL = (ordre = 1): UpsertClubCampNivellInput => ({
 
 const formatEur = (v: number) => `${(v || 0).toFixed(2)} €`
 
+const formatCampEstatLabel = (estat: string) => {
+  switch (estat) {
+    case 'oberta':
+    case 'obert':
+      return 'Obert'
+    case 'tancada':
+    case 'tancat':
+    case 'ple':
+      return 'Tancat / Ple'
+    case 'realitzada':
+    case 'realitzat':
+      return 'Realitzat'
+    case 'esborrany':
+      return 'Esborrany'
+    default:
+      return estat
+  }
+}
+
 export const ClubTrainingCampsManagerPage: React.FC = () => {
   const { isEntrenador, isAdmin } = useAuth()
 
@@ -91,7 +110,7 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
   const [ubicacio, setUbicacio] = useState('')
   const [googleMapsUrl, setGoogleMapsUrl] = useState('')
   const [limitPlaces, setLimitPlaces] = useState('')
-  const [estat, setEstat] = useState('obert')
+  const [estat, setEstat] = useState('oberta')
   const [portadaR2Key, setPortadaR2Key] = useState('')
   const [portadaUrl, setPortadaUrl] = useState('')
   const [articleId, setArticleId] = useState('')
@@ -161,7 +180,7 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
     setUbicacio('')
     setGoogleMapsUrl('')
     setLimitPlaces('')
-    setEstat('obert')
+    setEstat('oberta')
     setPortadaR2Key('')
     setPortadaUrl('')
     setArticleId('')
@@ -183,7 +202,7 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
     setUbicacio(c.ubicacio || '')
     setGoogleMapsUrl(c.google_maps_url || '')
     setLimitPlaces(c.limit_places ? String(c.limit_places) : '')
-    setEstat(c.estat || 'obert')
+    setEstat(c.estat || 'oberta')
     setPortadaR2Key(c.portada_r2_key || '')
     setPortadaUrl(c.portada_url || '')
     setArticleId(c.article_id || '')
@@ -445,14 +464,16 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                 <div className="flex flex-wrap items-center gap-2">
                   <span
                     className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase ${
-                      c.estat === 'obert'
+                      c.estat === 'oberta'
                         ? 'bg-emerald-100 text-emerald-800'
-                        : c.estat === 'realitzat'
+                        : c.estat === 'realitzada'
                         ? 'bg-amber-100 text-amber-800'
+                        : c.estat === 'tancada'
+                        ? 'bg-rose-100 text-rose-800'
                         : 'bg-slate-200 text-slate-700'
                     }`}
                   >
-                    {c.estat}
+                    {formatCampEstatLabel(c.estat)}
                   </span>
                   <h2 className="text-base sm:text-lg font-black text-text-primary truncate">
                     {c.titol}
@@ -620,9 +641,9 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                     className="w-full bg-bg-surface border border-border rounded-xl px-3 py-2 text-xs font-bold"
                   >
                     <option value="esborrany">Esborrany (no visible per trainees)</option>
-                    <option value="obert">Obert (inscripcions actives)</option>
-                    <option value="ple">Ple (inscripcions tancades)</option>
-                    <option value="realitzat">Realitzat (àlbum històric)</option>
+                    <option value="oberta">Obert (inscripcions actives)</option>
+                    <option value="tancada">Tancat / Ple (inscripcions tancades)</option>
+                    <option value="realitzada">Realitzat (àlbum històric)</option>
                   </select>
                 </div>
                 <div>
@@ -1105,7 +1126,7 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                                 {ins.factura_id ? (
                                   <span
                                     className={`px-2.5 py-1.5 rounded-lg text-[11px] font-black inline-flex items-center gap-1 ${
-                                      ins.estat_cobrament === 'cobrada'
+                                      ins.estat_cobrament === 'pagada' || ins.estat_cobrament === 'cobrada'
                                         ? 'bg-emerald-100 text-emerald-800'
                                         : 'bg-amber-100 text-amber-800'
                                     }`}

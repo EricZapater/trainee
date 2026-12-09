@@ -591,7 +591,21 @@ func (s *PostgresStore) resolveCampFinanceDefaults(ctx context.Context, req *mod
 	}
 }
 
+func normalizeCampEstat(raw string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "obert":
+		return "oberta"
+	case "tancat", "ple":
+		return "tancada"
+	case "realitzat":
+		return "realitzada"
+	default:
+		return strings.ToLower(strings.TrimSpace(raw))
+	}
+}
+
 func (s *PostgresStore) CreateClubTrainingCamp(ctx context.Context, req models.UpsertClubTrainingCampRequest, creatPer *string) (*models.ClubTrainingCamp, error) {
+	req.Estat = normalizeCampEstat(req.Estat)
 	if !isValidSortidaEstat(req.Estat) {
 		return nil, fmt.Errorf("estat del training camp no vàlid")
 	}
@@ -647,6 +661,7 @@ func (s *PostgresStore) CreateClubTrainingCamp(ctx context.Context, req models.U
 }
 
 func (s *PostgresStore) UpdateClubTrainingCamp(ctx context.Context, id string, req models.UpsertClubTrainingCampRequest) (*models.ClubTrainingCamp, []string, error) {
+	req.Estat = normalizeCampEstat(req.Estat)
 	if !isValidSortidaEstat(req.Estat) {
 		return nil, nil, fmt.Errorf("estat del training camp no vàlid")
 	}

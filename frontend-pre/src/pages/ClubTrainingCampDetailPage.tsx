@@ -281,7 +281,14 @@ export const ClubTrainingCampDetailPage: React.FC = () => {
           <div className="relative z-10 w-full p-5 sm:p-8 text-white space-y-3">
             <div className="flex flex-wrap items-center gap-2">
               <span className="px-3 py-1 rounded-full bg-indigo-500 text-white text-[11px] font-black uppercase">
-                Training Camp · {camp.estat}
+                Training Camp ·{' '}
+                {camp.estat === 'oberta'
+                  ? 'Obert'
+                  : camp.estat === 'tancada'
+                  ? 'Tancat / Ple'
+                  : camp.estat === 'realitzada'
+                  ? 'Realitzat'
+                  : 'Esborrany'}
               </span>
               {camp.esport && (
                 <span className="px-3 py-1 rounded-full bg-white/90 text-slate-900 text-[11px] font-black uppercase">
@@ -721,7 +728,7 @@ export const ClubTrainingCampDetailPage: React.FC = () => {
                 <div className="pt-2 flex flex-col gap-2">
                   <button
                     type="submit"
-                    disabled={submitting || (camp.estat !== 'obert' && !detail.meva_inscripcio)}
+                    disabled={submitting || (camp.estat !== 'oberta' && !detail.meva_inscripcio)}
                     className="w-full py-3 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-black shadow-sm transition inline-flex items-center justify-center gap-2"
                   >
                     {submitting ? (

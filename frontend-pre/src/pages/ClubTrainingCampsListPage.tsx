@@ -41,10 +41,10 @@ export const ClubTrainingCampsListPage: React.FC = () => {
     const today = new Date().toISOString().slice(0, 10)
     return camps.filter(c => {
       if (filterTab === 'UPCOMING') {
-        return c.estat !== 'realitzat' && (c.data_fi >= today || c.estat === 'obert' || c.estat === 'ple')
+        return c.estat !== 'realitzada' && (c.data_fi >= today || c.estat === 'oberta' || c.estat === 'tancada')
       }
       if (filterTab === 'PAST') {
-        return c.estat === 'realitzat' || c.data_fi < today
+        return c.estat === 'realitzada' || c.data_fi < today
       }
       return true
     })
@@ -171,16 +171,22 @@ export const ClubTrainingCampsListPage: React.FC = () => {
                 <div className="absolute top-3 left-3 flex flex-wrap gap-1.5">
                   <span
                     className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wide ${
-                      c.estat === 'obert'
+                      c.estat === 'oberta'
                         ? 'bg-emerald-500 text-white'
-                        : c.estat === 'realitzat'
+                        : c.estat === 'realitzada'
                         ? 'bg-amber-500 text-white'
-                        : c.estat === 'ple'
+                        : c.estat === 'tancada'
                         ? 'bg-rose-500 text-white'
                         : 'bg-slate-700 text-white'
                     }`}
                   >
-                    {c.estat}
+                    {c.estat === 'oberta'
+                      ? 'Obert'
+                      : c.estat === 'tancada'
+                      ? 'Tancat / Ple'
+                      : c.estat === 'realitzada'
+                      ? 'Realitzat'
+                      : 'Esborrany'}
                   </span>
                   {c.esport && (
                     <span className="px-2.5 py-1 rounded-full text-[10px] font-black uppercase bg-white/90 text-slate-900">
