@@ -548,9 +548,9 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
           MODAL CREAR / EDITAR TRAINING CAMP
       ============================================================ */}
       {showEditor && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-start justify-center overflow-y-auto p-3 sm:p-6">
-          <div className="bg-bg-app border border-border rounded-3xl w-full max-w-4xl shadow-2xl overflow-hidden my-4">
-            <div className="px-6 py-4 bg-bg-surface border-b border-border flex items-center justify-between">
+        <div className="fixed inset-0 z-[75] bg-slate-950/60 backdrop-blur-sm flex items-start justify-center overflow-y-auto p-3 sm:p-6">
+          <div className="bg-white border border-slate-200 rounded-3xl w-full max-w-4xl shadow-2xl overflow-hidden my-4">
+            <div className="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
               <h2 className="text-lg font-black text-text-primary">
                 {editingId ? 'Editar Training Camp' : 'Nou Training Camp (amb formulari mèdic automàtic)'}
               </h2>
@@ -678,7 +678,7 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
               </div>
 
               {/* Vinculació Econòmica & Article */}
-              <div className="p-4 rounded-2xl bg-bg-surface border border-border space-y-3">
+              <div className="p-4 rounded-2xl bg-slate-50/70 border border-slate-200 space-y-3">
                 <h3 className="text-xs font-black uppercase tracking-wider text-indigo-700">
                   Facturació i Unitat de Negoci
                 </h3>
@@ -700,7 +700,7 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                           }
                         }
                       }}
-                      className="w-full bg-bg-app border border-border rounded-xl px-3 py-2 text-xs"
+                      className="w-full bg-white border border-border rounded-xl px-3 py-2 text-xs"
                     >
                       <option value="">Creació automàtica d'article per camp</option>
                       {articles.map(a => (
@@ -715,7 +715,7 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                     <select
                       value={unitatNegociId}
                       onChange={e => setUnitatNegociId(e.target.value)}
-                      className="w-full bg-bg-app border border-border rounded-xl px-3 py-2 text-xs"
+                      className="w-full bg-white border border-border rounded-xl px-3 py-2 text-xs"
                     >
                       <option value="">Sense unitat específica</option>
                       {unitats.map(u => (
@@ -733,14 +733,14 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                       min="0"
                       value={preuBase}
                       onChange={e => setPreuBase(e.target.value)}
-                      className="w-full bg-bg-app border border-border rounded-xl px-3 py-2 text-xs font-bold"
+                      className="w-full bg-white border border-border rounded-xl px-3 py-2 text-xs font-bold"
                     />
                   </div>
                 </div>
               </div>
 
               {/* Repartiment Entrenadors (%) */}
-              <div className="p-4 rounded-2xl bg-bg-surface border border-border space-y-3">
+              <div className="p-4 rounded-2xl bg-slate-50/70 border border-slate-200 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div>
                     <h3 className="text-xs font-black uppercase tracking-wider text-emerald-700 flex items-center gap-1.5">
@@ -775,7 +775,7 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                               prev.map((row, i) => (i === idx ? { ...row, entrenador_id: e.target.value } : row))
                             )
                           }
-                          className="flex-1 min-w-[200px] bg-bg-app border border-border rounded-xl px-3 py-2 text-xs font-bold"
+                          className="flex-1 min-w-[200px] bg-white border border-border rounded-xl px-3 py-2 text-xs font-bold"
                         >
                           <option value="">Selecciona entrenador...</option>
                           {coachesCatalog.map(co => (
@@ -798,7 +798,7 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                                 )
                               )
                             }
-                            className="w-24 bg-bg-app border border-border rounded-xl px-3 py-2 text-xs font-bold text-right"
+                            className="w-24 bg-white border border-border rounded-xl px-3 py-2 text-xs font-bold text-right"
                           />
                           <span className="text-xs font-black">%</span>
                         </div>
@@ -816,7 +816,7 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
               </div>
 
               {/* Nivells i Tracks GPX */}
-              <div className="p-4 rounded-2xl bg-bg-surface border border-border space-y-3">
+              <div className="p-4 rounded-2xl bg-slate-50/70 border border-slate-200 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="text-xs font-black uppercase tracking-wider text-indigo-700">
                     Nivells i Recorreguts GPX ({nivells.length})
@@ -832,7 +832,7 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
 
                 <div className="space-y-3">
                   {nivells.map((n, idx) => (
-                    <div key={idx} className="p-3.5 rounded-2xl bg-bg-app border border-border space-y-2.5">
+                    <div key={idx} className="p-3.5 rounded-2xl bg-white border border-slate-200 space-y-2.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="text-xs font-black text-text-secondary">Nivell #{idx + 1}</span>
                         {nivells.length > 1 && (
@@ -952,9 +952,9 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
           MODAL ESTUDI ECONÒMIC (P&L) & FACTURACIÓ DEL CAMP
       ============================================================ */}
       {(loadingEstudi || estudi) && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-start justify-center overflow-y-auto p-3 sm:p-6">
-          <div className="bg-bg-app border border-border rounded-3xl w-full max-w-6xl shadow-2xl overflow-hidden my-4">
-            <div className="px-6 py-4 bg-bg-surface border-b border-border flex items-center justify-between">
+        <div className="fixed inset-0 z-[75] bg-slate-950/60 backdrop-blur-sm flex items-start justify-center overflow-y-auto p-3 sm:p-6">
+          <div className="bg-white border border-slate-200 rounded-3xl w-full max-w-6xl shadow-2xl overflow-hidden my-4">
+            <div className="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
               <div>
                 <h2 className="text-lg font-black text-text-primary flex items-center gap-2">
                   <BarChart3 className="w-5 h-5 text-indigo-600" />
@@ -1081,7 +1081,7 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                                     {ins.tipus === 'intern' ? 'Trainee' : 'Extern'}
                                   </span>
                                   {ins.nivell_nom && (
-                                    <span className="px-2 py-0.5 rounded bg-bg-app border border-border text-[10px] font-bold">
+                                    <span className="px-2 py-0.5 rounded bg-slate-50 border border-border text-[10px] font-bold">
                                       {ins.nivell_nom}
                                     </span>
                                   )}
@@ -1140,7 +1140,7 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                               <div className="mt-2 pt-2.5 border-t border-border/70 grid grid-cols-1 md:grid-cols-2 gap-2">
                                 {ins.respostes && ins.respostes.length > 0 ? (
                                   ins.respostes.map(ans => (
-                                    <div key={ans.question_id} className="p-2.5 rounded-xl bg-bg-app border border-border/60">
+                                    <div key={ans.question_id} className="p-2.5 rounded-xl bg-slate-50 border border-border/60">
                                       <div className="text-[10px] font-bold text-text-muted">{ans.pregunta}</div>
                                       <div className="text-xs font-black text-text-primary mt-0.5">{ans.valor || '—'}</div>
                                     </div>
@@ -1206,14 +1206,14 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                     </div>
 
                     {showNewCompra && (
-                      <form onSubmit={handleCreateCompra} className="p-4 rounded-2xl bg-bg-surface border border-border grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <form onSubmit={handleCreateCompra} className="p-4 rounded-2xl bg-slate-50/80 border border-slate-200 grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <div>
                           <label className="block text-[11px] font-bold mb-1">Proveïdor *</label>
                           <select
                             required
                             value={compraProveidorId}
                             onChange={e => setCompraProveidorId(e.target.value)}
-                            className="w-full bg-bg-app border border-border rounded-xl px-3 py-2 text-xs"
+                            className="w-full bg-white border border-border rounded-xl px-3 py-2 text-xs"
                           >
                             <option value="">Selecciona proveïdor...</option>
                             {proveidors.map(p => (
@@ -1230,7 +1230,7 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                             required
                             value={compraNumFac}
                             onChange={e => setCompraNumFac(e.target.value)}
-                            className="w-full bg-bg-app border border-border rounded-xl px-3 py-2 text-xs"
+                            className="w-full bg-white border border-border rounded-xl px-3 py-2 text-xs"
                           />
                         </div>
                         <div>
@@ -1241,7 +1241,7 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                             value={compraConcepte}
                             onChange={e => setCompraConcepte(e.target.value)}
                             placeholder="Allotjament, avituallaments..."
-                            className="w-full bg-bg-app border border-border rounded-xl px-3 py-2 text-xs"
+                            className="w-full bg-white border border-border rounded-xl px-3 py-2 text-xs"
                           />
                         </div>
                         <div>
@@ -1252,7 +1252,7 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                             required
                             value={compraBase}
                             onChange={e => setCompraBase(e.target.value)}
-                            className="w-full bg-bg-app border border-border rounded-xl px-3 py-2 text-xs font-bold"
+                            className="w-full bg-white border border-border rounded-xl px-3 py-2 text-xs font-bold"
                           />
                         </div>
                         <div>
@@ -1263,14 +1263,14 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                               step="0.5"
                               value={compraIva}
                               onChange={e => setCompraIva(e.target.value)}
-                              className="w-1/2 bg-bg-app border border-border rounded-xl px-3 py-2 text-xs"
+                              className="w-1/2 bg-white border border-border rounded-xl px-3 py-2 text-xs"
                             />
                             <input
                               type="number"
                               step="0.5"
                               value={compraIrpf}
                               onChange={e => setCompraIrpf(e.target.value)}
-                              className="w-1/2 bg-bg-app border border-border rounded-xl px-3 py-2 text-xs"
+                              className="w-1/2 bg-white border border-border rounded-xl px-3 py-2 text-xs"
                             />
                           </div>
                         </div>
@@ -1282,12 +1282,12 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                               required
                               value={compraDataEmissio}
                               onChange={e => setCompraDataEmissio(e.target.value)}
-                              className="w-1/2 bg-bg-app border border-border rounded-xl px-2 py-2 text-xs"
+                              className="w-1/2 bg-white border border-border rounded-xl px-2 py-2 text-xs"
                             />
                             <select
                               value={compraEstatPagament}
                               onChange={e => setCompraEstatPagament(e.target.value)}
-                              className="w-1/2 bg-bg-app border border-border rounded-xl px-2 py-2 text-xs font-bold"
+                              className="w-1/2 bg-white border border-border rounded-xl px-2 py-2 text-xs font-bold"
                             >
                               <option value="pendent">Pendent</option>
                               <option value="pagada">Pagada</option>

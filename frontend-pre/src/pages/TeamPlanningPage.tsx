@@ -1150,8 +1150,8 @@ export const TeamPlanningPage: React.FC = () => {
       {/* MODAL: DETALL DE LA COMPETICIÓ                                             */}
       {/* ========================================================================= */}
       {selectedCompModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-fade-in">
-          <div className="glass-card bg-bg-surface w-full max-w-lg rounded-3xl p-6 shadow-2xl border border-border space-y-4">
+        <div className="fixed inset-0 z-[75] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm animate-fade-in">
+          <div className="bg-white w-full max-w-lg rounded-3xl p-6 shadow-2xl border border-slate-200 space-y-4">
             <div className="flex items-start justify-between">
               <div>
                 <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full uppercase tracking-wider ${getCompTypePill(selectedCompModal.tipus, selectedCompModal.estat)}`}>
@@ -1249,8 +1249,8 @@ export const TeamPlanningPage: React.FC = () => {
       {/* MODAL: DETALL DEL TEST FÍSIC                                               */}
       {/* ========================================================================= */}
       {selectedTestModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-fade-in">
-          <div className="glass-card bg-bg-surface w-full max-w-md rounded-3xl p-6 shadow-2xl border border-border space-y-4">
+        <div className="fixed inset-0 z-[75] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm animate-fade-in">
+          <div className="bg-white w-full max-w-md rounded-3xl p-6 shadow-2xl border border-slate-200 space-y-4">
             <div className="flex items-start justify-between">
               <div>
                 <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full uppercase tracking-wider bg-indigo-100 text-indigo-800 border border-indigo-200">

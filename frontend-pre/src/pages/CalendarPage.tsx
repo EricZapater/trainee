@@ -855,8 +855,8 @@ export const CalendarPage: React.FC = () => {
 
       {/* Modal: Save Template */}
       {showSaveTemplateModal && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="glass-card bg-white p-6 rounded-2xl max-w-md w-full shadow-2xl space-y-4 animate-scale-up">
+        <div className="fixed inset-0 z-[75] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 p-6 rounded-2xl max-w-md w-full shadow-2xl space-y-4 animate-scale-up">
             <h3 className="font-bold text-lg text-text-primary flex items-center gap-2">
               <Bookmark className="w-5 h-5 text-brand-500" /> Desar com a Plantilla
             </h3>
@@ -891,8 +891,8 @@ export const CalendarPage: React.FC = () => {
 
       {/* Modal: Manage Templates */}
       {showManageTemplatesModal && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="glass-card bg-white p-6 rounded-2xl max-w-md w-full shadow-2xl space-y-4 animate-scale-up">
+        <div className="fixed inset-0 z-[75] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 p-6 rounded-2xl max-w-md w-full shadow-2xl space-y-4 animate-scale-up">
             <h3 className="font-bold text-lg text-text-primary flex items-center gap-2">
               <Settings className="w-5 h-5 text-brand-500" /> Les meves Plantilles
             </h3>

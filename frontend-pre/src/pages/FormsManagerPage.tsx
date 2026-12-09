@@ -546,8 +546,8 @@ export const FormsManagerPage: React.FC = () => {
 
       {/* Quick-Edit Tags Modal */}
       {tagModalForm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-fade-in">
-          <div className="glass-card bg-white p-6 rounded-2xl max-w-lg w-full shadow-2xl space-y-4">
+        <div className="fixed inset-0 z-[75] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm animate-fade-in">
+          <div className="bg-white border border-slate-200 p-6 rounded-2xl max-w-lg w-full shadow-2xl space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-border">
               <div>
                 <h3 className="text-base font-bold text-text-primary flex items-center gap-2">
@@ -600,8 +600,8 @@ export const FormsManagerPage: React.FC = () => {
 
       {/* Create Form Modal */}
       {createModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-fade-in">
-          <div className="glass-card bg-white p-6 rounded-2xl max-w-lg w-full shadow-2xl space-y-4">
+        <div className="fixed inset-0 z-[75] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm animate-fade-in">
+          <div className="bg-white border border-slate-200 p-6 rounded-2xl max-w-lg w-full shadow-2xl space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-border">
               <h3 className="text-base font-bold text-text-primary flex items-center gap-2">
                 <FileText className="w-5 h-5 text-brand-500" />

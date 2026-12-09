@@ -226,7 +226,7 @@ export const ClubTrainingCampsListPage: React.FC = () => {
                       {c.nivells.map(n => (
                         <div
                           key={n.id}
-                          className="px-2.5 py-1 rounded-lg bg-bg-app border border-border text-[11px] font-bold flex items-center gap-1.5"
+                          className="px-2.5 py-1 rounded-lg bg-slate-50 border border-border text-[11px] font-bold flex items-center gap-1.5"
                         >
                           <span
                             className="w-2 h-2 rounded-full shrink-0"

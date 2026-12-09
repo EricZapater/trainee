@@ -903,8 +903,8 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
 
       {/* Drawer / Modal: Athlete Full Week Details */}
       {selectedAthlete && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-          <div className="glass-card bg-white p-5 sm:p-7 rounded-2xl max-w-xl w-full shadow-2xl space-y-4 my-8 animate-scale-up">
+        <div className="fixed inset-0 z-[75] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white border border-slate-200 p-5 sm:p-7 rounded-2xl max-w-xl w-full shadow-2xl space-y-4 my-8 animate-scale-up">
             <div className="flex items-start justify-between pb-3 border-b border-border-light">
               <div>
                 <h3 className="font-bold text-lg text-text-primary">

@@ -508,8 +508,8 @@ export const MissatgesPage: React.FC = () => {
 
       {/* Modal: Nou missatge */}
       {newChatOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-          <div className="glass-card bg-bg-surface w-full max-w-md p-5 rounded-2xl shadow-2xl border border-border space-y-4">
+        <div className="fixed inset-0 z-[75] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm">
+          <div className="bg-white w-full max-w-md p-5 rounded-2xl shadow-2xl border border-slate-200 space-y-4">
             <div className="flex items-center justify-between border-b border-border pb-3">
               <h3 className="text-base font-black text-text-primary">Iniciar nova conversa</h3>
               <button

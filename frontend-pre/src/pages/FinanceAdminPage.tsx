@@ -5137,7 +5137,7 @@ export const FinanceAdminPage: React.FC = () => {
 
       {/* MODAL CREAR FACTURA VENDA */}
       {showFacturaModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[75] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-100 space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b">
               <h3 className="font-bold text-lg text-slate-900">Nova Venda / Factura</h3>
@@ -5332,7 +5332,7 @@ export const FinanceAdminPage: React.FC = () => {
 
       {/* MODAL ABONAMENT / RECTIFICATIVA */}
       {showAbonamentModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[75] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
             <h3 className="font-bold text-lg text-slate-900">Emetre Factura Rectificativa (Abonament)</h3>
             <p className="text-xs text-slate-500">
@@ -5368,7 +5368,7 @@ export const FinanceAdminPage: React.FC = () => {
 
       {/* MODAL CREAR / EDITAR COMPRA */}
       {showCompraModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[75] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b">
               <h3 className="font-bold text-lg text-slate-900">
@@ -5582,7 +5582,7 @@ export const FinanceAdminPage: React.FC = () => {
 
       {/* MODAL CREAR / EDITAR DESPESA */}
       {showDespesaModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[75] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b">
               <h3 className="font-bold text-lg text-slate-900">
@@ -5799,7 +5799,7 @@ export const FinanceAdminPage: React.FC = () => {
 
       {/* MODAL UNITAT DE NEGOCI (CREAR / EDITAR) */}
       {showUnitatModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[75] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border space-y-4">
             <div className="flex items-center justify-between pb-3 border-b">
               <h3 className="font-bold text-base text-slate-900">
@@ -5902,7 +5902,7 @@ export const FinanceAdminPage: React.FC = () => {
 
       {/* MODAL SÈRIE DE FACTURACIÓ (CREAR / EDITAR) */}
       {showSerieModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[75] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border space-y-4">
             <div className="flex items-center justify-between pb-3 border-b">
               <h3 className="font-bold text-base text-slate-900">
@@ -6008,7 +6008,7 @@ export const FinanceAdminPage: React.FC = () => {
 
       {/* MODAL IMPOST IVA / IRPF (CREAR / EDITAR) */}
       {showImpostModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[75] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border space-y-4">
             <div className="flex items-center justify-between pb-3 border-b">
               <h3 className="font-bold text-base text-slate-900">
@@ -6101,7 +6101,7 @@ export const FinanceAdminPage: React.FC = () => {
 
       {/* MODAL ARTICLE / SERVEI (CREAR / EDITAR) */}
       {showArticleModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[75] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b">
               <h3 className="font-bold text-base text-slate-900">
@@ -6333,7 +6333,7 @@ export const FinanceAdminPage: React.FC = () => {
 
       {/* MODAL REGLA DE COMISSIÓ ENTRE ENTRENADORS (CREAR / EDITAR) */}
       {showComissioModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[75] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border space-y-4 max-h-[92vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b">
               <div>
@@ -6553,7 +6553,7 @@ export const FinanceAdminPage: React.FC = () => {
 
       {/* MODAL CLIENT FISCAL (CREAR / EDITAR) */}
       {showClientModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[75] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b">
               <h3 className="font-bold text-base text-slate-900">
@@ -6693,7 +6693,7 @@ export const FinanceAdminPage: React.FC = () => {
 
       {/* MODAL PROVEÏDOR (CREAR / EDITAR) */}
       {showProveidorModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[75] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b">
               <h3 className="font-bold text-base text-slate-900">
@@ -6842,7 +6842,7 @@ export const FinanceAdminPage: React.FC = () => {
 
       {/* POP-UP CONCILIACIÓ BANCÀRIA DE COBRAMENT */}
       {conciliarModal?.isOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-[75] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200">
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b">
               <div className="flex items-center gap-2.5">
@@ -6891,7 +6891,7 @@ export const FinanceAdminPage: React.FC = () => {
 
       {/* POP-UP REGISTRAR IMPAGAT */}
       {impagatModal?.isOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-[75] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200">
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b">
               <div className="flex items-center gap-2.5">
@@ -6941,7 +6941,7 @@ export const FinanceAdminPage: React.FC = () => {
 
       {/* MODAL COBRAMENTS I PAGOS PARCIALS (TRAINING CAMPS & FACTURES) */}
       {cobramentsModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-[75] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200">
           <div className="bg-white rounded-2xl max-w-xl w-full p-6 shadow-2xl border border-slate-100 space-y-5 max-h-[92vh] overflow-y-auto">
             <div className="flex items-start justify-between pb-3 border-b">
               <div>
@@ -7118,7 +7118,7 @@ export const FinanceAdminPage: React.FC = () => {
 
       {/* MODAL PREVISUALITZACIÓ D'EMAILS (ENTRENADORS I ATLETES) */}
       {emailPreviewModal?.isOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-[75] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200">
           <div className="bg-white rounded-2xl max-w-3xl w-full p-6 shadow-2xl border border-slate-200 space-y-4 max-h-[92vh] flex flex-col">
             <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b">
               <div>
@@ -7250,7 +7250,7 @@ export const FinanceAdminPage: React.FC = () => {
 
       {/* MODAL MARCAR LIQUIDACIÓ COM A FETA */}
       {tancarLiquidacioModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-[75] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200">
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b">
               <div className="flex items-center gap-2.5">

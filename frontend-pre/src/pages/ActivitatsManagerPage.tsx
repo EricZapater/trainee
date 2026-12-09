@@ -279,8 +279,8 @@ export const ActivitatsManagerPage: React.FC = () => {
 
       {/* Modal Crear / Editar Activitat */}
       {modalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
-          <div className="glass-card bg-bg-surface w-full max-w-md p-6 rounded-2xl shadow-2xl border border-border space-y-4">
+        <div className="fixed inset-0 z-[75] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
+          <div className="bg-white w-full max-w-md p-6 rounded-2xl shadow-2xl border border-slate-200 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-border">
               <h3 className="text-base font-black text-text-primary flex items-center gap-2">
                 <Palette className="w-4 h-4 text-brand-500" />

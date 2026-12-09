@@ -813,8 +813,8 @@ export const TeamRacesPage: React.FC = () => {
 
       {/* Modal: Inscriure'm a la Cursa */}
       {selectedRaceForJoin && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
-          <div className="glass-card bg-bg-surface w-full max-w-lg max-h-[92vh] overflow-y-auto p-6 rounded-2xl shadow-2xl border border-border space-y-4">
+        <div className="fixed inset-0 z-[75] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm animate-fade-in">
+          <div className="bg-white w-full max-w-lg max-h-[92vh] overflow-y-auto p-6 rounded-2xl shadow-2xl border border-slate-200 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-border">
               <div>
                 <h3 className="text-base sm:text-lg font-black text-text-primary">
@@ -982,8 +982,8 @@ export const TeamRacesPage: React.FC = () => {
 
       {/* Modal: Crear / Editar Cursa d'Equip amb N Modalitats */}
       {raceModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
-          <div className="glass-card bg-bg-surface w-full max-w-2xl max-h-[92vh] overflow-y-auto p-6 rounded-2xl shadow-2xl border border-border space-y-4">
+        <div className="fixed inset-0 z-[75] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm animate-fade-in">
+          <div className="bg-white w-full max-w-2xl max-h-[92vh] overflow-y-auto p-6 rounded-2xl shadow-2xl border border-slate-200 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-border">
               <h3 className="text-base sm:text-lg font-black text-text-primary flex items-center gap-2">
                 <Trophy className="w-4 h-4 text-brand-500" />

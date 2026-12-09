@@ -496,7 +496,7 @@ export const ClubTrainingCampDetailPage: React.FC = () => {
                         )}
                       </div>
                       {p.nivell_nom && (
-                        <span className="px-2 py-0.5 rounded-lg bg-bg-app border border-border text-[10px] font-bold text-text-secondary shrink-0">
+                        <span className="px-2 py-0.5 rounded-lg bg-slate-50 border border-border text-[10px] font-bold text-text-secondary shrink-0">
                           {p.nivell_nom}
                         </span>
                       )}

@@ -427,8 +427,8 @@ export const ClubSortidesManagerPage: React.FC = () => {
 
       {/* MODAL CREAR / EDITAR SORTIDA + MODALITATS GPX */}
       {editorOpen && (
-        <div className="fixed inset-0 z-[75] bg-slate-950/60 backdrop-blur-xs flex items-start justify-center p-3 sm:p-6 overflow-y-auto">
-          <div className="bg-bg-surface border border-border rounded-3xl shadow-2xl w-full max-w-4xl my-4 overflow-hidden">
+        <div className="fixed inset-0 z-[75] bg-slate-950/60 backdrop-blur-sm flex items-start justify-center p-3 sm:p-6 overflow-y-auto">
+          <div className="bg-white border border-slate-200 rounded-3xl shadow-2xl w-full max-w-4xl my-4 overflow-hidden">
             <div className="px-6 py-4 border-b border-border flex items-center justify-between bg-slate-50/70">
               <h2 className="text-base sm:text-lg font-black text-text-primary">
                 {editingId ? 'Editar Sortida del Club' : 'Nova Sortida Mensual'}
@@ -754,8 +754,8 @@ export const ClubSortidesManagerPage: React.FC = () => {
 
       {/* MODAL COORDINACIÓ DE COTXES & LLISTAT COMPLET D'INSCRITS */}
       {coordOpen && (
-        <div className="fixed inset-0 z-[75] bg-slate-950/60 backdrop-blur-xs flex items-start justify-center p-3 sm:p-6 overflow-y-auto">
-          <div className="bg-bg-surface border border-border rounded-3xl shadow-2xl w-full max-w-5xl my-4 overflow-hidden">
+        <div className="fixed inset-0 z-[75] bg-slate-950/60 backdrop-blur-sm flex items-start justify-center p-3 sm:p-6 overflow-y-auto">
+          <div className="bg-white border border-slate-200 rounded-3xl shadow-2xl w-full max-w-5xl my-4 overflow-hidden">
             <div className="px-6 py-4 bg-indigo-950 text-white flex flex-wrap items-center justify-between gap-2">
               <div>
                 <span className="text-[11px] font-black uppercase tracking-wider text-indigo-300">

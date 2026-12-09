@@ -702,8 +702,8 @@ export const AcademiaManagerPage: React.FC = () => {
           MODAL EDITOR DE LLIÇÓ (CREAR / EDITAR + R2 UPLOAD + MARKDOWN)
          ================================================================= */}
       {editorOpen && (
-        <div className="fixed inset-0 z-[70] bg-slate-950/60 backdrop-blur-xs flex items-start justify-center p-3 sm:p-6 overflow-y-auto">
-          <div className="bg-bg-surface border border-border rounded-3xl shadow-2xl w-full max-w-4xl my-4 overflow-hidden">
+        <div className="fixed inset-0 z-[70] bg-slate-950/60 backdrop-blur-sm flex items-start justify-center p-3 sm:p-6 overflow-y-auto">
+          <div className="bg-white border border-slate-200 rounded-3xl shadow-2xl w-full max-w-4xl my-4 overflow-hidden">
             {/* Capçalera Modal */}
             <div className="px-6 py-4 border-b border-border flex items-center justify-between bg-slate-50/70">
               <div>
@@ -1219,8 +1219,8 @@ export const AcademiaManagerPage: React.FC = () => {
           MODAL D'ANALÍTICA PER LLIÇÓ I PER VÍDEO
          ================================================================= */}
       {analyticsOpen && (
-        <div className="fixed inset-0 z-[75] bg-slate-950/60 backdrop-blur-xs flex items-start justify-center p-3 sm:p-6 overflow-y-auto">
-          <div className="bg-bg-surface border border-border rounded-3xl shadow-2xl w-full max-w-5xl my-4 overflow-hidden">
+        <div className="fixed inset-0 z-[75] bg-slate-950/60 backdrop-blur-sm flex items-start justify-center p-3 sm:p-6 overflow-y-auto">
+          <div className="bg-white border border-slate-200 rounded-3xl shadow-2xl w-full max-w-5xl my-4 overflow-hidden">
             <div className="px-6 py-4 border-b border-border flex items-center justify-between bg-indigo-950 text-white">
               <div>
                 <span className="text-[11px] font-black uppercase tracking-wider text-indigo-300">
@@ -1425,8 +1425,8 @@ export const AcademiaManagerPage: React.FC = () => {
           MODAL DE GESTIÓ DE CATEGORIES NORMALITZADES
          ================================================================= */}
       {showCategoriesModal && (
-        <div className="fixed inset-0 z-[75] bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-bg-surface border border-border rounded-3xl shadow-2xl w-full max-w-lg overflow-hidden">
+        <div className="fixed inset-0 z-[75] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-3xl shadow-2xl w-full max-w-lg overflow-hidden">
             <div className="px-5 py-4 border-b border-border flex items-center justify-between">
               <h3 className="text-base font-black text-text-primary">Categories Normalitzades d’Acadèmia</h3>
               <button

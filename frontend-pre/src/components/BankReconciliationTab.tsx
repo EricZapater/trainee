@@ -1099,7 +1099,7 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
           MODAL DE RESOLUCIÓ 360º (1-a-N Factures / Alta de Cop Atleta+Factura / Compra / Despesa)
          ============================================================ */}
       {activeMov && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+        <div className="fixed inset-0 z-[75] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
           <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden animate-fade-in">
             {/* Capçalera Modal */}
             <div className="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-start justify-between gap-4">
@@ -1832,7 +1832,7 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
           MODAL GESTOR DE MEMÒRIA D'ÀLIES APRESOS
          ============================================================ */}
       {showAliesModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[75] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden animate-fade-in">
             <div className="px-6 py-4 bg-indigo-50 border-b border-indigo-100 flex items-center justify-between">
               <div className="flex items-center gap-2">
