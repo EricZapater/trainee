@@ -39,6 +39,7 @@ type Store interface {
 	ListAtletesByEntrenadorID(ctx context.Context, entrenadorID string) ([]models.Atleta, error)
 	ListAllAtletes(ctx context.Context) ([]models.Atleta, error)
 	ListAllActiveAtletes(ctx context.Context) ([]models.Atleta, error)
+	ToggleAtletaCompromisWellness(ctx context.Context, atletaID string, enabled bool) error
 	ReassignAtleta(ctx context.Context, atletaID, nouEntrenadorID string) error
 	UpdateAtletaDetails(ctx context.Context, usuariID, nom, cognoms string) error
 
@@ -335,6 +336,7 @@ type Store interface {
 	VerifyClubExternUploadAuth(ctx context.Context, publicToken, email, manageToken string) (sortidaID string, uploaderNom string, uploaderEmail string, err error)
 	AddClubSortidaFoto(ctx context.Context, sortidaID string, usuariID *string, uploaderNom, uploaderEmail string, req models.CreateClubFotoRequest) (*models.ClubSortidaFoto, error)
 	DeleteClubSortidaFoto(ctx context.Context, sortidaID, fotoID string, usuariID *string, viewerEmail string, isCoach bool) (r2Key string, url string, err error)
+	DeleteClubSortidaFotosBatch(ctx context.Context, sortidaID string, fotoIDs []string, deleteAll bool) ([]string, error)
 	ListClubExterns(ctx context.Context, onlyOptIn bool, captatFilter *bool, query string) ([]models.ClubContacteExtern, error)
 	UpdateClubExtern(ctx context.Context, id string, req models.UpdateClubExternRequest) (*models.ClubContacteExtern, error)
 }

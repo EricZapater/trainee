@@ -11,7 +11,6 @@ import {
   Calendar, 
   Clock, 
   CheckCircle2,
-  ShieldAlert,
   Info
 } from 'lucide-react'
 import type { AthleteWellnessDetail } from '../api/entrenador'
@@ -35,24 +34,22 @@ export const WellnessDetailModal: React.FC<WellnessDetailModalProps> = ({
 
   const hasRespost = wellness?.ha_respost || (wellness && wellness.alerta !== 'pendent' && wellness.fatiga !== undefined)
 
-  // Calculations
+  // Calculations (4 ítems: fatiga, son, estrès, humor; sense agulletes ni molèsties)
   const fatiga = wellness?.fatiga ?? 0
   const son = wellness?.son_qualitat ?? 0
-  const dolor = wellness?.dolor_muscular ?? 0
   const estres = wellness?.estres ?? 0
   const humor = wellness?.humor ?? 0
   const rpe = wellness?.rpe_setmanal ?? 0
-  const zones = wellness?.zones_dolor ?? []
   const notes = wellness?.notes ?? ''
 
-  // Hooper Score: sum from 5 to 25
+  // Hooper Score: sum from 4 to 20
   const hooperScore = hasRespost 
-    ? (wellness?.score ?? (fatiga + (6 - son) + dolor + estres + (6 - humor)))
+    ? (wellness?.score ?? (fatiga + (6 - son) + estres + (6 - humor)))
     : null
 
   // Normalized 0-100 score where 100 is best recovery
   const recoveryScore = hooperScore !== null
-    ? Math.max(0, Math.min(100, Math.round(((25 - hooperScore) / 20) * 100)))
+    ? Math.max(0, Math.min(100, Math.round(((20 - hooperScore) / 16) * 100)))
     : null
 
   const getStatusBadge = () => {
@@ -65,21 +62,21 @@ export const WellnessDetailModal: React.FC<WellnessDetailModalProps> = ({
       }
     }
 
-    if (wellness?.alerta === 'vermell' || (recoveryScore !== null && recoveryScore < 45) || dolor >= 4 || zones.length >= 2 || rpe >= 9) {
+    if (wellness?.alerta === 'vermell' || (recoveryScore !== null && recoveryScore < 45) || rpe >= 9) {
       return {
         label: 'Risc Alt / Alerta Crítica',
         bg: 'bg-rose-50 text-rose-700 border-rose-300',
         dot: 'bg-rose-500 animate-pulse',
-        recommendation: 'Es recomana reduir càrrega o intensitat, vigilar de prop les zones afectades i contactar amb l’atleta abans de sessions exigents.'
+        recommendation: 'Es recomana reduir càrrega o intensitat i contactar amb l’atleta abans de sessions exigents.'
       }
     }
 
-    if (wellness?.alerta === 'groc' || (recoveryScore !== null && recoveryScore < 70) || dolor >= 3 || zones.length > 0 || rpe >= 7) {
+    if (wellness?.alerta === 'groc' || (recoveryScore !== null && recoveryScore < 70) || rpe >= 7) {
       return {
         label: 'Alerta / Fatiga Moderada',
         bg: 'bg-amber-50 text-amber-700 border-amber-300',
         dot: 'bg-amber-500',
-        recommendation: 'Càrrega assimilable però amb signes de fatiga acumulada. Prioritzar descans, son i mobilitat activa.'
+        recommendation: 'Càrrega assimilable però amb signes de fatiga acumulada. Prioritzar descans i son.'
       }
     }
 
@@ -194,10 +191,10 @@ export const WellnessDetailModal: React.FC<WellnessDetailModalProps> = ({
                     <span className="text-2xl sm:text-3xl font-black text-text-primary">
                       {hooperScore ?? '-'}
                     </span>
-                    <span className="text-[10px] text-text-muted">/ 25 pts</span>
+                    <span className="text-[10px] text-text-muted">/ 20 pts</span>
                   </div>
                   <p className="text-[10px] text-text-muted mt-2">
-                    {hooperScore && hooperScore <= 12 ? 'Bona assimilació' : hooperScore && hooperScore <= 18 ? 'Fatiga moderada' : 'Fatiga elevada'}
+                    {hooperScore && hooperScore <= 10 ? 'Bona assimilació' : hooperScore && hooperScore <= 14 ? 'Fatiga moderada' : 'Fatiga elevada'}
                   </p>
                 </div>
 
@@ -260,25 +257,7 @@ export const WellnessDetailModal: React.FC<WellnessDetailModalProps> = ({
                     </span>
                   </div>
 
-                  {/* 3. Dolor Muscular */}
-                  <div className="p-3 rounded-xl border border-border bg-bg-hover/30 flex items-center justify-between">
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-8 h-8 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
-                        <Flame className="w-4 h-4" />
-                      </div>
-                      <div>
-                        <div className="text-xs font-bold text-text-primary">Dolor Muscular / DOMS</div>
-                        <div className="text-[10px] text-text-muted">
-                          {dolor <= 2 ? 'Sense dolor' : dolor === 3 ? 'Agulletes tolerables' : 'Dolor agut / limitant'}
-                        </div>
-                      </div>
-                    </div>
-                    <span className="text-sm font-black text-text-primary px-2.5 py-1 rounded-lg bg-white border border-border shadow-xs">
-                      {dolor} <span className="text-[10px] text-text-muted font-normal">/ 5</span>
-                    </span>
-                  </div>
-
-                  {/* 4. Estrès */}
+                  {/* 3. Estrès */}
                   <div className="p-3 rounded-xl border border-border bg-bg-hover/30 flex items-center justify-between">
                     <div className="flex items-center gap-2.5">
                       <div className="w-8 h-8 rounded-lg bg-orange-50 text-orange-600 flex items-center justify-center shrink-0">
@@ -296,8 +275,8 @@ export const WellnessDetailModal: React.FC<WellnessDetailModalProps> = ({
                     </span>
                   </div>
 
-                  {/* 5. Humor / Motivació */}
-                  <div className="sm:col-span-2 p-3 rounded-xl border border-border bg-bg-hover/30 flex items-center justify-between">
+                  {/* 4. Humor / Motivació */}
+                  <div className="p-3 rounded-xl border border-border bg-bg-hover/30 flex items-center justify-between">
                     <div className="flex items-center gap-2.5">
                       <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
                         <Smile className="w-4 h-4" />
@@ -314,35 +293,6 @@ export const WellnessDetailModal: React.FC<WellnessDetailModalProps> = ({
                     </span>
                   </div>
                 </div>
-              </div>
-
-              {/* Zones de molèstia */}
-              <div className="p-4 rounded-xl border border-border bg-bg-surface space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-text-primary flex items-center gap-1.5">
-                    <ShieldAlert className="w-4 h-4 text-rose-500" /> Zones Anatòmiques amb Molèstia
-                  </span>
-                  <span className="text-[11px] font-semibold text-text-muted">
-                    {zones.length === 0 ? 'Cap zona indicada' : `${zones.length} zones`}
-                  </span>
-                </div>
-
-                {zones.length > 0 ? (
-                  <div className="flex flex-wrap gap-1.5 pt-1">
-                    {zones.map((zone, idx) => (
-                      <span 
-                        key={idx}
-                        className="text-xs font-bold px-2.5 py-1 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 shadow-2xs"
-                      >
-                        ⚠️ {zone}
-                      </span>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="text-xs text-text-muted italic">
-                    L'atleta no ha reportat punts ni zones anatòmiques doloroses.
-                  </p>
-                )}
               </div>
 
               {/* Notes i comentaris de l'atleta */}

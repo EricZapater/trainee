@@ -20,3 +20,8 @@ export async function updateCronSettings(settings: SystemSettings): Promise<{ me
   const { data } = await api.put<{ message: string }>('/entrenador/settings/cron', settings)
   return data
 }
+
+export async function runWeekGeneratorNow(): Promise<{ message: string }> {
+  const { data } = await api.post<{ message: string }>('/entrenador/settings/cron/run-weeks')
+  return data
+}

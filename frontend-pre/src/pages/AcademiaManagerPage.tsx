@@ -269,7 +269,7 @@ export const AcademiaManagerPage: React.FC = () => {
       setPortadaR2Key(res.r2_key)
       setPortadaUrl(res.url)
     } catch (err: any) {
-      setEditorError(err.response?.data?.error || err.message || 'Error pujant la imatge de portada a Cloudflare R2.')
+      setEditorError(err.response?.data?.error || err.message || 'Error pujant la imatge de portada.')
     } finally {
       setUploadingCover(false)
     }
@@ -295,7 +295,7 @@ export const AcademiaManagerPage: React.FC = () => {
         ])
       }
     } catch (err: any) {
-      setEditorError(err.response?.data?.error || err.message || 'Error pujant imatge a Cloudflare R2.')
+      setEditorError(err.response?.data?.error || err.message || 'Error pujant la imatge.')
     } finally {
       setUploadingGallery(false)
     }
@@ -322,7 +322,7 @@ export const AcademiaManagerPage: React.FC = () => {
         ])
       }
     } catch (err: any) {
-      setEditorError(err.response?.data?.error || err.message || 'Error pujant document a Cloudflare R2.')
+      setEditorError(err.response?.data?.error || err.message || 'Error pujant el document.')
     } finally {
       setUploadingDoc(false)
     }
@@ -351,7 +351,7 @@ export const AcademiaManagerPage: React.FC = () => {
         }
       ])
     } catch (err: any) {
-      setEditorError(err.message || err.response?.data?.error || 'Error pujant el vídeo a Cloudflare R2.')
+      setEditorError(err.message || err.response?.data?.error || 'Error pujant el vídeo.')
     } finally {
       setUploadingVideo(false)
       setVideoUploadPct(0)
@@ -477,7 +477,7 @@ export const AcademiaManagerPage: React.FC = () => {
             Gestió de l’Acadèmia TrainEE
           </h1>
           <p className="text-xs sm:text-sm text-text-secondary">
-            Publica lliçons amb vídeos a Cloudflare R2, categories normalitzades, Magic Links i analítica per vídeo.
+            Publica lliçons amb vídeos, categories normalitzades, Magic Links i analítica per vídeo.
           </p>
         </div>
 
@@ -704,7 +704,7 @@ export const AcademiaManagerPage: React.FC = () => {
                   {editingId ? 'Editar Lliçó de l’Acadèmia' : 'Nova Lliçó de l’Acadèmia'}
                 </h2>
                 <p className="text-xs text-text-muted">
-                  Títol i descripció amb suport Markdown · Pujada directa de vídeos i recursos a Cloudflare R2
+                  Títol i descripció amb suport Markdown · Pujada directa de vídeos i recursos
                 </p>
               </div>
               <button
@@ -986,7 +986,7 @@ export const AcademiaManagerPage: React.FC = () => {
                   <div>
                     <h3 className="text-xs sm:text-sm font-black text-text-primary flex items-center gap-1.5">
                       <Video className="w-4 h-4 text-indigo-600" />
-                      Vídeos de la Lliçó (Cloudflare R2 Direct Stream · {videos.length})
+                      Vídeos de la Lliçó ({videos.length})
                     </h3>
                     <p className="text-[11px] text-text-muted">
                       Format recomanat: `.mp4` (H.264). Es reprodueixen amb URLs signades temporals i control de % vist.
@@ -995,7 +995,7 @@ export const AcademiaManagerPage: React.FC = () => {
 
                   <label className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer shadow-xs">
                     {uploadingVideo ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
-                    <span>{uploadingVideo ? `Pujant a R2 (${videoUploadPct}%)` : '+ Pujar Vídeo MP4'}</span>
+                    <span>{uploadingVideo ? `Pujant vídeo (${videoUploadPct}%)` : '+ Pujar Vídeo MP4'}</span>
                     <input
                       type="file"
                       accept="video/mp4,video/webm,video/quicktime"
@@ -1015,7 +1015,7 @@ export const AcademiaManagerPage: React.FC = () => {
                       />
                     </div>
                     <p className="text-[11px] font-bold text-indigo-800">
-                      Pujant vídeo directament a Cloudflare R2... {videoUploadPct}%
+                      Pujant vídeo... {videoUploadPct}%
                     </p>
                   </div>
                 )}

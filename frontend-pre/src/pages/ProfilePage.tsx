@@ -9,7 +9,8 @@ import {
   Building2, 
   Lock, 
   Loader2,
-  Sparkles
+  Sparkles,
+  Globe
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { 
@@ -23,7 +24,34 @@ import {
 import api from '../api/client'
 
 export const ProfilePage: React.FC = () => {
-  const { user } = useAuth()
+  const { user, refreshUser } = useAuth()
+  const [selectedIdioma, setSelectedIdioma] = useState<'CAT' | 'ESP' | 'ENG'>(
+    (user?.idioma === 'ESP' || user?.idioma === 'ENG' ? user.idioma : 'CAT')
+  )
+  const [savingIdioma, setSavingIdioma] = useState(false)
+  const [idiomaSuccess, setIdiomaSuccess] = useState(false)
+
+  useEffect(() => {
+    if (user?.idioma === 'CAT' || user?.idioma === 'ESP' || user?.idioma === 'ENG') {
+      setSelectedIdioma(user.idioma)
+    }
+  }, [user?.idioma])
+
+  const handleChangeIdioma = async (lang: 'CAT' | 'ESP' | 'ENG') => {
+    setSavingIdioma(true)
+    setIdiomaSuccess(false)
+    try {
+      await api.patch('/usuaris/me/idioma', { idioma: lang })
+      setSelectedIdioma(lang)
+      await refreshUser()
+      setIdiomaSuccess(true)
+      setTimeout(() => setIdiomaSuccess(false), 3000)
+    } catch (err) {
+      console.error('Error actualitzant idioma:', err)
+    } finally {
+      setSavingIdioma(false)
+    }
+  }
   
   const [fiscalData, setFiscalData] = useState<Partial<FinClient>>({
     nom_fiscal: '',
@@ -181,8 +209,47 @@ export const ProfilePage: React.FC = () => {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {/* Left Column: Fiscal Data & Security */}
+        {/* Left Column: Language, Fiscal Data & Security */}
         <div className="lg:col-span-1 space-y-6">
+          {/* Selector d'idioma per a tots els rols */}
+          <div className="glass-card p-6 rounded-2xl space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Globe className="w-5 h-5 text-indigo-600" />
+                <h2 className="text-base font-bold text-text-primary">Idioma / Idioma / Language</h2>
+              </div>
+              {idiomaSuccess && (
+                <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                  ✓ Desat
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-text-secondary">
+              Idioma per a les comunicacions i notificacions per correu electrònic.
+            </p>
+            <div className="grid grid-cols-3 gap-2 pt-1">
+              {([
+                { code: 'CAT', label: 'Català' },
+                { code: 'ESP', label: 'Español' },
+                { code: 'ENG', label: 'English' }
+              ] as const).map(opt => (
+                <button
+                  key={opt.code}
+                  type="button"
+                  disabled={savingIdioma}
+                  onClick={() => handleChangeIdioma(opt.code)}
+                  className={`py-2 px-3 rounded-xl text-xs font-extrabold border-2 transition ${
+                    selectedIdioma === opt.code
+                      ? 'border-indigo-600 bg-indigo-600 text-white shadow-xs'
+                      : 'border-border bg-bg-surface text-text-secondary hover:border-indigo-300'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
           {/* Fiscal Profile Form */}
           <div className="glass-card p-6 rounded-2xl">
             <div className="flex items-center gap-2.5 mb-4">

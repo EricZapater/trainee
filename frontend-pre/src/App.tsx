@@ -15,7 +15,6 @@ import { TeamPlanningPage } from './pages/TeamPlanningPage'
 import { CoachCompetitionsPage } from './pages/CoachCompetitionsPage'
 import { AthletesManagerPage } from './pages/AthletesManagerPage'
 import { TestsManagerPage } from './pages/TestsManagerPage'
-import { InformePage } from './pages/InformePage'
 import { AnuncisPage } from './pages/AnuncisPage'
 import { FeedbackTicketsPage } from './pages/FeedbackTicketsPage'
 import { ActivitatsManagerPage } from './pages/ActivitatsManagerPage'
@@ -253,15 +252,8 @@ const AppContent: React.FC = () => {
               </ProtectedRoute>
             }
           />
-          <Route
-            path="/informe"
-            element={
-              <ProtectedRoute>
-                <InformePage />
-              </ProtectedRoute>
-            }
-          />
-          <Route path="/informes" element={<Navigate to="/informe" replace />} />
+          <Route path="/informe" element={<Navigate to="/" replace />} />
+          <Route path="/informes" element={<Navigate to="/" replace />} />
           <Route
             path="/anuncis"
             element={

@@ -72,7 +72,7 @@ export const ClubSortidesListPage: React.FC = () => {
             Sortides del Club &amp; Àlbums Compartits
           </h1>
           <p className="text-xs sm:text-sm text-text-secondary max-w-2xl">
-            Inscriu-te amb 1 clic, descarrega el track de la teva modalitat, comparteix cotxe i puja les fotos a l’àlbum Hoffman.
+            Inscriu-te amb 1 clic, descarrega el track de la teva modalitat, comparteix cotxe i puja les fotos a l’àlbum.
           </p>
         </div>
 
@@ -83,7 +83,7 @@ export const ClubSortidesListPage: React.FC = () => {
               className="px-3.5 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 text-xs font-extrabold inline-flex items-center gap-1.5"
             >
               <Flame className="w-4 h-4 text-rose-600" />
-              <span>CRM Externs «Secta»</span>
+              <span>CRM Externs · Club</span>
             </Link>
             <Link
               to="/club/sortides/gestio"

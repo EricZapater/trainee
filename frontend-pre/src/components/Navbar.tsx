@@ -82,7 +82,7 @@ export const Navbar: React.FC = () => {
     setOpenDropdown(prev => prev === key ? null : key)
   }
 
-  const trainingPaths = ['/calendar', '/wellness', '/informe', '/nutricio', '/perfil', '/factures']
+  const trainingPaths = ['/calendar', '/wellness', '/nutricio', '/perfil', '/factures']
   const racesPaths = ['/competicions/atleta', '/team-races']
   const clubPaths = ['/club/sortides', '/club/sortides/gestio', '/club/externs', '/anuncis', '/material', '/feedback']
   const planningPaths = ['/planning', '/competicions/entrenador', '/tests', '/weeks']
@@ -158,20 +158,7 @@ export const Navbar: React.FC = () => {
                     <HeartPulse className="w-4 h-4 text-emerald-500" />
                     <div>
                       <p className="font-bold text-text-primary leading-tight">Wellness & Fatiga</p>
-                      <p className="text-[11px] text-text-muted mt-0.5">Escala Hooper & dolor</p>
-                    </div>
-                  </Link>
-
-                  <Link
-                    to="/informe"
-                    className={`px-3 py-2.5 rounded-xl flex items-center gap-2.5 transition-colors ${
-                      isActive('/informe') ? 'bg-brand-50 text-brand-600 font-bold' : 'text-text-secondary hover:bg-bg-hover hover:text-text-primary'
-                    }`}
-                  >
-                    <FileText className="w-4 h-4 text-sky-600" />
-                    <div>
-                      <p className="font-bold text-text-primary leading-tight">Historial & Informes</p>
-                      <p className="text-[11px] text-text-muted mt-0.5">Volum d'hores i diari</p>
+                      <p className="text-[11px] text-text-muted mt-0.5">Escala Hooper i fatiga</p>
                     </div>
                   </Link>
 
@@ -279,7 +266,7 @@ export const Navbar: React.FC = () => {
                   <Compass className="w-4 h-4 text-brand-500" />
                   <div>
                     <p className="font-bold text-text-primary leading-tight">Sortides del Club</p>
-                    <p className="text-[11px] text-text-muted mt-0.5">Tracks GPX, cotxes i àlbum Hoffman</p>
+                    <p className="text-[11px] text-text-muted mt-0.5">Tracks GPX, cotxes i àlbum de fotos</p>
                   </div>
                 </Link>
 
@@ -306,8 +293,8 @@ export const Navbar: React.FC = () => {
                     >
                       <Flame className="w-4 h-4 text-rose-500" />
                       <div>
-                        <p className="font-bold text-text-primary leading-tight">CRM Externs «Secta»</p>
-                        <p className="text-[11px] text-text-muted mt-0.5">Contactes opt-in, CSV i conversió</p>
+                        <p className="font-bold text-text-primary leading-tight">CRM Externs</p>
+                        <p className="text-[11px] text-text-muted mt-0.5">Contactes, CSV i inscrits al club</p>
                       </div>
                     </Link>
                     <div className="my-1 border-t border-border" />
@@ -687,7 +674,7 @@ export const Navbar: React.FC = () => {
                   >
                     <HardDrive className="w-4 h-4 text-orange-500" />
                     <div>
-                      <p className="font-bold text-text-primary leading-tight">Emmagatzematge Cloudflare R2</p>
+                      <p className="font-bold text-text-primary leading-tight">Monitor d'Emmagatzematge</p>
                       <p className="text-[11px] text-text-muted">Consum vs 10 GB, carpetes i top fitxers</p>
                     </div>
                   </Link>
@@ -809,14 +796,6 @@ export const Navbar: React.FC = () => {
                 <HeartPulse className="w-4 h-4 text-emerald-500" /> Wellness & Fatiga
               </Link>
               <Link
-                to="/informe"
-                className={`px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-2.5 transition-colors ${
-                  isActive('/informe') ? 'bg-brand-50 text-brand-600' : 'text-text-secondary hover:bg-bg-hover'
-                }`}
-              >
-                <FileText className="w-4 h-4 text-sky-600" /> Historial & Informes
-              </Link>
-              <Link
                 to="/nutricio"
                 className={`px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-2.5 transition-colors ${
                   isActive('/nutricio') ? 'bg-brand-50 text-brand-600' : 'text-text-secondary hover:bg-bg-hover'
@@ -891,7 +870,7 @@ export const Navbar: React.FC = () => {
                     isActive('/club/externs') ? 'bg-rose-50 text-rose-700' : 'text-text-secondary hover:bg-bg-hover'
                   }`}
                 >
-                  <Flame className="w-4 h-4 text-rose-500" /> CRM Externs «Secta»
+                  <Flame className="w-4 h-4 text-rose-500" /> CRM Externs
                 </Link>
               </>
             )}
@@ -1103,7 +1082,7 @@ export const Navbar: React.FC = () => {
                   isActive('/admin/r2-storage') ? 'bg-purple-100 text-purple-800' : 'text-text-secondary hover:bg-bg-hover'
                 }`}
               >
-                <HardDrive className="w-4 h-4 text-orange-500" /> Emmagatzematge Cloudflare R2
+                <HardDrive className="w-4 h-4 text-orange-500" /> Monitor d'Emmagatzematge
               </Link>
               <Link
                 to="/settings"

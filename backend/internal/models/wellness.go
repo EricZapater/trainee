@@ -5,7 +5,7 @@ import "time"
 type WellnessData struct {
 	Fatiga        int      `json:"fatiga" binding:"required,min=1,max=5"`
 	SonQualitat   int      `json:"son_qualitat" binding:"required,min=1,max=5"`
-	DolorMuscular int      `json:"dolor_muscular" binding:"required,min=1,max=5"`
+	DolorMuscular int      `json:"dolor_muscular"`
 	Estres        int      `json:"estres" binding:"required,min=1,max=5"`
 	Humor         int      `json:"humor" binding:"required,min=1,max=5"`
 	RPESetmanal   int      `json:"rpe_setmanal" binding:"required,min=1,max=10"`

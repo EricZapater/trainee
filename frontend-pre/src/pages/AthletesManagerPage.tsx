@@ -1,12 +1,10 @@
 import React, { useState, useEffect, useMemo } from 'react'
-import { useNavigate } from 'react-router-dom'
 import { 
   Users, 
   Search, 
   Edit3, 
   History, 
   ArrowLeftRight, 
-  FileText, 
   X, 
   Check, 
   Clock, 
@@ -17,11 +15,13 @@ import {
   RefreshCw,
   UserCheck,
   UserX,
-  CreditCard
+  CreditCard,
+  HeartPulse
 } from 'lucide-react'
 import { 
   getAtletes, 
   toggleAtletaStatus, 
+  toggleAtletaCompromisWellness,
   getAtletaStatusHistory, 
   getEntrenadorsList, 
   reassignAtleta, 
@@ -41,6 +41,7 @@ interface AtletaItem {
   usuari_id?: string
   entrenador_id?: string
   entrenador_nom?: string
+  compromis_wellness?: boolean
   nom: string
   cognoms: string
   email: string
@@ -48,7 +49,6 @@ interface AtletaItem {
 }
 
 export const AthletesManagerPage: React.FC = () => {
-  const navigate = useNavigate()
   const [atletes, setAtletes] = useState<AtletaItem[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -173,6 +173,18 @@ export const AthletesManagerPage: React.FC = () => {
   // Count metrics
   const activeCount = useMemo(() => atletes.filter(a => a.actiu).length, [atletes])
   const inactiveCount = useMemo(() => atletes.filter(a => !a.actiu).length, [atletes])
+
+  const handleToggleCompromisWellness = async (atleta: AtletaItem) => {
+    const nextVal = !atleta.compromis_wellness
+    setAtletes(prev => prev.map(a => (a.id === atleta.id ? { ...a, compromis_wellness: nextVal } : a)))
+    try {
+      await toggleAtletaCompromisWellness(atleta.id, nextVal)
+      showToast(`Compromís Wellness ${nextVal ? 'activat' : 'desactivat'} per a ${atleta.nom}`)
+    } catch {
+      setAtletes(prev => prev.map(a => (a.id === atleta.id ? { ...a, compromis_wellness: !nextVal } : a)))
+      showToast('Error actualitzant el compromís wellness', 'error')
+    }
+  }
 
   // Status toggle
   const handleToggleStatus = async (atleta: AtletaItem) => {
@@ -477,12 +489,16 @@ export const AthletesManagerPage: React.FC = () => {
                     <span>Quota</span>
                   </button>
                   <button
-                    onClick={() => navigate(`/informe?atletaId=${atleta.id}`)}
-                    className="p-2 text-brand-600 hover:bg-brand-50 rounded-lg flex items-center gap-1 font-bold transition-colors ml-auto"
-                    title="Veure informe de sessions"
+                    onClick={() => handleToggleCompromisWellness(atleta)}
+                    className={`p-2 rounded-lg flex items-center gap-1 font-bold transition-colors ml-auto ${
+                      atleta.compromis_wellness
+                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                        : 'text-text-muted hover:bg-bg-hover border border-transparent'
+                    }`}
+                    title="Activar/Desactivar compromís de seguiment Wellness"
                   >
-                    <FileText className="w-3.5 h-3.5" />
-                    <span>Informe</span>
+                    <HeartPulse className="w-3.5 h-3.5" />
+                    <span>Wellness</span>
                   </button>
                 </div>
               </div>
@@ -586,12 +602,16 @@ export const AthletesManagerPage: React.FC = () => {
                             <span>Quota</span>
                           </button>
                           <button
-                            onClick={() => navigate(`/informe?atletaId=${atleta.id}`)}
-                            className="px-2.5 py-1 text-xs font-bold text-brand-600 bg-brand-50 hover:bg-brand-100 rounded-lg transition-colors flex items-center gap-1"
-                            title="Consultar informe d'hores i sessions"
+                            onClick={() => handleToggleCompromisWellness(atleta)}
+                            className={`px-2.5 py-1 text-xs font-bold rounded-lg border transition-colors flex items-center gap-1 ${
+                              atleta.compromis_wellness
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-300 hover:bg-emerald-100'
+                                : 'bg-bg-surface text-text-muted border-border hover:bg-bg-hover'
+                            }`}
+                            title="Seguiment obligatori del check-in Wellness"
                           >
-                            <FileText className="w-3.5 h-3.5" />
-                            <span>Informe</span>
+                            <HeartPulse className="w-3.5 h-3.5" />
+                            <span>Wellness</span>
                           </button>
                         </div>
                       </td>

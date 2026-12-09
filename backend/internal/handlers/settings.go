@@ -80,3 +80,16 @@ func (h *SettingsHandler) UpdateCronSettings(c *gin.Context) {
 
 	c.JSON(http.StatusOK, gin.H{"message": "Configuració de tasques actualitzada correctament"})
 }
+
+func (h *SettingsHandler) RunWeekGeneratorNow(c *gin.Context) {
+	if h.JobManager == nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "gestor de tasques no disponible"})
+		return
+	}
+	resum, err := h.JobManager.RunWeekGeneratorNow()
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "error executant generador de setmanes: " + err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"message": resum})
+}

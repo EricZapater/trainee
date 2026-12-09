@@ -284,6 +284,39 @@ func (h *Handler) UpdateAtletaDetails(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, gin.H{"success": true})
 }
 
+func (h *Handler) ToggleAtletaCompromisWellness(ctx *gin.Context) {
+	atletaID := ctx.Param("id")
+	atletes, err := h.resolveAccessibleAtletes(ctx)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Error validant permisos"})
+		return
+	}
+
+	var allowed bool
+	for _, a := range atletes {
+		if a.ID == atletaID {
+			allowed = true
+			break
+		}
+	}
+	if !allowed {
+		ctx.JSON(http.StatusForbidden, gin.H{"error": "No tens permís per modificar aquest atleta"})
+		return
+	}
+
+	var req models.ToggleCompromisWellnessRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	if err := h.Store.ToggleAtletaCompromisWellness(ctx.Request.Context(), atletaID, req.CompromisWellness); err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Error actualitzant el compromís wellness"})
+		return
+	}
+	ctx.JSON(http.StatusOK, gin.H{"compromis_wellness": req.CompromisWellness})
+}
+
 func (h *Handler) SendManualReminder(ctx *gin.Context) {
 	usuariID := ctx.GetString("user_id")
 	entrenador, err := h.Store.GetEntrenadorByUsuariID(ctx.Request.Context(), usuariID)

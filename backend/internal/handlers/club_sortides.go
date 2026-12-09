@@ -456,7 +456,7 @@ func (h *ClubSortidesHandler) ExportExternsCSV(c *gin.Context) {
 	buf.Write([]byte{0xEF, 0xBB, 0xBF})
 	w := csv.NewWriter(&buf)
 	w.Comma = ';'
-	_ = w.Write([]string{"Nom", "Cognoms", "Email", "Telèfon", "Població", "Accepta Correus (RGPD)", "Captat per la Secta", "Sortides", "Notes"})
+	_ = w.Write([]string{"Nom", "Cognoms", "Email", "Telèfon", "Població", "Accepta Correus (RGPD)", "Inscrit al Club", "Sortides", "Notes"})
 	for _, x := range list {
 		opt := "No"
 		if x.AcceptaEmails {
@@ -475,6 +475,25 @@ func (h *ClubSortidesHandler) ExportExternsCSV(c *gin.Context) {
 
 	c.Header("Content-Disposition", "attachment; filename=\"club_externs.csv\"")
 	c.Data(http.StatusOK, "text/csv; charset=utf-8", buf.Bytes())
+}
+
+func (h *ClubSortidesHandler) DeleteFotosBatch(c *gin.Context) {
+	sortidaID := c.Param("id")
+	var req struct {
+		FotoIDs   []string `json:"foto_ids"`
+		DeleteAll bool     `json:"delete_all"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	keys, err := h.Store.DeleteClubSortidaFotosBatch(c.Request.Context(), sortidaID, req.FotoIDs, req.DeleteAll)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	h.deleteR2KeysAsync(keys)
+	c.JSON(http.StatusOK, gin.H{"status": "eliminades", "count": len(keys)})
 }
 
 // ============================================================

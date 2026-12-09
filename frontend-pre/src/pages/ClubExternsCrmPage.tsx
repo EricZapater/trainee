@@ -99,7 +99,7 @@ export const ClubExternsCrmPage: React.FC = () => {
           </div>
           <h1 className="text-xl sm:text-2xl font-black text-text-primary flex items-center gap-2">
             <Flame className="w-6 h-6 text-rose-500" />
-            Directori d’Externs · «Captat per la Secta»
+            Directori d’Externs · Inscrit al Club
           </h1>
           <p className="text-xs sm:text-sm text-text-secondary">
             Tots els participants externs consolidats per email, estat de consentiment RGPD per enviar correus i control de conversió a atletes de TrainEE.
@@ -132,7 +132,7 @@ export const ClubExternsCrmPage: React.FC = () => {
         </div>
         <div className="glass-card p-4 bg-gradient-to-br from-orange-50 to-rose-50 border-orange-200">
           <p className="text-xs font-bold text-orange-800 flex items-center gap-1.5">
-            <Flame className="w-4 h-4 text-rose-600" /> Captats per la Secta 🔥
+            <Flame className="w-4 h-4 text-rose-600" /> Inscrits al Club
           </p>
           <p className="text-2xl font-black text-rose-700 mt-1">
             {stats.captats} <span className="text-xs font-bold">({stats.pct}%)</span>
@@ -170,9 +170,9 @@ export const ClubExternsCrmPage: React.FC = () => {
           onChange={e => setCaptatFilter(e.target.value as any)}
           className="bg-bg-surface border border-border rounded-xl px-3.5 py-2 text-xs font-bold"
         >
-          <option value="">Tots (Captats i Pendents)</option>
-          <option value="true">🔥 Només Captats</option>
-          <option value="false">⏳ Encara No Captats</option>
+          <option value="">Tots (Inscrits i Pendents)</option>
+          <option value="true">Només Inscrits al Club</option>
+          <option value="false">⏳ Encara No Inscrits</option>
         </select>
       </div>
 
@@ -196,7 +196,7 @@ export const ClubExternsCrmPage: React.FC = () => {
                   <th className="px-4 py-3.5">Sortides</th>
                   <th className="px-4 py-3.5">Correus Club (RGPD)</th>
                   <th className="px-4 py-3.5">Notes</th>
-                  <th className="px-5 py-3.5 text-right">Captat per la Secta 🔥</th>
+                  <th className="px-5 py-3.5 text-right">Inscrit al Club</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -264,7 +264,7 @@ export const ClubExternsCrmPage: React.FC = () => {
                             : 'bg-bg-surface text-text-secondary border-border hover:border-orange-400'
                         }`}
                       >
-                        {item.captat_per_la_secta ? '🔥 Captat per la Secta ✓' : 'Marcar com a Captat'}
+                        {item.captat_per_la_secta ? 'Inscrit al Club ✓' : 'Marcar com a Inscrit'}
                       </button>
                     </td>
                   </tr>

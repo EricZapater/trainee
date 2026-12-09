@@ -216,6 +216,19 @@ export const cancelarClubIntern = (id: string) =>
 export const deleteClubFotoIntern = (sortidaId: string, fotoId: string) =>
   api.delete(`/club/sortides/${sortidaId}/fotos/${fotoId}`).then(r => r.data)
 
+export const deleteClubFotosBatch = (
+  sortidaId: string,
+  opts: { fotoIds?: string[]; deleteAll?: boolean }
+) =>
+  api
+    .delete<{ status: string; count: number }>(`/club/gestio/sortides/${sortidaId}/fotos`, {
+      data: {
+        foto_ids: opts.fotoIds || [],
+        delete_all: Boolean(opts.deleteAll)
+      }
+    })
+    .then(r => r.data)
+
 export const createClubSortida = (payload: UpsertClubSortidaPayload) =>
   api.post<ClubSortida>('/club/gestio/sortides', payload).then(r => r.data)
 

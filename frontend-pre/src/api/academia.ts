@@ -317,10 +317,10 @@ export async function uploadAcademiaVideoDirectR2(
             onProgress?.(100)
             resolve()
           } else {
-            reject(new Error(`Error pujant a R2 (HTTP ${xhr.status})`))
+            reject(new Error(`Error pujant el fitxer (HTTP ${xhr.status})`))
           }
         }
-        xhr.onerror = () => reject(new Error('Error de xarxa/CORS pujant directament a R2'))
+        xhr.onerror = () => reject(new Error('Error de xarxa/CORS pujant el fitxer'))
         xhr.send(file)
       })
       return {

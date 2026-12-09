@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"strings"
+	"time"
 
 	"github.com/robfig/cron/v3"
 	"trainee-backend/internal/mailer"
@@ -25,12 +26,21 @@ type JobManager struct {
 }
 
 func NewJobManager(s store.Store, mail mailer.Mailer, jwtSecret string) *JobManager {
+	loc, err := time.LoadLocation("Europe/Madrid")
+	if err != nil {
+		log.Printf("[JobManager] Avís carregant Europe/Madrid, usant time.Local: %v", err)
+		loc = time.Local
+	}
 	return &JobManager{
-		c:         cron.New(),
+		c:         cron.New(cron.WithLocation(loc)),
 		store:     s,
 		mail:      mail,
 		jwtSecret: jwtSecret,
 	}
+}
+
+func (jm *JobManager) RunWeekGeneratorNow() (string, error) {
+	return GenerateUpcomingWeeksWithSummary(jm.store)
 }
 
 func (jm *JobManager) Start() error {
@@ -102,6 +112,8 @@ func (jm *JobManager) ReloadWeekGenerator() error {
 		log.Println("[CRON] Executant generador de setmanes...")
 		err := GenerateUpcomingWeeks(jm.store)
 		if err != nil {
+			errStr := err.Error()
+			jm.store.AddSystemLog(context.Background(), "cron_week_generator", "ERROR", "Error generant setmanes", &errStr)
 			log.Printf("[CRON] Error generant setmanes: %v", err)
 		} else {
 			log.Println("[CRON] Generació de setmanes completada.")

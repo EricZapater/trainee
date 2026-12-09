@@ -199,7 +199,7 @@ export const ClubSortidesManagerPage: React.FC = () => {
       setPortadaR2Key(res.r2_key)
       setPortadaUrl(res.url)
     } catch (err: any) {
-      setEditorErr(err.response?.data?.error || 'Error pujant portada a R2.')
+      setEditorErr(err.response?.data?.error || 'Error pujant la portada.')
     } finally {
       setUploadingCover(false)
     }
@@ -216,7 +216,7 @@ export const ClubSortidesManagerPage: React.FC = () => {
         prev.map((m, i) => (i === idx ? { ...m, gpx_r2_key: res.r2_key, gpx_url: res.url } : m))
       )
     } catch (err: any) {
-      setEditorErr(err.response?.data?.error || 'Error pujant fitxer .gpx a R2.')
+      setEditorErr(err.response?.data?.error || 'Error pujant el fitxer .gpx.')
     } finally {
       setUploadingGpxIdx(null)
     }
@@ -263,7 +263,7 @@ export const ClubSortidesManagerPage: React.FC = () => {
   }
 
   const handleDelete = async (s: ClubSortida) => {
-    if (!window.confirm(`Vols eliminar "${s.titol}" i totes les seves fotos/GPX de Cloudflare R2?`)) return
+    if (!window.confirm(`Vols eliminar "${s.titol}" i totes les seves fotos i fitxers GPX?`)) return
     try {
       await deleteClubSortida(s.id)
       await reload()
@@ -302,7 +302,7 @@ export const ClubSortidesManagerPage: React.FC = () => {
             to="/club/externs"
             className="px-3.5 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 text-xs font-extrabold inline-flex items-center gap-1.5"
           >
-            <Flame className="w-4 h-4 text-rose-600" /> CRM Externs «Secta»
+            <Flame className="w-4 h-4 text-rose-600" /> CRM Externs · Club
           </Link>
           <button
             type="button"
@@ -370,7 +370,7 @@ export const ClubSortidesManagerPage: React.FC = () => {
                 <div className="flex flex-wrap items-center gap-3 text-xs text-text-secondary font-semibold">
                   <span>👥 {s.total_inscrits} inscrits ({s.inscrits_interns} int · {s.inscrits_externs} ext)</span>
                   <span>🚗 {s.places_cotxe_lliures} places lliures</span>
-                  <span>📸 {s.total_fotos} fotos Hoffman</span>
+                  <span>📸 {s.total_fotos} fotos</span>
                 </div>
               </div>
 
@@ -555,7 +555,7 @@ export const ClubSortidesManagerPage: React.FC = () => {
 
                 <div className="md:col-span-4 space-y-1.5">
                   <div className="flex items-center justify-between">
-                    <label className="text-xs font-extrabold text-text-secondary">Imatge Portada (R2)</label>
+                    <label className="text-xs font-extrabold text-text-secondary">Imatge Portada</label>
                     <label className="text-xs font-extrabold text-brand-600 hover:underline cursor-pointer">
                       {uploadingCover ? 'Pujant...' : '+ Pujar'}
                       <input type="file" accept="image/*" onChange={handleUploadCover} className="hidden" />
@@ -705,7 +705,7 @@ export const ClubSortidesManagerPage: React.FC = () => {
                           ) : (
                             <Upload className="w-3.5 h-3.5" />
                           )}
-                          <span>{m.gpx_url ? 'Canviar .GPX (R2 ✓)' : 'Pujar fitxer .GPX a R2'}</span>
+                          <span>{m.gpx_url ? 'Canviar .GPX ✓' : 'Pujar fitxer .GPX'}</span>
                           <input
                             type="file"
                             accept=".gpx,application/gpx+xml"

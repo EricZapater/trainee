@@ -246,6 +246,7 @@ func main() {
 
 		entrenadorRoutes.PATCH("/atletes/:id", h.UpdateAtletaDetails)
 		entrenadorRoutes.PATCH("/atletes/:id/status", h.ToggleAtletaStatus)
+		entrenadorRoutes.PATCH("/atletes/:id/compromis-wellness", h.ToggleAtletaCompromisWellness)
 		entrenadorRoutes.GET("/atletes/:id/history", h.GetAtletaStatusHistory)
 		entrenadorRoutes.PATCH("/atletes/:id/reasignar", h.ReasignarAtleta)
 		entrenadorRoutes.POST("/atletes/:id/remind", h.SendManualReminder)
@@ -290,6 +291,7 @@ func main() {
 		// Settings
 		entrenadorRoutes.GET("/settings/cron", settingsHandler.GetCronSettings)
 		entrenadorRoutes.PUT("/settings/cron", settingsHandler.UpdateCronSettings)
+		entrenadorRoutes.POST("/settings/cron/run-weeks", settingsHandler.RunWeekGeneratorNow)
 
 		// Material Catàleg i Comandes (Entrenador)
 		entrenadorRoutes.POST("/material/productes", h.CreateMaterialProducte)
@@ -497,6 +499,7 @@ func main() {
 		clubGestioRoutes.POST("/sortides", clubSortidesHandler.CreateSortida)
 		clubGestioRoutes.PUT("/sortides/:id", clubSortidesHandler.UpdateSortida)
 		clubGestioRoutes.DELETE("/sortides/:id", clubSortidesHandler.DeleteSortida)
+		clubGestioRoutes.DELETE("/sortides/:id/fotos", clubSortidesHandler.DeleteFotosBatch)
 		clubGestioRoutes.POST("/upload-r2", clubSortidesHandler.UploadGestioAssetR2)
 		clubGestioRoutes.GET("/sortides/:id/coordinacio", clubSortidesHandler.GetCoordinacio)
 		clubGestioRoutes.PATCH("/inscripcions/:inscripcioId/assignar-cotxe", clubSortidesHandler.AssignarCotxeManual)

@@ -635,14 +635,16 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
 
                       {/* Wellness Semaphore Column */}
                       <td className="py-3 px-2 text-center">
-                        {ath.wellness?.ha_respost ? (
+                        {!ath.wellness ? (
+                          <span className="text-xs text-text-muted" title="Sense compromís de wellness actiu">—</span>
+                        ) : ath.wellness.ha_respost ? (
                           <button
                             type="button"
                             onClick={() => {
                               setWellnessModalAthlete(ath)
                               setIsWellnessModalOpen(true)
                             }}
-                            title={`Wellness: ${ath.wellness.score || 0}/25. RPE: ${ath.wellness.rpe_setmanal || 0}/10. Zones: ${ath.wellness.zones_dolor?.join(', ') || 'Cap'} — Clica per obrir el detall complet`}
+                            title={`Wellness: ${ath.wellness.score || 0}/20. RPE: ${ath.wellness.rpe_setmanal || 0}/10 — Clica per obrir el detall complet`}
                             className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border transition-all hover:scale-105 shadow-2xs cursor-pointer"
                             style={{
                               backgroundColor: ath.wellness.alerta === 'vermell' ? '#fee2e2' : ath.wellness.alerta === 'groc' ? '#fef3c7' : '#d1fae5',
@@ -793,7 +795,7 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
                     </div>
 
                     {/* Wellness Badge */}
-                    {ath.wellness?.ha_respost ? (
+                    {!ath.wellness ? null : ath.wellness.ha_respost ? (
                       <button
                         type="button"
                         onClick={() => {
@@ -954,17 +956,6 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
                     </span>
                   )}
                 </div>
-
-                {selectedAthlete.wellness.ha_respost && selectedAthlete.wellness.zones_dolor && selectedAthlete.wellness.zones_dolor.length > 0 && (
-                  <div className="flex flex-wrap gap-1">
-                    <span className="text-text-muted font-medium mr-1">Zones molestes:</span>
-                    {selectedAthlete.wellness.zones_dolor.map((z: string, i: number) => (
-                      <span key={i} className="bg-rose-100 text-rose-800 px-1.5 py-0.5 rounded text-[10px] font-bold">
-                        {z}
-                      </span>
-                    ))}
-                  </div>
-                )}
 
                 {selectedAthlete.wellness.ha_respost && selectedAthlete.wellness.notes && (
                   <p className="italic text-text-secondary pt-1 border-t border-border/60">

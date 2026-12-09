@@ -20,19 +20,6 @@ import {
 } from 'lucide-react'
 import { WellnessDetailModal } from '../components/WellnessDetailModal'
 
-const ZONES_MOLESTIA = [
-  'Bessons / Sòleus',
-  'Tendó d\'Aquil·les',
-  'Faixa plantar',
-  'Genoll / Ròtula',
-  'Cintilla iliotibial',
-  'Isquiotibials',
-  'Quàdriceps',
-  'Maluc / Psoas',
-  'Lumbars',
-  'Turmell'
-]
-
 export const WellnessPage: React.FC = () => {
   const [searchParams] = useSearchParams()
   const weekParam = searchParams.get('week')
@@ -53,11 +40,9 @@ export const WellnessPage: React.FC = () => {
   // Form states for Athlete (Hooper & Foster protocol 1-5)
   const [fatiga, setFatiga] = useState<number>(2)
   const [son, setSon] = useState<number>(4)
-  const [dolor, setDolor] = useState<number>(2)
   const [estres, setEstres] = useState<number>(2)
   const [humor, setHumor] = useState<number>(4)
   const [rpe, setRpe] = useState<number>(6)
-  const [selectedZones, setSelectedZones] = useState<string[]>([])
   const [notes, setNotes] = useState<string>('')
   
   const [isLoading, setIsLoading] = useState<boolean>(true)
@@ -126,22 +111,16 @@ export const WellnessPage: React.FC = () => {
       if (res && res.data) {
         setFatiga(res.data.fatiga || 2)
         setSon(res.data.son_qualitat || 4)
-        setDolor(res.data.dolor_muscular || 2)
         setEstres(res.data.estres || 2)
         setHumor(res.data.humor || 4)
         setRpe(res.data.rpe_setmanal || 6)
         setNotes(res.data.notes || '')
-        if (Array.isArray(res.data.zones_dolor)) {
-          setSelectedZones(res.data.zones_dolor)
-        }
       } else {
         setFatiga(2)
         setSon(4)
-        setDolor(2)
         setEstres(2)
         setHumor(4)
         setRpe(6)
-        setSelectedZones([])
         setNotes('')
       }
       setAvailabilityData(avail)
@@ -159,45 +138,37 @@ export const WellnessPage: React.FC = () => {
     }
   }
 
-  // Calculate live score: 5 items (fatiga, son, dolor, estres, humor), sum from 5 to 25
-  const hooperScore = fatiga + (6 - son) + dolor + estres + (6 - humor)
-  // Normalized 0-100 score where 100 is best recovery
-  const recoveryScore = Math.max(0, Math.min(100, Math.round(((25 - hooperScore) / 20) * 100)))
-  
-  const getStatus = (rScore: number, d: number, zones: string[], rpeVal: number) => {
-    if (rScore < 45 || d >= 4 || zones.length >= 2 || rpeVal >= 9) {
-      return { 
-        label: 'Alerta Fatiga / Risc Lesió', 
-        color: 'text-rose-600 bg-rose-50 border-rose-200', 
+  // Càlcul Hooper de 4 ítems (fatiga, son invertit, estrès, humor invertit): rang 4 a 20 (sense agulletes)
+  const hooperScore = fatiga + (6 - son) + estres + (6 - humor)
+  // Normalitzat 0-100 on 100 és la millor recuperació
+  const recoveryScore = Math.max(0, Math.min(100, Math.round(((20 - hooperScore) / 16) * 100)))
+
+  const getStatus = (rScore: number, rpeVal: number) => {
+    if (rScore < 45 || rpeVal >= 9) {
+      return {
+        label: 'Alerta Fatiga / Risc Lesió',
+        color: 'text-rose-600 bg-rose-50 border-rose-200',
         dot: 'bg-rose-500',
-        recommendation: 'Es recomana reduir intensitat, vigilar zones afectades i comunicar-ho a l’entrenador.'
+        recommendation: 'Es recomana reduir intensitat i comunicar-ho a l’entrenador.'
       }
     }
-    if (rScore < 70 || d >= 3 || zones.length > 0 || rpeVal >= 7) {
-      return { 
-        label: 'Estat Moderat / Fatiga Acumulada', 
-        color: 'text-amber-600 bg-amber-50 border-amber-200', 
+    if (rScore < 70 || rpeVal >= 7) {
+      return {
+        label: 'Estat Moderat / Fatiga Acumulada',
+        color: 'text-amber-600 bg-amber-50 border-amber-200',
         dot: 'bg-amber-500',
-        recommendation: 'Càrrega acceptable però convé prioritzar son, hidratació i mobilitat articular.'
+        recommendation: 'Càrrega acceptable però convé prioritzar son i hidratació.'
       }
     }
-    return { 
-      label: 'Recuperació Òptima', 
-      color: 'text-emerald-600 bg-emerald-50 border-emerald-200', 
+    return {
+      label: 'Recuperació Òptima',
+      color: 'text-emerald-600 bg-emerald-50 border-emerald-200',
       dot: 'bg-emerald-500',
       recommendation: 'Bona adaptació a la càrrega! Tot a punt per seguir el pla previst.'
     }
   }
 
-  const currentStatus = getStatus(recoveryScore, dolor, selectedZones, rpe)
-
-  const toggleZone = (z: string) => {
-    if (selectedZones.includes(z)) {
-      setSelectedZones(selectedZones.filter(item => item !== z))
-    } else {
-      setSelectedZones([...selectedZones, z])
-    }
-  }
+  const currentStatus = getStatus(recoveryScore, rpe)
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -210,11 +181,11 @@ export const WellnessPage: React.FC = () => {
         week_start: currentWeekStart,
         fatiga,
         son_qualitat: son,
-        dolor_muscular: dolor,
+        dolor_muscular: 0,
         estres,
         humor,
         rpe_setmanal: rpe,
-        zones_dolor: selectedZones,
+        zones_dolor: [],
         notes
       })
       setSaveSuccess(true)
@@ -389,9 +360,7 @@ export const WellnessPage: React.FC = () => {
                       <th className="py-3 px-3">Score</th>
                       <th className="py-3 px-3">Fatiga</th>
                       <th className="py-3 px-3">Son</th>
-                      <th className="py-3 px-3">Dolor</th>
                       <th className="py-3 px-3">RPE</th>
-                      <th className="py-3 px-3">Zones Molèstia</th>
                       <th className="py-3 px-3">Data enviament</th>
                       <th className="py-3 px-3 text-right">Detall</th>
                     </tr>
@@ -430,19 +399,11 @@ export const WellnessPage: React.FC = () => {
                             </span>
                           </td>
                           <td className="py-3 px-3 font-semibold text-text-primary">
-                            {hasRespost && item.score !== undefined ? `${item.score} / 25` : '-'}
+                            {hasRespost && item.score !== undefined ? `${item.score} / 20` : '-'}
                           </td>
                           <td className="py-3 px-3">{hasRespost && item.fatiga !== undefined ? `${item.fatiga}/5` : '-'}</td>
                           <td className="py-3 px-3">{hasRespost && item.son_qualitat !== undefined ? `${item.son_qualitat}/5` : '-'}</td>
-                          <td className="py-3 px-3">{hasRespost && item.dolor_muscular !== undefined ? `${item.dolor_muscular}/5` : '-'}</td>
                           <td className="py-3 px-3 font-semibold">{hasRespost && item.rpe_setmanal !== undefined ? `${item.rpe_setmanal} / 10` : '-'}</td>
-                          <td className="py-3 px-3 text-text-muted">
-                            {hasRespost && item.zones_dolor && item.zones_dolor.length > 0 ? (
-                              <span className="text-rose-600 font-semibold">{item.zones_dolor.join(', ')}</span>
-                            ) : (
-                              hasRespost ? 'Cap' : '-'
-                            )}
-                          </td>
                           <td className="py-3 px-3 text-text-muted text-xs whitespace-nowrap">
                             {item.submitted_at ? new Date(item.submitted_at).toLocaleDateString('ca-ES') : (hasRespost ? 'Completat' : 'Pendent')}
                           </td>
@@ -551,31 +512,7 @@ export const WellnessPage: React.FC = () => {
                   </div>
                 </div>
 
-                {/* 3. Dolor Muscular */}
-                <div className="space-y-2 pt-2">
-                  <div className="flex justify-between items-center text-xs">
-                    <span className="font-bold text-text-primary flex items-center gap-1.5">
-                      <Flame className="w-4 h-4 text-rose-500" /> Agulletes / Dolor Muscular General (DOMS)
-                    </span>
-                    <span className="font-extrabold text-brand-600">{dolor} / 5</span>
-                  </div>
-                  <input
-                    type="range"
-                    min="1"
-                    max="5"
-                    step="1"
-                    value={dolor}
-                    onChange={(e) => setDolor(Number(e.target.value))}
-                    className="w-full accent-brand-500 h-2 bg-slate-200 rounded-lg cursor-pointer"
-                  />
-                  <div className="flex justify-between text-[10px] text-text-muted">
-                    <span>Gens de dolor (1)</span>
-                    <span>Molèsties típiques (3)</span>
-                    <span>Dolor agut / Dificultat per moure's (5)</span>
-                  </div>
-                </div>
-
-                {/* 4. Estrès Psicològic */}
+                {/* 3. Estrès Psicològic */}
                 <div className="space-y-2 pt-2">
                   <div className="flex justify-between items-center text-xs">
                     <span className="font-bold text-text-primary flex items-center gap-1.5">
@@ -658,40 +595,6 @@ export const WellnessPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Pain & Anatomical selector */}
-              <div className="glass-card p-4 sm:p-6 space-y-4">
-                <div className="border-b border-border pb-3">
-                  <h3 className="text-base font-bold text-text-primary flex items-center gap-2">
-                    <AlertTriangle className="w-5 h-5 text-amber-500" />
-                    Zones de Molèstia o Dolor Localitzat
-                  </h3>
-                  <p className="text-xs text-text-muted mt-0.5">
-                    Selecciona les àrees anatòmiques on notes sobrecàrrega o punxades.
-                  </p>
-                </div>
-
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                  {ZONES_MOLESTIA.map((zone) => {
-                    const isSelected = selectedZones.includes(zone)
-                    return (
-                      <button
-                        type="button"
-                        key={zone}
-                        onClick={() => toggleZone(zone)}
-                        className={`text-xs font-semibold py-2 px-3 rounded-xl border text-left transition-all ${
-                          isSelected
-                            ? 'bg-rose-50 border-rose-300 text-rose-700 shadow-sm font-bold'
-                            : 'bg-bg-surface border-border text-text-secondary hover:bg-bg-hover'
-                        }`}
-                      >
-                        {isSelected ? '✓ ' : '+ '}
-                        {zone}
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-
               {/* Free notes */}
               <div className="glass-card p-4 sm:p-6 space-y-3">
                 <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider">
@@ -753,11 +656,7 @@ export const WellnessPage: React.FC = () => {
               <div className="space-y-2 pt-2 border-t border-border text-xs">
                 <div className="flex justify-between text-text-muted">
                   <span>Índex Hooper:</span>
-                  <span className="font-bold text-text-primary">{hooperScore} / 25</span>
-                </div>
-                <div className="flex justify-between text-text-muted">
-                  <span>Zones dolor:</span>
-                  <span className="font-bold text-text-primary">{selectedZones.length} seleccionades</span>
+                  <span className="font-bold text-text-primary">{hooperScore} / 20</span>
                 </div>
                 <div className="flex justify-between text-text-muted">
                   <span>RPE Setmanal:</span>

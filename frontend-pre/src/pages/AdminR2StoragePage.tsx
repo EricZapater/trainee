@@ -44,7 +44,7 @@ export const AdminR2StoragePage: React.FC = () => {
       const data = await getR2StorageStats(forceRefresh)
       setStats(data)
     } catch (err: any) {
-      setErrorMsg(err.response?.data?.error || 'Error consultant l’emmagatzematge de Cloudflare R2.')
+      setErrorMsg(err.response?.data?.error || 'Error consultant l’emmagatzematge.')
     } finally {
       setLoading(false)
       setRefreshing(false)
@@ -60,7 +60,7 @@ export const AdminR2StoragePage: React.FC = () => {
   const handleDeleteObject = async (key: string) => {
     if (
       !window.confirm(
-        `ATENCIÓ: Aquesta acció esborrarà físicament el fitxer "${key}" de Cloudflare R2 de forma permanent. Si pertany a alguna lliçó o àlbum en ús deixarà de carregar-se. Segur?`
+        `ATENCIÓ: Aquesta acció esborrarà físicament el fitxer "${key}" de forma permanent. Si pertany a alguna lliçó o àlbum en ús deixarà de carregar-se. Segur?`
       )
     ) {
       return
@@ -99,15 +99,15 @@ export const AdminR2StoragePage: React.FC = () => {
                 }`}
               >
                 {stats.use_r2 ? <Cloud className="w-3.5 h-3.5" /> : <Server className="w-3.5 h-3.5" />}
-                {stats.use_r2 ? `Cloudflare R2 · ${stats.bucket_name}` : 'Emmagatzematge Local (./uploads)'}
+                {stats.use_r2 ? `Emmagatzematge al Núvol · ${stats.bucket_name}` : 'Emmagatzematge Local (./uploads)'}
               </span>
             )}
           </div>
           <h1 className="text-xl sm:text-2xl font-black text-text-primary">
-            Consum d’Espai a Cloudflare R2
+            Consum d’Espai d’Emmagatzematge
           </h1>
           <p className="text-xs sm:text-sm text-text-secondary">
-            Control de quota respecte als 10 GB gratuïts de Cloudflare R2, desglossament per mòdul i fitxers més pesats.
+            Control de quota respecte als 10 GB inclosos, desglossament per mòdul i fitxers més pesats.
           </p>
         </div>
 
@@ -119,7 +119,7 @@ export const AdminR2StoragePage: React.FC = () => {
             className="btn-primary px-4 py-2.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-2 shadow-sm disabled:opacity-50"
           >
             <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
-            <span>{refreshing ? 'Recalculant R2...' : 'Actualitzar ara'}</span>
+            <span>{refreshing ? 'Recalculant...' : 'Actualitzar ara'}</span>
           </button>
           {stats?.cached_at && (
             <span className="text-[11px] text-text-muted">
@@ -137,7 +137,7 @@ export const AdminR2StoragePage: React.FC = () => {
       {loading ? (
         <div className="glass-card p-12 flex flex-col items-center justify-center gap-3 text-text-muted">
           <Loader2 className="w-8 h-8 animate-spin text-purple-600" />
-          <p className="text-xs sm:text-sm font-semibold">Escanejant objectes del bucket Cloudflare R2...</p>
+          <p className="text-xs sm:text-sm font-semibold">Escanejant fitxers emmagatzemats...</p>
         </div>
       ) : errorMsg ? (
         <div className="glass-card p-6 border-rose-200 bg-rose-50 text-rose-700 text-sm font-bold flex items-center gap-2">
@@ -170,7 +170,7 @@ export const AdminR2StoragePage: React.FC = () => {
             <div className="space-y-2">
               <div className="flex items-center justify-between text-xs font-extrabold">
                 <span className="text-text-secondary">
-                  Ús del Tier Gratuït Cloudflare R2 ({formatBytes(stats.total_bytes)} / 10 GB)
+                  Ús d’emmagatzematge ({formatBytes(stats.total_bytes)} / 10 GB)
                 </span>
                 <span className={pct >= 85 ? 'text-rose-600' : pct >= 65 ? 'text-amber-700' : 'text-emerald-700'}>
                   {stats.usage_percent.toFixed(2)}%
@@ -238,7 +238,7 @@ export const AdminR2StoragePage: React.FC = () => {
                   <thead className="bg-slate-50 border-b border-border text-text-secondary font-black uppercase text-[11px]">
                     <tr>
                       <th className="px-4 py-3">Carpeta</th>
-                      <th className="px-4 py-3">Clau / Ruta a R2</th>
+                      <th className="px-4 py-3">Clau / Ruta del fitxer</th>
                       <th className="px-4 py-3">Mida</th>
                       <th className="px-4 py-3">Última modificació</th>
                       <th className="px-4 py-3 text-right">Accions</th>
@@ -287,7 +287,7 @@ export const AdminR2StoragePage: React.FC = () => {
                               disabled={deletingKey === file.key}
                               onClick={() => handleDeleteObject(file.key)}
                               className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200"
-                              title="Eliminar objecte de R2"
+                              title="Eliminar fitxer"
                             >
                               {deletingKey === file.key ? (
                                 <Loader2 className="w-3.5 h-3.5 animate-spin" />

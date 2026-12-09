@@ -420,6 +420,15 @@ export const ClubSortidaDetailPage: React.FC<{ isPublicMode?: boolean }> = ({ is
                     key={idx}
                     className="px-2.5 py-1 rounded-full bg-bg-surface border border-border text-xs font-bold text-text-primary inline-flex items-center gap-1.5"
                   >
+                    <span
+                      className={`px-1.5 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wide ${
+                        p.tipus === 'intern'
+                          ? 'bg-indigo-100 text-indigo-800'
+                          : 'bg-amber-100 text-amber-800'
+                      }`}
+                    >
+                      {p.tipus === 'intern' ? 'Trainee' : 'Extern'}
+                    </span>
                     <span>{p.nom_curt}</span>
                     {p.modalitat_nom && <span className="text-[10px] text-text-muted">({p.modalitat_nom})</span>}
                     {p.transport_tipus === 'ofereix_cotxe' && <span title="Ofereix cotxe">🚗</span>}
@@ -621,13 +630,14 @@ export const ClubSortidaDetailPage: React.FC<{ isPublicMode?: boolean }> = ({ is
         </div>
       </div>
 
-      {/* Àlbum de Fotos tipus Hoffman (accessible i editable per tothom qui hagi anat) */}
+      {/* Àlbum de Fotos de la Sortida (accessible i editable per tothom qui hagi anat) */}
       <ClubHoffmanAlbum
         sortidaId={detail.sortida.id}
         publicToken={detail.sortida.public_token}
         sortidaTitol={detail.sortida.titol}
         isPublicMode={isPublicMode}
         isAuthenticated={isAuthenticated}
+        canManageAlbum={canManage}
         fotos={detail.fotos || []}
         savedEmail={extEmail || detail.meva_inscripcio?.email || ''}
         manageToken={manageToken}

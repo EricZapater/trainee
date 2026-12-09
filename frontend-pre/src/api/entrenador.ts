@@ -124,8 +124,13 @@ export async function updateCompeticioTipus(competicioId: string, tipus: string)
   await api.patch(`/entrenador/competicions/${competicioId}/tipus`, { tipus })
 }
 
-export async function getAtletes(): Promise<{ id: string; usuari_id?: string; entrenador_id?: string; entrenador_nom?: string; nom: string; cognoms: string; email: string; actiu: boolean }[]> {
-  const res = await api.get<{ id: string; usuari_id?: string; entrenador_id?: string; entrenador_nom?: string; nom: string; cognoms: string; email: string; actiu: boolean }[]>('/entrenador/atletes')
+export async function getAtletes(): Promise<{ id: string; usuari_id?: string; entrenador_id?: string; entrenador_nom?: string; compromis_wellness?: boolean; nom: string; cognoms: string; email: string; actiu: boolean }[]> {
+  const res = await api.get<{ id: string; usuari_id?: string; entrenador_id?: string; entrenador_nom?: string; compromis_wellness?: boolean; nom: string; cognoms: string; email: string; actiu: boolean }[]>('/entrenador/atletes')
+  return res.data
+}
+
+export async function toggleAtletaCompromisWellness(id: string, compromis_wellness: boolean): Promise<{ compromis_wellness: boolean }> {
+  const res = await api.patch<{ compromis_wellness: boolean }>(`/entrenador/atletes/${id}/compromis-wellness`, { compromis_wellness })
   return res.data
 }
 

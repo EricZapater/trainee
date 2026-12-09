@@ -7,9 +7,10 @@ import {
   Save, 
   CheckCircle2, 
   AlertTriangle, 
-  Loader2
+  Loader2,
+  Play
 } from 'lucide-react'
-import { getCronSettings, updateCronSettings, type SystemSettings } from '../api/settings'
+import { getCronSettings, updateCronSettings, runWeekGeneratorNow, type SystemSettings } from '../api/settings'
 
 export const SettingsPage: React.FC = () => {
   const [settings, setSettings] = useState<SystemSettings>({
@@ -18,6 +19,7 @@ export const SettingsPage: React.FC = () => {
   })
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [runningNow, setRunningNow] = useState(false)
   const [toastMessage, setToastMessage] = useState<{ text: string; type: 'success' | 'error' } | null>(null)
 
   const dayOptions = [
@@ -136,11 +138,32 @@ export const SettingsPage: React.FC = () => {
                 </div>
                 <div>
                   <h3 className="font-bold text-base text-text-primary">Creació Automàtica de Setmanes</h3>
-                  <p className="text-xs text-text-muted">Genera de forma recurrent les noves setmanes buides per a la planificació.</p>
+                  <p className="text-xs text-text-muted">Genera de forma recurrent les noves setmanes buides per a la planificació (hora local Europe/Madrid).</p>
                 </div>
               </div>
 
-              {/* Toggle */}
+              <div className="flex items-center gap-3 shrink-0">
+                <button
+                  type="button"
+                  disabled={runningNow}
+                  onClick={async () => {
+                    setRunningNow(true)
+                    try {
+                      const res = await runWeekGeneratorNow()
+                      showToast(res.message || 'Setmana generada correctament')
+                    } catch (err: any) {
+                      showToast(err.response?.data?.error || 'Error executant el generador de setmanes', 'error')
+                    } finally {
+                      setRunningNow(false)
+                    }
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs font-extrabold inline-flex items-center gap-1.5 transition disabled:opacity-50"
+                >
+                  {runningNow ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
+                  <span>Executar ara</span>
+                </button>
+
+                {/* Toggle */}
               <button
                 type="button"
                 onClick={() => setSettings(prev => ({
@@ -157,6 +180,7 @@ export const SettingsPage: React.FC = () => {
                   }`}
                 />
               </button>
+              </div>
             </div>
 
             <div className={`grid grid-cols-1 sm:grid-cols-2 gap-4 ${!settings.week_generator.enabled ? 'opacity-50 pointer-events-none' : ''}`}>

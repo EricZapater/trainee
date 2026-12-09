@@ -834,17 +834,17 @@ func (s *PostgresStore) UpsertClubInscripcioInterna(ctx context.Context, sortida
 	}
 	defer tx.Rollback(ctx)
 
-	// Obtenir dades de l'usuari intern i del perfil d'atleta si n'hi ha (població, telèfon)
+	// Obtenir dades de l'usuari intern i de la seva fitxa fiscal si n'hi ha (població, telèfon)
 	var nom, cognoms, email, telefon, poblacio string
 	err = tx.QueryRow(ctx, `
-		SELECT u.nom, u.cognoms, u.email,
-		       COALESCE(a.telefon, ''), COALESCE(NULLIF(TRIM($2), ''), a.poblacio, '')
+		SELECT COALESCE(u.nom, ''), COALESCE(u.cognoms, ''), COALESCE(u.email, ''),
+		       COALESCE(fc.telefon, ''), COALESCE(NULLIF(TRIM($2), ''), fc.poblacio, '')
 		FROM usuaris u
-		LEFT JOIN atletes a ON a.usuari_id = u.id
+		LEFT JOIN fin_clients fc ON fc.usuari_id = u.id
 		WHERE u.id = $1
 	`, usuariID, req.Poblacio).Scan(&nom, &cognoms, &email, &telefon, &poblacio)
 	if err != nil {
-		return nil, fmt.Errorf("usuari no trobat")
+		return nil, fmt.Errorf("usuari no trobat (%v)", err)
 	}
 
 	var existingID string
@@ -1292,8 +1292,50 @@ func (s *PostgresStore) DeleteClubSortidaFoto(ctx context.Context, sortidaID, fo
 	return r2Key, url, nil
 }
 
+func (s *PostgresStore) DeleteClubSortidaFotosBatch(ctx context.Context, sortidaID string, fotoIDs []string, deleteAll bool) ([]string, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+
+	var rows pgx.Rows
+	if deleteAll {
+		rows, err = tx.Query(ctx, `SELECT r2_key FROM club_sortida_fotos WHERE sortida_id = $1 AND r2_key <> ''`, sortidaID)
+	} else if len(fotoIDs) > 0 {
+		rows, err = tx.Query(ctx, `SELECT r2_key FROM club_sortida_fotos WHERE sortida_id = $1 AND id::text = ANY($2) AND r2_key <> ''`, sortidaID, fotoIDs)
+	} else {
+		return []string{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	keys := []string{}
+	for rows.Next() {
+		var k string
+		if rows.Scan(&k) == nil && k != "" {
+			keys = append(keys, k)
+		}
+	}
+	rows.Close()
+
+	if deleteAll {
+		if _, err := tx.Exec(ctx, `DELETE FROM club_sortida_fotos WHERE sortida_id = $1`, sortidaID); err != nil {
+			return nil, err
+		}
+	} else {
+		if _, err := tx.Exec(ctx, `DELETE FROM club_sortida_fotos WHERE sortida_id = $1 AND id::text = ANY($2)`, sortidaID, fotoIDs); err != nil {
+			return nil, err
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return keys, nil
+}
+
 // ============================================================
-// 5. CRM Directori d'Externs («Captat per la Secta»)
+// 5. CRM Directori d'Externs
 // ============================================================
 
 func (s *PostgresStore) ListClubExterns(ctx context.Context, onlyOptIn bool, captatFilter *bool, query string) ([]models.ClubContacteExtern, error) {

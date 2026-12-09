@@ -262,12 +262,12 @@ func (s *PostgresStore) CreateAtleta(ctx context.Context, usuariID, entrenadorID
 func (s *PostgresStore) GetAtletaByUsuariID(ctx context.Context, usuariID string) (*models.Atleta, error) {
 	var a models.Atleta
 	err := s.pool.QueryRow(ctx,
-		`SELECT a.id, a.usuari_id, a.entrenador_id, a.created_at, u.nom, u.cognoms, u.email, u.actiu
+		`SELECT a.id, a.usuari_id, a.entrenador_id, COALESCE(a.compromis_wellness, FALSE), a.created_at, u.nom, u.cognoms, u.email, u.actiu
 		 FROM atletes a
 		 JOIN usuaris u ON u.id = a.usuari_id
 		 WHERE a.usuari_id = $1`,
 		usuariID,
-	).Scan(&a.ID, &a.UsuariID, &a.EntrenadorID, &a.CreatedAt, &a.Nom, &a.Cognoms, &a.Email, &a.Actiu)
+	).Scan(&a.ID, &a.UsuariID, &a.EntrenadorID, &a.CompromisWellness, &a.CreatedAt, &a.Nom, &a.Cognoms, &a.Email, &a.Actiu)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			// Si l'usuari és admin, garantim que tingui un perfil d'atleta associat
@@ -282,12 +282,12 @@ func (s *PostgresStore) GetAtletaByUsuariID(ctx context.Context, usuariID string
 						usuariID, primerEntrenadorID,
 					)
 					errRetry := s.pool.QueryRow(ctx,
-						`SELECT a.id, a.usuari_id, a.entrenador_id, a.created_at, u.nom, u.cognoms, u.email, u.actiu
+						`SELECT a.id, a.usuari_id, a.entrenador_id, COALESCE(a.compromis_wellness, FALSE), a.created_at, u.nom, u.cognoms, u.email, u.actiu
 						 FROM atletes a
 						 JOIN usuaris u ON u.id = a.usuari_id
 						 WHERE a.usuari_id = $1`,
 						usuariID,
-					).Scan(&a.ID, &a.UsuariID, &a.EntrenadorID, &a.CreatedAt, &a.Nom, &a.Cognoms, &a.Email, &a.Actiu)
+					).Scan(&a.ID, &a.UsuariID, &a.EntrenadorID, &a.CompromisWellness, &a.CreatedAt, &a.Nom, &a.Cognoms, &a.Email, &a.Actiu)
 					if errRetry == nil {
 						return &a, nil
 					}
@@ -337,7 +337,7 @@ func (s *PostgresStore) ReassignAtleta(ctx context.Context, atletaID, nouEntrena
 func (s *PostgresStore) ListAtletesByEntrenadorID(ctx context.Context, entrenadorID string) ([]models.Atleta, error) {
 	rows, err := s.pool.Query(ctx,
 		`SELECT a.id, a.usuari_id, COALESCE(en.id::text, a.entrenador_id::text), COALESCE(en.nom, ''),
-		        a.created_at, u.nom, u.cognoms, u.email, u.actiu
+		        COALESCE(a.compromis_wellness, FALSE), a.created_at, u.nom, u.cognoms, u.email, u.actiu
 		 FROM atletes a
 		 JOIN usuaris u ON u.id = a.usuari_id
 		 LEFT JOIN entrenadors en ON (en.id = a.entrenador_id OR en.usuari_id = a.entrenador_id)
@@ -355,7 +355,7 @@ func (s *PostgresStore) ListAtletesByEntrenadorID(ctx context.Context, entrenado
 	atletes := []models.Atleta{}
 	for rows.Next() {
 		var a models.Atleta
-		if err := rows.Scan(&a.ID, &a.UsuariID, &a.EntrenadorID, &a.EntrenadorNom, &a.CreatedAt, &a.Nom, &a.Cognoms, &a.Email, &a.Actiu); err != nil {
+		if err := rows.Scan(&a.ID, &a.UsuariID, &a.EntrenadorID, &a.EntrenadorNom, &a.CompromisWellness, &a.CreatedAt, &a.Nom, &a.Cognoms, &a.Email, &a.Actiu); err != nil {
 			return nil, err
 		}
 		atletes = append(atletes, a)
@@ -366,7 +366,7 @@ func (s *PostgresStore) ListAtletesByEntrenadorID(ctx context.Context, entrenado
 func (s *PostgresStore) ListAllAtletes(ctx context.Context) ([]models.Atleta, error) {
 	rows, err := s.pool.Query(ctx,
 		`SELECT a.id, a.usuari_id, COALESCE(en.id::text, a.entrenador_id::text), COALESCE(en.nom, ''),
-		        a.created_at, u.nom, u.cognoms, u.email, u.actiu
+		        COALESCE(a.compromis_wellness, FALSE), a.created_at, u.nom, u.cognoms, u.email, u.actiu
 		 FROM atletes a
 		 JOIN usuaris u ON u.id = a.usuari_id
 		 LEFT JOIN entrenadors en ON (en.id = a.entrenador_id OR en.usuari_id = a.entrenador_id)
@@ -380,7 +380,7 @@ func (s *PostgresStore) ListAllAtletes(ctx context.Context) ([]models.Atleta, er
 	atletes := []models.Atleta{}
 	for rows.Next() {
 		var a models.Atleta
-		if err := rows.Scan(&a.ID, &a.UsuariID, &a.EntrenadorID, &a.EntrenadorNom, &a.CreatedAt, &a.Nom, &a.Cognoms, &a.Email, &a.Actiu); err != nil {
+		if err := rows.Scan(&a.ID, &a.UsuariID, &a.EntrenadorID, &a.EntrenadorNom, &a.CompromisWellness, &a.CreatedAt, &a.Nom, &a.Cognoms, &a.Email, &a.Actiu); err != nil {
 			return nil, err
 		}
 		atletes = append(atletes, a)
@@ -390,7 +390,7 @@ func (s *PostgresStore) ListAllAtletes(ctx context.Context) ([]models.Atleta, er
 
 func (s *PostgresStore) ListAllActiveAtletes(ctx context.Context) ([]models.Atleta, error) {
 	rows, err := s.pool.Query(ctx,
-		`SELECT a.id, a.usuari_id, a.entrenador_id, a.created_at, u.nom, u.email, u.actiu, u.idioma
+		`SELECT a.id, a.usuari_id, a.entrenador_id, COALESCE(a.compromis_wellness, FALSE), a.created_at, u.nom, u.email, u.actiu, u.idioma
 		 FROM atletes a
 		 JOIN usuaris u ON u.id = a.usuari_id
 		 WHERE u.actiu = true
@@ -404,12 +404,17 @@ func (s *PostgresStore) ListAllActiveAtletes(ctx context.Context) ([]models.Atle
 	atletes := []models.Atleta{}
 	for rows.Next() {
 		var a models.Atleta
-		if err := rows.Scan(&a.ID, &a.UsuariID, &a.EntrenadorID, &a.CreatedAt, &a.Nom, &a.Email, &a.Actiu, &a.Idioma); err != nil {
+		if err := rows.Scan(&a.ID, &a.UsuariID, &a.EntrenadorID, &a.CompromisWellness, &a.CreatedAt, &a.Nom, &a.Email, &a.Actiu, &a.Idioma); err != nil {
 			return nil, err
 		}
 		atletes = append(atletes, a)
 	}
 	return atletes, rows.Err()
+}
+
+func (s *PostgresStore) ToggleAtletaCompromisWellness(ctx context.Context, atletaID string, enabled bool) error {
+	_, err := s.pool.Exec(ctx, `UPDATE atletes SET compromis_wellness = $1 WHERE id = $2`, enabled, atletaID)
+	return err
 }
 
 func (s *PostgresStore) ToggleUserStatus(ctx context.Context, usuariID string, actiu bool, changedBy *string) error {

@@ -14,12 +14,9 @@ import (
 )
 
 func (s *PostgresStore) SubmitWellness(ctx context.Context, atletaID string, req models.SubmitWellnessRequest) error {
-	zonesJSON, err := json.Marshal(req.ZonesDolor)
-	if err != nil {
-		zonesJSON = []byte("[]")
-	}
-
-	score := req.Fatiga + req.SonQualitat + req.DolorMuscular + req.Estres + req.Humor
+	// Índex Hooper de 4 ítems (Fatiga, Son invertit, Estrès, Humor invertit): rang 4..20 (sense agulletes ni molèsties)
+	score := req.Fatiga + (6 - req.SonQualitat) + req.Estres + (6 - req.Humor)
+	zonesJSON := []byte("[]")
 
 	query := `
 		INSERT INTO weekly_submissions (
@@ -30,27 +27,27 @@ func (s *PostgresStore) SubmitWellness(ctx context.Context, atletaID string, req
 			updated_at
 		) VALUES (
 			$1, $2::date,
-			$3, $4, $5, $6, $7, $8, $9, $10, $11, now(),
+			$3, $4, 0, $5, $6, $7, $8, $9, $10, now(),
 			now()
 		)
 		ON CONFLICT (atleta_id, week_start)
 		DO UPDATE SET
 			wellness_fatiga = EXCLUDED.wellness_fatiga,
 			wellness_son_qualitat = EXCLUDED.wellness_son_qualitat,
-			wellness_dolor_muscular = EXCLUDED.wellness_dolor_muscular,
+			wellness_dolor_muscular = 0,
 			wellness_estres = EXCLUDED.wellness_estres,
 			wellness_humor = EXCLUDED.wellness_humor,
 			wellness_rpe_setmanal = EXCLUDED.wellness_rpe_setmanal,
-			wellness_zones_dolor = EXCLUDED.wellness_zones_dolor,
+			wellness_zones_dolor = '[]'::jsonb,
 			wellness_notes = EXCLUDED.wellness_notes,
 			wellness_score = EXCLUDED.wellness_score,
 			wellness_submitted_at = now(),
 			updated_at = now()
 	`
 
-	_, err = s.pool.Exec(ctx, query,
+	_, err := s.pool.Exec(ctx, query,
 		atletaID, req.WeekStart,
-		req.Fatiga, req.SonQualitat, req.DolorMuscular,
+		req.Fatiga, req.SonQualitat,
 		req.Estres, req.Humor, req.RPESetmanal,
 		zonesJSON, req.Notes, score,
 	)
@@ -119,9 +116,11 @@ func (s *PostgresStore) GetEntrenadorWellnessOverview(ctx context.Context, entre
 		FROM atletes a
 		JOIN usuaris u ON u.id = a.usuari_id
 		LEFT JOIN weekly_submissions ws ON ws.atleta_id = a.id AND ws.week_start = $2::date
-		WHERE a.entrenador_id = $1
+		WHERE (a.entrenador_id = $1
 		   OR a.entrenador_id IN (SELECT id FROM entrenadors WHERE usuari_id = $1 OR id = $1)
-		   OR a.entrenador_id IN (SELECT usuari_id FROM entrenadors WHERE id = $1 OR usuari_id = $1)
+		   OR a.entrenador_id IN (SELECT usuari_id FROM entrenadors WHERE id = $1 OR usuari_id = $1))
+		  AND u.actiu = TRUE
+		  AND COALESCE(a.compromis_wellness, FALSE) = TRUE
 		ORDER BY u.nom, u.cognoms
 	`
 
@@ -189,9 +188,9 @@ func (s *PostgresStore) GetEntrenadorWellnessOverview(ctx context.Context, entre
 				scoreVal = *score
 			}
 
-			if scoreVal >= 20 || rpeVal >= 9 {
+			if scoreVal >= 16 || rpeVal >= 9 {
 				summary.Alerta = "vermell"
-			} else if scoreVal >= 15 || rpeVal >= 7 || len(zones) > 0 {
+			} else if scoreVal >= 12 || rpeVal >= 7 {
 				summary.Alerta = "groc"
 			} else {
 				summary.Alerta = "verd"
