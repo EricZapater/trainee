@@ -1,0 +1,20 @@
+backend/internal/store/club_training_camps.go
+  h_42175f19913982 594-606,608,664
+frontend-pre/src/pages/ClubTrainingCampDetailPage.tsx
+  h_42175f19913982 284-291,731
+frontend-pre/src/pages/ClubTrainingCampsListPage.tsx
+  h_42175f19913982 44,47,174,176,178,183-189
+frontend-pre/src/pages/ClubTrainingCampsManagerPage.tsx
+  h_42175f19913982 67-85,113,183,205,467,469,471-472,476,644-646,1129
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "12f841c9e18efb71eeca25905bb39234d9b8faf9",
+  "prompts": {},
+  "humans": {
+    "h_42175f19913982": {
+      "author": "Èric Zapater <ericzm@ext.inditex.com>"
+    }
+  }
+}
