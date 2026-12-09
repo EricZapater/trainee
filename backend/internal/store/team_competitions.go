@@ -91,7 +91,7 @@ func (s *PostgresStore) ListTeamCompetitions(ctx context.Context, currentUserID 
 		       COUNT(*) FILTER (WHERE c.transport_tipus = 'ofereix_cotxe') AS cotxes_count,
 		       COALESCE(SUM(GREATEST(0, c.cotxe_places_totals - (
 		           SELECT COUNT(*) FROM club_carpool_entries p
-		           WHERE p.cotxe_entry_id = c.id AND p.transport_tipus = 'passatger'
+		           WHERE p.cotxe_entry_id = c.id AND p.transport_tipus = 'passatger' AND p.estat_solicitud = 'acceptat'
 		       ))) FILTER (WHERE c.transport_tipus = 'ofereix_cotxe'), 0) AS places_lliures,
 		       COUNT(*) FILTER (WHERE c.transport_tipus = 'pendent_cotxe') AS pendents_count
 		FROM club_carpool_entries c

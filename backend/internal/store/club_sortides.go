@@ -100,7 +100,7 @@ func (s *PostgresStore) ListClubSortides(ctx context.Context, includeDrafts bool
 		       COALESCE((
 		           SELECT SUM(GREATEST(0, c.cotxe_places_totals - (
 		               SELECT COUNT(*) FROM club_sortida_inscripcions p
-		               WHERE p.cotxe_inscripcio_id = c.id AND p.estat = 'confirmat'
+		               WHERE p.cotxe_inscripcio_id = c.id AND p.estat = 'confirmat' AND p.estat_solicitud = 'acceptat'
 		           )))
 		           FROM club_sortida_inscripcions c
 		           WHERE c.sortida_id = s.id AND c.estat = 'confirmat' AND c.transport_tipus = 'ofereix_cotxe'
@@ -169,7 +169,7 @@ func (s *PostgresStore) getClubSortidaHeader(ctx context.Context, whereSQL strin
 		       COALESCE((
 		           SELECT SUM(GREATEST(0, c.cotxe_places_totals - (
 		               SELECT COUNT(*) FROM club_sortida_inscripcions p
-		               WHERE p.cotxe_inscripcio_id = c.id AND p.estat = 'confirmat'
+		               WHERE p.cotxe_inscripcio_id = c.id AND p.estat = 'confirmat' AND p.estat_solicitud = 'acceptat'
 		           )))
 		           FROM club_sortida_inscripcions c
 		           WHERE c.sortida_id = s.id AND c.estat = 'confirmat' AND c.transport_tipus = 'ofereix_cotxe'
@@ -218,7 +218,7 @@ func (s *PostgresStore) buildClubSortidaDetail(ctx context.Context, sortida *mod
 		SELECT c.id, c.nom, c.cognoms, c.tipus, c.cotxe_origen, c.cotxe_hora,
 		       c.cotxe_places_totals, c.cotxe_notes,
 		       (SELECT COUNT(*) FROM club_sortida_inscripcions p
-		        WHERE p.cotxe_inscripcio_id = c.id AND p.estat = 'confirmat') AS ocupades
+		        WHERE p.cotxe_inscripcio_id = c.id AND p.estat = 'confirmat' AND p.estat_solicitud = 'acceptat') AS ocupades
 		FROM club_sortida_inscripcions c
 		WHERE c.sortida_id = $1 AND c.estat = 'confirmat' AND c.transport_tipus = 'ofereix_cotxe'
 		ORDER BY c.created_at ASC
@@ -292,7 +292,7 @@ func (s *PostgresStore) buildClubSortidaDetail(ctx context.Context, sortida *mod
 			       i.nom, i.cognoms, i.email, i.telefon, i.poblacio,
 			       i.modalitat_id::text, COALESCE(m.nom, ''), i.transport_tipus,
 			       i.cotxe_origen, i.cotxe_hora, i.cotxe_places_totals, i.cotxe_notes,
-			       i.cotxe_inscripcio_id::text, i.manage_token, i.alerta_sense_cotxe, i.estat,
+			       i.cotxe_inscripcio_id::text, i.manage_token, i.estat_solicitud, i.alerta_sense_cotxe, i.estat,
 			       i.created_at, i.updated_at
 			FROM club_sortida_inscripcions i
 			LEFT JOIN club_sortida_modalitats m ON m.id = i.modalitat_id
@@ -303,7 +303,7 @@ func (s *PostgresStore) buildClubSortidaDetail(ctx context.Context, sortida *mod
 			&meva.Nom, &meva.Cognoms, &meva.Email, &meva.Telefon, &meva.Poblacio,
 			&meva.ModalitatID, &meva.ModalitatNom, &meva.TransportTipus,
 			&meva.CotxeOrigen, &meva.CotxeHora, &meva.CotxePlacesTotals, &meva.CotxeNotes,
-			&meva.CotxeInscripcioID, &meva.ManageToken, &meva.AlertaSenseCotxe, &meva.Estat,
+			&meva.CotxeInscripcioID, &meva.ManageToken, &meva.EstatSolicitud, &meva.AlertaSenseCotxe, &meva.Estat,
 			&meva.CreatedAt, &meva.UpdatedAt,
 		)
 		if errM == nil {
@@ -315,7 +315,7 @@ func (s *PostgresStore) buildClubSortidaDetail(ctx context.Context, sortida *mod
 			       i.nom, i.cognoms, i.email, i.telefon, i.poblacio,
 			       i.modalitat_id::text, COALESCE(m.nom, ''), i.transport_tipus,
 			       i.cotxe_origen, i.cotxe_hora, i.cotxe_places_totals, i.cotxe_notes,
-			       i.cotxe_inscripcio_id::text, i.manage_token, i.alerta_sense_cotxe, i.estat,
+			       i.cotxe_inscripcio_id::text, i.manage_token, i.estat_solicitud, i.alerta_sense_cotxe, i.estat,
 			       i.created_at, i.updated_at
 			FROM club_sortida_inscripcions i
 			LEFT JOIN club_sortida_modalitats m ON m.id = i.modalitat_id
@@ -326,7 +326,7 @@ func (s *PostgresStore) buildClubSortidaDetail(ctx context.Context, sortida *mod
 			&meva.Nom, &meva.Cognoms, &meva.Email, &meva.Telefon, &meva.Poblacio,
 			&meva.ModalitatID, &meva.ModalitatNom, &meva.TransportTipus,
 			&meva.CotxeOrigen, &meva.CotxeHora, &meva.CotxePlacesTotals, &meva.CotxeNotes,
-			&meva.CotxeInscripcioID, &meva.ManageToken, &meva.AlertaSenseCotxe, &meva.Estat,
+			&meva.CotxeInscripcioID, &meva.ManageToken, &meva.EstatSolicitud, &meva.AlertaSenseCotxe, &meva.Estat,
 			&meva.CreatedAt, &meva.UpdatedAt,
 		)
 		if errM == nil {
@@ -679,6 +679,8 @@ func (s *PostgresStore) applyRegistrationWithCarpoolTx(
 		}
 	}
 
+	estatSolicitud := "acceptat"
+
 	// Neteja dels camps de cotxe segons l'opció triada
 	switch cf.TransportTipus {
 	case "ofereix_cotxe":
@@ -702,13 +704,14 @@ func (s *PostgresStore) applyRegistrationWithCarpoolTx(
 		}
 		// Bloqueig atòmic del cotxe conductor per evitar overbooking!
 		var driverSortidaID, driverTransport, driverEstat string
+		var driverUserID *string
 		var placesTotals int
 		errLock := tx.QueryRow(ctx, `
-			SELECT sortida_id, transport_tipus, estat, cotxe_places_totals
+			SELECT sortida_id, transport_tipus, estat, cotxe_places_totals, usuari_id::text
 			FROM club_sortida_inscripcions
 			WHERE id = $1
 			FOR UPDATE
-		`, *cf.CotxeInscripcioID).Scan(&driverSortidaID, &driverTransport, &driverEstat, &placesTotals)
+		`, *cf.CotxeInscripcioID).Scan(&driverSortidaID, &driverTransport, &driverEstat, &placesTotals, &driverUserID)
 		if errLock != nil || driverSortidaID != sortidaID || driverTransport != "ofereix_cotxe" || driverEstat != "confirmat" {
 			return nil, fmt.Errorf("el cotxe seleccionat ja no està disponible")
 		}
@@ -716,10 +719,26 @@ func (s *PostgresStore) applyRegistrationWithCarpoolTx(
 		_ = tx.QueryRow(ctx, `
 			SELECT COUNT(*)
 			FROM club_sortida_inscripcions
-			WHERE cotxe_inscripcio_id = $1 AND estat = 'confirmat' AND id <> COALESCE($2::uuid, '00000000-0000-0000-0000-000000000000'::uuid)
+			WHERE cotxe_inscripcio_id = $1 AND estat = 'confirmat' AND estat_solicitud = 'acceptat'
+			  AND id <> COALESCE($2::uuid, '00000000-0000-0000-0000-000000000000'::uuid)
 		`, *cf.CotxeInscripcioID, nullableStringPtr(existingInscripcioID)).Scan(&occupied)
 		if occupied >= placesTotals {
 			return nil, fmt.Errorf("aquest cotxe s'acaba d'omplir; tria un altre cotxe o marca 'Pendent d'assignar'")
+		}
+		if tipus == "intern" && driverUserID != nil && *driverUserID != "" {
+			keepAccepted := false
+			if existingInscripcioID != "" {
+				var prevCarID *string
+				var prevEstatSol string
+				if errPrev := tx.QueryRow(ctx, `SELECT cotxe_inscripcio_id::text, estat_solicitud FROM club_sortida_inscripcions WHERE id = $1`, existingInscripcioID).Scan(&prevCarID, &prevEstatSol); errPrev == nil {
+					if prevCarID != nil && *prevCarID == *cf.CotxeInscripcioID && prevEstatSol == "acceptat" {
+						keepAccepted = true
+					}
+				}
+			}
+			if !keepAccepted {
+				estatSolicitud = "pendent"
+			}
 		}
 		cf.CotxeOrigen = ""
 		cf.CotxeHora = ""
@@ -776,14 +795,14 @@ func (s *PostgresStore) applyRegistrationWithCarpoolTx(
 			    telefon = $6, poblacio = $7, modalitat_id = $8,
 			    transport_tipus = $9, cotxe_origen = $10, cotxe_hora = $11,
 			    cotxe_places_totals = $12, cotxe_notes = $13, cotxe_inscripcio_id = $14,
-			    alerta_sense_cotxe = FALSE, estat = 'confirmat', updated_at = NOW()
-			WHERE id = $15
+			    estat_solicitud = $15, alerta_sense_cotxe = FALSE, estat = 'confirmat', updated_at = NOW()
+			WHERE id = $16
 			RETURNING id, manage_token
 		`, nullableUUID(externID), nom, cognoms, email, emailNorm,
 			telefon, poblacio, nullableUUID(cf.ModalitatID),
 			cf.TransportTipus, strings.TrimSpace(cf.CotxeOrigen), strings.TrimSpace(cf.CotxeHora),
 			cf.CotxePlacesTotals, strings.TrimSpace(cf.CotxeNotes), nullableUUID(cf.CotxeInscripcioID),
-			existingInscripcioID,
+			estatSolicitud, existingInscripcioID,
 		).Scan(&inscripcioID, &manageToken)
 		if err != nil {
 			return nil, err
@@ -794,15 +813,15 @@ func (s *PostgresStore) applyRegistrationWithCarpoolTx(
 			INSERT INTO club_sortida_inscripcions
 				(sortida_id, tipus, usuari_id, extern_id, nom, cognoms, email, email_normalitzat,
 				 telefon, poblacio, modalitat_id, transport_tipus, cotxe_origen, cotxe_hora,
-				 cotxe_places_totals, cotxe_notes, cotxe_inscripcio_id, manage_token)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+				 cotxe_places_totals, cotxe_notes, cotxe_inscripcio_id, estat_solicitud, manage_token)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
 			RETURNING id
 		`, sortidaID, tipus, nullableUUID(usuariID), nullableUUID(externID),
 			nom, cognoms, email, emailNorm,
 			telefon, poblacio, nullableUUID(cf.ModalitatID),
 			cf.TransportTipus, strings.TrimSpace(cf.CotxeOrigen), strings.TrimSpace(cf.CotxeHora),
 			cf.CotxePlacesTotals, strings.TrimSpace(cf.CotxeNotes), nullableUUID(cf.CotxeInscripcioID),
-			manageToken,
+			estatSolicitud, manageToken,
 		).Scan(&inscripcioID)
 		if err != nil {
 			return nil, err
@@ -815,7 +834,7 @@ func (s *PostgresStore) applyRegistrationWithCarpoolTx(
 		       i.nom, i.cognoms, i.email, i.telefon, i.poblacio,
 		       i.modalitat_id::text, COALESCE(m.nom, ''), i.transport_tipus,
 		       i.cotxe_origen, i.cotxe_hora, i.cotxe_places_totals, i.cotxe_notes,
-		       i.cotxe_inscripcio_id::text, i.manage_token, i.alerta_sense_cotxe, i.estat,
+		       i.cotxe_inscripcio_id::text, i.manage_token, i.estat_solicitud, i.alerta_sense_cotxe, i.estat,
 		       i.created_at, i.updated_at
 		FROM club_sortida_inscripcions i
 		LEFT JOIN club_sortida_modalitats m ON m.id = i.modalitat_id
@@ -825,7 +844,7 @@ func (s *PostgresStore) applyRegistrationWithCarpoolTx(
 		&out.Nom, &out.Cognoms, &out.Email, &out.Telefon, &out.Poblacio,
 		&out.ModalitatID, &out.ModalitatNom, &out.TransportTipus,
 		&out.CotxeOrigen, &out.CotxeHora, &out.CotxePlacesTotals, &out.CotxeNotes,
-		&out.CotxeInscripcioID, &out.ManageToken, &out.AlertaSenseCotxe, &out.Estat,
+		&out.CotxeInscripcioID, &out.ManageToken, &out.EstatSolicitud, &out.AlertaSenseCotxe, &out.Estat,
 		&out.CreatedAt, &out.UpdatedAt,
 	)
 	return &out, err
@@ -1046,7 +1065,7 @@ func (s *PostgresStore) GetClubSortidaCoordinacio(ctx context.Context, sortidaID
 		       i.nom, i.cognoms, i.email, i.telefon, i.poblacio,
 		       i.modalitat_id::text, COALESCE(m.nom, ''), i.transport_tipus,
 		       i.cotxe_origen, i.cotxe_hora, i.cotxe_places_totals, i.cotxe_notes,
-		       i.cotxe_inscripcio_id::text, i.manage_token, i.alerta_sense_cotxe, i.estat,
+		       i.cotxe_inscripcio_id::text, i.manage_token, i.estat_solicitud, i.alerta_sense_cotxe, i.estat,
 		       i.created_at, i.updated_at
 		FROM club_sortida_inscripcions i
 		LEFT JOIN club_sortida_modalitats m ON m.id = i.modalitat_id
@@ -1071,7 +1090,7 @@ func (s *PostgresStore) GetClubSortidaCoordinacio(ctx context.Context, sortidaID
 			&r.Nom, &r.Cognoms, &r.Email, &r.Telefon, &r.Poblacio,
 			&r.ModalitatID, &r.ModalitatNom, &r.TransportTipus,
 			&r.CotxeOrigen, &r.CotxeHora, &r.CotxePlacesTotals, &r.CotxeNotes,
-			&r.CotxeInscripcioID, &r.ManageToken, &r.AlertaSenseCotxe, &r.Estat,
+			&r.CotxeInscripcioID, &r.ManageToken, &r.EstatSolicitud, &r.AlertaSenseCotxe, &r.Estat,
 			&r.CreatedAt, &r.UpdatedAt,
 		); err != nil {
 			return nil, err
@@ -1099,7 +1118,13 @@ func (s *PostgresStore) GetClubSortidaCoordinacio(ctx context.Context, sortidaID
 		if ps == nil {
 			ps = []models.ClubSortidaInscripcio{}
 		}
-		lliures := d.CotxePlacesTotals - len(ps)
+		acceptedCount := 0
+		for _, p := range ps {
+			if p.EstatSolicitud == "" || p.EstatSolicitud == "acceptat" {
+				acceptedCount++
+			}
+		}
+		lliures := d.CotxePlacesTotals - acceptedCount
 		if lliures < 0 {
 			lliures = 0
 		}
@@ -1153,7 +1178,7 @@ func (s *PostgresStore) AssignarCotxeManual(ctx context.Context, inscripcioID st
 		var occupied int
 		_ = tx.QueryRow(ctx, `
 			SELECT COUNT(*) FROM club_sortida_inscripcions
-			WHERE cotxe_inscripcio_id = $1 AND estat = 'confirmat' AND id <> $2
+			WHERE cotxe_inscripcio_id = $1 AND estat = 'confirmat' AND estat_solicitud = 'acceptat' AND id <> $2
 		`, *cotxeInscripcioID, inscripcioID).Scan(&occupied)
 		if occupied >= totals {
 			return fmt.Errorf("aquest cotxe no té places lliures")
@@ -1161,13 +1186,13 @@ func (s *PostgresStore) AssignarCotxeManual(ctx context.Context, inscripcioID st
 
 		_, err = tx.Exec(ctx, `
 			UPDATE club_sortida_inscripcions
-			SET transport_tipus = 'passatger', cotxe_inscripcio_id = $1, alerta_sense_cotxe = FALSE, updated_at = NOW()
+			SET transport_tipus = 'passatger', cotxe_inscripcio_id = $1, estat_solicitud = 'acceptat', alerta_sense_cotxe = FALSE, updated_at = NOW()
 			WHERE id = $2
 		`, *cotxeInscripcioID, inscripcioID)
 	} else {
 		_, err = tx.Exec(ctx, `
 			UPDATE club_sortida_inscripcions
-			SET transport_tipus = 'pendent_cotxe', cotxe_inscripcio_id = NULL, alerta_sense_cotxe = FALSE, updated_at = NOW()
+			SET transport_tipus = 'pendent_cotxe', cotxe_inscripcio_id = NULL, estat_solicitud = 'acceptat', alerta_sense_cotxe = FALSE, updated_at = NOW()
 			WHERE id = $1
 		`, inscripcioID)
 	}

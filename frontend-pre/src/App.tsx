@@ -38,6 +38,7 @@ import { ClubSortidaDetailPage } from './pages/ClubSortidaDetailPage'
 import { ClubSortidesManagerPage } from './pages/ClubSortidesManagerPage'
 import { ClubExternsCrmPage } from './pages/ClubExternsCrmPage'
 import { ClubCarpoolHubPage } from './pages/ClubCarpoolHubPage'
+import { MissatgesPage } from './pages/MissatgesPage'
 import { AlertTriangle, Undo2 } from 'lucide-react'
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -447,6 +448,14 @@ const AppContent: React.FC = () => {
             element={
               <ProtectedRoute>
                 <ClubCarpoolHubPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/missatges"
+            element={
+              <ProtectedRoute>
+                <MissatgesPage />
               </ProtectedRoute>
             }
           />

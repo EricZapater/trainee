@@ -38,6 +38,7 @@ export interface ClubCarpoolCarItem {
   places_lliures: number
   cotxe_notes: string
   passatgers: ClubCarpoolPassengerItem[]
+  solicituds_pendents: number
 }
 
 export interface ClubCarpoolPendingItem {
@@ -59,6 +60,7 @@ export interface ClubCarpoolMyStatus {
   cotxe_notes: string
   cotxe_entry_id?: string | null
   conductor_nom?: string
+  estat_solicitud?: 'pendent' | 'acceptat' | 'rebutjat'
   alerta_sense_cotxe: boolean
 }
 

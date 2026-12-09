@@ -109,6 +109,7 @@ type Mailer interface {
 	SendCoachUnconciliatedSummary(coachEmail, coachNom, mesLabel string, items []models.CoachUnconciliatedInvoice, idioma string) error
 	SendPolitePaymentReminder(atletaEmail, atletaNom, numFactura, concepte string, totalFactura, importPendent float64, dataVenciment, ibanEmpresa, nomComercial, idioma string) error
 	SendClubSortidaConfirmation(toEmail, toName, sortidaTitol, dataHoraLabel, puntTrobada, googleMapsURL, modalitatNom, transportResum, manageURL string) error
+	SendInternalMessageNotification(toEmail, toName, fromName, preview, actionURL, idioma string) error
 }
 
 type LogMailer struct{}
@@ -180,6 +181,11 @@ func (m *LogMailer) SendPolitePaymentReminder(atletaEmail, atletaNom, numFactura
 
 func (m *LogMailer) SendClubSortidaConfirmation(toEmail, toName, sortidaTitol, dataHoraLabel, puntTrobada, googleMapsURL, modalitatNom, transportResum, manageURL string) error {
 	log.Printf("[LOG-MAILER] Confirmacio sortida club '%s' a %s (%s). Modalitat=%s | Transport=%s | URL=%s", sortidaTitol, toName, toEmail, modalitatNom, transportResum, manageURL)
+	return nil
+}
+
+func (m *LogMailer) SendInternalMessageNotification(toEmail, toName, fromName, preview, actionURL, idioma string) error {
+	log.Printf("[LOG-MAILER] Nou missatge intern de %s cap a %s (%s) [idioma=%s]: %s | URL=%s", fromName, toName, toEmail, idioma, preview, actionURL)
 	return nil
 }
 
@@ -1112,6 +1118,111 @@ func (m *SMTPMailer) SendClubSortidaConfirmation(toEmail, toName, sortidaTitol, 
 		return err
 	}
 	subject := fmt.Sprintf("Inscripció confirmada · %s (Club TrainEE)", sortidaTitol)
+	return m.sendRawEmail(toEmail, subject, body.String())
+}
+
+const internalMessageCATHTML = `
+<!DOCTYPE html>
+<html>
+<head>
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #334155; line-height: 1.65; max-width: 600px; margin: 0 auto; padding: 20px; }
+  .card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 28px; }
+  .quote { background: #f8fafc; border-left: 4px solid #ea580c; border-radius: 8px; padding: 14px 16px; margin: 18px 0; font-size: 14px; color: #1e293b; white-space: pre-line; }
+  .btn { display: inline-block; padding: 11px 22px; background-color: #ea580c; color: #ffffff !important; text-decoration: none; border-radius: 10px; font-weight: 700; font-size: 14px; margin-top: 8px; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h2 style="color: #0f172a; margin-top: 0;">Hola {{.ToName}}!</h2>
+    <p>Tens un missatge nou de <strong>{{.FromName}}</strong> a l’aplicació <strong>TrainEE</strong>:</p>
+    <div class="quote">{{.Preview}}</div>
+    <p>Entra a la bústia interna per llegir-lo i respondre:</p>
+    <a href="{{.ActionURL}}" class="btn">Obrir els meus missatges</a>
+    <p style="margin-top: 24px; color: #64748b; font-size: 12px;">Salutacions,<br>Equip TrainEE</p>
+  </div>
+</body>
+</html>
+`
+
+const internalMessageESPHTML = `
+<!DOCTYPE html>
+<html>
+<head>
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #334155; line-height: 1.65; max-width: 600px; margin: 0 auto; padding: 20px; }
+  .card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 28px; }
+  .quote { background: #f8fafc; border-left: 4px solid #ea580c; border-radius: 8px; padding: 14px 16px; margin: 18px 0; font-size: 14px; color: #1e293b; white-space: pre-line; }
+  .btn { display: inline-block; padding: 11px 22px; background-color: #ea580c; color: #ffffff !important; text-decoration: none; border-radius: 10px; font-weight: 700; font-size: 14px; margin-top: 8px; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h2 style="color: #0f172a; margin-top: 0;">¡Hola {{.ToName}}!</h2>
+    <p>Tienes un nuevo mensaje de <strong>{{.FromName}}</strong> en la aplicación <strong>TrainEE</strong>:</p>
+    <div class="quote">{{.Preview}}</div>
+    <p>Entra en tu bandeja interna para leerlo y responder:</p>
+    <a href="{{.ActionURL}}" class="btn">Abrir mis mensajes</a>
+    <p style="margin-top: 24px; color: #64748b; font-size: 12px;">Saludos,<br>Equipo TrainEE</p>
+  </div>
+</body>
+</html>
+`
+
+const internalMessageENGHTML = `
+<!DOCTYPE html>
+<html>
+<head>
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #334155; line-height: 1.65; max-width: 600px; margin: 0 auto; padding: 20px; }
+  .card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 28px; }
+  .quote { background: #f8fafc; border-left: 4px solid #ea580c; border-radius: 8px; padding: 14px 16px; margin: 18px 0; font-size: 14px; color: #1e293b; white-space: pre-line; }
+  .btn { display: inline-block; padding: 11px 22px; background-color: #ea580c; color: #ffffff !important; text-decoration: none; border-radius: 10px; font-weight: 700; font-size: 14px; margin-top: 8px; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h2 style="color: #0f172a; margin-top: 0;">Hi {{.ToName}}!</h2>
+    <p>You have a new message from <strong>{{.FromName}}</strong> on <strong>TrainEE</strong>:</p>
+    <div class="quote">{{.Preview}}</div>
+    <p>Open your internal inbox to read and reply:</p>
+    <a href="{{.ActionURL}}" class="btn">Open my messages</a>
+    <p style="margin-top: 24px; color: #64748b; font-size: 12px;">Best regards,<br>TrainEE Team</p>
+  </div>
+</body>
+</html>
+`
+
+func (m *SMTPMailer) SendInternalMessageNotification(toEmail, toName, fromName, preview, actionURL, idioma string) error {
+	rawHTML := internalMessageCATHTML
+	subject := fmt.Sprintf("Nou missatge de %s a TrainEE", fromName)
+	switch idioma {
+	case "ESP":
+		rawHTML = internalMessageESPHTML
+		subject = fmt.Sprintf("Nuevo mensaje de %s en TrainEE", fromName)
+	case "ENG":
+		rawHTML = internalMessageENGHTML
+		subject = fmt.Sprintf("New message from %s on TrainEE", fromName)
+	}
+	tmpl, err := template.New("internal_message").Parse(rawHTML)
+	if err != nil {
+		return err
+	}
+	data := struct {
+		ToName    string
+		FromName  string
+		Preview   string
+		ActionURL string
+	}{
+		ToName:    toName,
+		FromName:  fromName,
+		Preview:   preview,
+		ActionURL: actionURL,
+	}
+	var body bytes.Buffer
+	if err := tmpl.Execute(&body, data); err != nil {
+		return err
+	}
 	return m.sendRawEmail(toEmail, subject, body.String())
 }
 

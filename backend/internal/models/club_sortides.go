@@ -87,6 +87,7 @@ type ClubSortidaInscripcio struct {
 	CotxeNotes        string    `json:"cotxe_notes"`
 	CotxeInscripcioID *string   `json:"cotxe_inscripcio_id"`
 	ManageToken       string    `json:"manage_token,omitempty"`
+	EstatSolicitud    string    `json:"estat_solicitud,omitempty"`
 	AlertaSenseCotxe  bool      `json:"alerta_sense_cotxe"`
 	Estat             string    `json:"estat"`
 	CreatedAt         time.Time `json:"created_at"`

@@ -123,6 +123,9 @@ func (h *Handler) JoinTeamCompetition(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+	if h.Notifier != nil && req.TransportTipus == "passatger" {
+		h.Notifier.NotifyCarpoolPendingRequest(c.Request.Context(), "cursa", compID, usuariID)
+	}
 
 	c.JSON(http.StatusOK, gin.H{"status": "ok"})
 }

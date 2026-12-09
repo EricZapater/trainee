@@ -23,6 +23,7 @@ type ClubSortidesHandler struct {
 	Uploader    *uploader.Uploader
 	Mailer      mailer.Mailer
 	FrontendURL string
+	Notifier    *MissatgesHandler
 }
 
 func NewClubSortidesHandler(s store.Store, u *uploader.Uploader, m mailer.Mailer, frontendURL string) *ClubSortidesHandler {
@@ -173,6 +174,9 @@ func (h *ClubSortidesHandler) InscriureIntern(c *gin.Context) {
 		}
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
+	}
+	if h.Notifier != nil && res.TransportTipus == "passatger" && res.EstatSolicitud == "pendent" {
+		h.Notifier.NotifyCarpoolPendingRequest(c.Request.Context(), "sortida", sortidaID, uid)
 	}
 	c.JSON(http.StatusOK, res)
 }

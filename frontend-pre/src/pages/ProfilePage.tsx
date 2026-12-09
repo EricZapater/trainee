@@ -10,9 +10,18 @@ import {
   Lock, 
   Loader2,
   Sparkles,
-  Globe
+  Globe,
+  Bell,
+  Smartphone
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
+import { listPushSubscriptions, sendTestPush, type PushSubscriptionItem } from '../api/missatges'
+import {
+  getPushDeviceStatus,
+  subscribeCurrentDeviceToPush,
+  unsubscribeCurrentDeviceFromPush,
+  type PushDeviceStatus
+} from '../utils/pushNotifications'
 import { 
   getMyFiscalProfile, 
   updateMyFiscalProfile, 
@@ -30,6 +39,70 @@ export const ProfilePage: React.FC = () => {
   )
   const [savingIdioma, setSavingIdioma] = useState(false)
   const [idiomaSuccess, setIdiomaSuccess] = useState(false)
+
+  // Estat de notificacions push al mòbil / dispositiu
+  const [pushStatus, setPushStatus] = useState<PushDeviceStatus | null>(null)
+  const [pushSubs, setPushSubs] = useState<PushSubscriptionItem[]>([])
+  const [pushBusy, setPushBusy] = useState(false)
+  const [pushFeedback, setPushFeedback] = useState<{ text: string; type: 'success' | 'error' } | null>(null)
+
+  const loadPushInfo = async () => {
+    try {
+      const [status, subs] = await Promise.all([
+        getPushDeviceStatus(),
+        listPushSubscriptions().catch(() => [])
+      ])
+      setPushStatus(status)
+      setPushSubs(subs)
+    } catch {
+      // Silenciós
+    }
+  }
+
+  useEffect(() => {
+    void loadPushInfo()
+  }, [])
+
+  const handleTogglePush = async () => {
+    setPushBusy(true)
+    setPushFeedback(null)
+    try {
+      if (pushStatus?.subscribed) {
+        const next = await unsubscribeCurrentDeviceFromPush()
+        setPushStatus(next)
+        setPushFeedback({ text: 'Notificacions desactivades en aquest dispositiu.', type: 'success' })
+      } else {
+        const next = await subscribeCurrentDeviceToPush()
+        setPushStatus(next)
+        setPushFeedback({ text: 'Notificacions activades correctament en aquest dispositiu!', type: 'success' })
+      }
+      const subs = await listPushSubscriptions().catch(() => [])
+      setPushSubs(subs)
+    } catch (err: any) {
+      setPushFeedback({ text: err.message || 'No s’ha pogut canviar la configuració push.', type: 'error' })
+    } finally {
+      setPushBusy(false)
+    }
+  }
+
+  const handleSendTestPush = async () => {
+    setPushBusy(true)
+    setPushFeedback(null)
+    try {
+      const res = await sendTestPush()
+      setPushFeedback({
+        text: `Notificació de prova enviada (${res.sent} dispositiu${res.sent === 1 ? '' : 's'}).`,
+        type: 'success'
+      })
+    } catch (err: any) {
+      setPushFeedback({
+        text: err.response?.data?.error || 'Error enviant la notificació de prova.',
+        type: 'error'
+      })
+    } finally {
+      setPushBusy(false)
+    }
+  }
 
   useEffect(() => {
     if (user?.idioma === 'CAT' || user?.idioma === 'ESP' || user?.idioma === 'ENG') {
@@ -247,6 +320,86 @@ export const ProfilePage: React.FC = () => {
                   {opt.label}
                 </button>
               ))}
+            </div>
+          </div>
+
+          {/* Notificacions al Mòbil (Web Push) */}
+          <div className="glass-card p-6 rounded-2xl space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Bell className="w-5 h-5 text-brand-500" />
+                <h2 className="text-base font-bold text-text-primary">Notificacions al Mòbil</h2>
+              </div>
+              {pushStatus && (
+                <span
+                  className={`text-[11px] font-extrabold px-2.5 py-0.5 rounded-full border ${
+                    pushStatus.subscribed
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      : 'bg-slate-100 text-slate-700 border-slate-200'
+                  }`}
+                >
+                  {pushStatus.subscribed ? 'Actives' : 'Desactivades'}
+                </span>
+              )}
+            </div>
+
+            <p className="text-xs text-text-secondary">
+              Rep avisos push al mòbil o navegador quan rebis un missatge nou o una sol·licitud de cotxe compartit.
+              {pushSubs.length > 0 && ` (${pushSubs.length} dispositiu${pushSubs.length === 1 ? '' : 's'} enregistrat${pushSubs.length === 1 ? '' : 's'})`}
+            </p>
+
+            {pushStatus?.requiresIOSHomeScreen && (
+              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 text-xs space-y-1">
+                <p className="font-black flex items-center gap-1.5">
+                  <Smartphone className="w-4 h-4 text-amber-600" />
+                  Important si utilitzes iPhone / iPad:
+                </p>
+                <p>
+                  Prem <strong>Compartir</strong> a Safari i tria <strong>«Afegir a la pantalla d’inici»</strong>. Després obre TrainEE des de la icona creada i prem «Activar notificacions».
+                </p>
+              </div>
+            )}
+
+            {pushFeedback && (
+              <div
+                className={`p-3 rounded-xl text-xs font-bold border ${
+                  pushFeedback.type === 'success'
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                    : 'bg-rose-50 border-rose-200 text-rose-800'
+                }`}
+              >
+                {pushFeedback.text}
+              </div>
+            )}
+
+            <div className="flex flex-wrap gap-2 pt-1">
+              <button
+                type="button"
+                disabled={pushBusy || !pushStatus?.supported || pushStatus?.requiresIOSHomeScreen}
+                onClick={() => void handleTogglePush()}
+                className={`flex-1 py-2 px-3 rounded-xl text-xs font-extrabold transition disabled:opacity-50 ${
+                  pushStatus?.subscribed
+                    ? 'border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100'
+                    : 'bg-brand-500 hover:bg-brand-600 text-white shadow-xs'
+                }`}
+              >
+                {pushBusy
+                  ? 'Processant...'
+                  : pushStatus?.subscribed
+                  ? 'Desactivar aquest dispositiu'
+                  : 'Activar notificacions'}
+              </button>
+
+              {pushSubs.length > 0 && (
+                <button
+                  type="button"
+                  disabled={pushBusy}
+                  onClick={() => void handleSendTestPush()}
+                  className="py-2 px-3 rounded-xl text-xs font-extrabold border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 disabled:opacity-50"
+                >
+                  Provar notificació
+                </button>
+              )}
             </div>
           </div>
 

@@ -26,7 +26,7 @@ func (s *PostgresStore) ListClubCarpoolEvents(ctx context.Context, usuariID, fil
 			       COALESCE((
 			           SELECT SUM(GREATEST(0, c.cotxe_places_totals - (
 			               SELECT COUNT(*) FROM club_sortida_inscripcions p
-			               WHERE p.cotxe_inscripcio_id = c.id AND p.estat = 'confirmat'
+			               WHERE p.cotxe_inscripcio_id = c.id AND p.estat = 'confirmat' AND p.estat_solicitud = 'acceptat'
 			           )))
 			           FROM club_sortida_inscripcions c
 			           WHERE c.sortida_id = s.id AND c.estat = 'confirmat' AND c.transport_tipus = 'ofereix_cotxe'
@@ -71,7 +71,7 @@ func (s *PostgresStore) ListClubCarpoolEvents(ctx context.Context, usuariID, fil
 			       COALESCE((
 			           SELECT SUM(GREATEST(0, c.cotxe_places_totals - (
 			               SELECT COUNT(*) FROM club_carpool_entries p
-			               WHERE p.cotxe_entry_id = c.id AND p.transport_tipus = 'passatger'
+			               WHERE p.cotxe_entry_id = c.id AND p.transport_tipus = 'passatger' AND p.estat_solicitud = 'acceptat'
 			           )))
 			           FROM club_carpool_entries c
 			           WHERE c.event_tipus = 'cursa' AND c.event_id = tc.id AND c.transport_tipus = 'ofereix_cotxe'
@@ -108,8 +108,6 @@ func (s *PostgresStore) ListClubCarpoolEvents(ctx context.Context, usuariID, fil
 		}
 		rows.Close()
 	}
-
-	// Lot 4 afegirà Training Camps aquí sota
 
 	sort.Slice(items, func(i, j int) bool {
 		if items[i].DataHora.Equal(items[j].DataHora) {
@@ -150,37 +148,53 @@ func (s *PostgresStore) GetClubCarpoolEventDetail(ctx context.Context, tipus, ev
 			nom := strings.TrimSpace(grp.Conductor.Nom + " " + grp.Conductor.Cognoms)
 			driverNames[grp.Conductor.ID] = nom
 			pass := []models.ClubCarpoolPassengerItem{}
+			acceptedCount := 0
+			pendingCount := 0
 			for _, p := range grp.Passatgers {
 				pUID := ""
 				if p.UsuariID != nil {
 					pUID = *p.UsuariID
+				}
+				est := p.EstatSolicitud
+				if est == "" {
+					est = "acceptat"
+				}
+				if est == "acceptat" {
+					acceptedCount++
+				} else if est == "pendent" {
+					pendingCount++
 				}
 				pass = append(pass, models.ClubCarpoolPassengerItem{
 					EntryID:        p.ID,
 					UsuariID:       pUID,
 					Nom:            strings.TrimSpace(p.Nom + " " + p.Cognoms),
 					Tipus:          p.Tipus,
-					EstatSolicitud: "acceptat",
+					EstatSolicitud: est,
 				})
 			}
 			dUID := ""
 			if grp.Conductor.UsuariID != nil {
 				dUID = *grp.Conductor.UsuariID
 			}
+			lliures := grp.Conductor.CotxePlacesTotals - acceptedCount
+			if lliures < 0 {
+				lliures = 0
+			}
 			detail.Cotxes = append(detail.Cotxes, models.ClubCarpoolCarItem{
-				EntryID:           grp.Conductor.ID,
-				UsuariID:          dUID,
-				Nom:               nom,
-				Tipus:             grp.Conductor.Tipus,
-				CotxeOrigen:       grp.Conductor.CotxeOrigen,
-				CotxeHora:         grp.Conductor.CotxeHora,
-				CotxePlacesTotals: grp.Conductor.CotxePlacesTotals,
-				PlacesOcupades:    len(pass),
-				PlacesLliures:     grp.Lliures,
-				CotxeNotes:        grp.Conductor.CotxeNotes,
-				Passatgers:        pass,
+				EntryID:            grp.Conductor.ID,
+				UsuariID:           dUID,
+				Nom:                nom,
+				Tipus:              grp.Conductor.Tipus,
+				CotxeOrigen:        grp.Conductor.CotxeOrigen,
+				CotxeHora:          grp.Conductor.CotxeHora,
+				CotxePlacesTotals:  grp.Conductor.CotxePlacesTotals,
+				PlacesOcupades:     acceptedCount,
+				PlacesLliures:      lliures,
+				CotxeNotes:         grp.Conductor.CotxeNotes,
+				Passatgers:         pass,
+				SolicitudsPendents: pendingCount,
 			})
-			detail.Event.PlacesLliures += grp.Lliures
+			detail.Event.PlacesLliures += lliures
 		}
 		detail.Event.CotxesCount = len(detail.Cotxes)
 
@@ -207,6 +221,10 @@ func (s *PostgresStore) GetClubCarpoolEventDetail(ctx context.Context, tipus, ev
 				if ins.CotxeInscripcioID != nil {
 					condNom = driverNames[*ins.CotxeInscripcioID]
 				}
+				est := ins.EstatSolicitud
+				if est == "" {
+					est = "acceptat"
+				}
 				detail.MeuEstat = &models.ClubCarpoolMyStatus{
 					EntryID:           ins.ID,
 					TransportTipus:    ins.TransportTipus,
@@ -216,6 +234,7 @@ func (s *PostgresStore) GetClubCarpoolEventDetail(ctx context.Context, tipus, ev
 					CotxeNotes:        ins.CotxeNotes,
 					CotxeEntryID:      ins.CotxeInscripcioID,
 					ConductorNom:      condNom,
+					EstatSolicitud:    est,
 					AlertaSenseCotxe:  ins.AlertaSenseCotxe,
 				}
 				detail.Event.EsticInscrit = true
@@ -290,6 +309,9 @@ func (s *PostgresStore) GetClubCarpoolEventDetail(ctx context.Context, tipus, ev
 		); err != nil {
 			return nil, err
 		}
+		if r.EstatSol == "" {
+			r.EstatSol = "acceptat"
+		}
 		all = append(all, r)
 		if r.Transport == "ofereix_cotxe" {
 			driverNames[r.ID] = r.Nom
@@ -313,22 +335,32 @@ func (s *PostgresStore) GetClubCarpoolEventDetail(ctx context.Context, tipus, ev
 			if pass == nil {
 				pass = []models.ClubCarpoolPassengerItem{}
 			}
-			lliures := r.PlacesTotals - len(pass)
+			acceptedCount := 0
+			pendingCount := 0
+			for _, p := range pass {
+				if p.EstatSolicitud == "acceptat" {
+					acceptedCount++
+				} else if p.EstatSolicitud == "pendent" {
+					pendingCount++
+				}
+			}
+			lliures := r.PlacesTotals - acceptedCount
 			if lliures < 0 {
 				lliures = 0
 			}
 			detail.Cotxes = append(detail.Cotxes, models.ClubCarpoolCarItem{
-				EntryID:           r.ID,
-				UsuariID:          r.UsuariID,
-				Nom:               r.Nom,
-				Tipus:             "intern",
-				CotxeOrigen:       r.Origen,
-				CotxeHora:         r.Hora,
-				CotxePlacesTotals: r.PlacesTotals,
-				PlacesOcupades:    len(pass),
-				PlacesLliures:     lliures,
-				CotxeNotes:        r.Notes,
-				Passatgers:        pass,
+				EntryID:            r.ID,
+				UsuariID:           r.UsuariID,
+				Nom:                r.Nom,
+				Tipus:              "intern",
+				CotxeOrigen:        r.Origen,
+				CotxeHora:          r.Hora,
+				CotxePlacesTotals:  r.PlacesTotals,
+				PlacesOcupades:     acceptedCount,
+				PlacesLliures:      lliures,
+				CotxeNotes:         r.Notes,
+				Passatgers:         pass,
+				SolicitudsPendents: pendingCount,
 			})
 			detail.Event.PlacesLliures += lliures
 		case "pendent_cotxe":
@@ -357,6 +389,7 @@ func (s *PostgresStore) GetClubCarpoolEventDetail(ctx context.Context, tipus, ev
 				CotxeNotes:        r.Notes,
 				CotxeEntryID:      r.CotxeEntryID,
 				ConductorNom:      condNom,
+				EstatSolicitud:    r.EstatSol,
 				AlertaSenseCotxe:  r.Alerta,
 			}
 			detail.Event.EsticInscrit = true
@@ -426,6 +459,7 @@ func (s *PostgresStore) UpsertClubCarpoolEntry(ctx context.Context, tipus, event
 	notes := strings.TrimSpace(req.CotxeNotes)
 	placesTotals := req.CotxePlacesTotals
 	cotxeEntryID := req.CotxeEntryID
+	estatSolicitud := "acceptat"
 
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -433,13 +467,14 @@ func (s *PostgresStore) UpsertClubCarpoolEntry(ctx context.Context, tipus, event
 	}
 	defer tx.Rollback(ctx)
 
-	var existingID, prevTransport string
+	var existingID, prevTransport, prevEstatSol string
+	var prevCotxeID *string
 	_ = tx.QueryRow(ctx, `
-		SELECT id, transport_tipus
+		SELECT id, transport_tipus, cotxe_entry_id::text, estat_solicitud
 		FROM club_carpool_entries
 		WHERE event_tipus = $1 AND event_id = $2 AND usuari_id = $3
 		FOR UPDATE
-	`, tipus, eventID, usuariID).Scan(&existingID, &prevTransport)
+	`, tipus, eventID, usuariID).Scan(&existingID, &prevTransport, &prevCotxeID, &prevEstatSol)
 
 	switch req.TransportTipus {
 	case "ofereix_cotxe":
@@ -472,10 +507,14 @@ func (s *PostgresStore) UpsertClubCarpoolEntry(ctx context.Context, tipus, event
 		var occupied int
 		_ = tx.QueryRow(ctx, `
 			SELECT COUNT(*) FROM club_carpool_entries
-			WHERE cotxe_entry_id = $1 AND transport_tipus = 'passatger' AND id <> COALESCE($2::uuid, '00000000-0000-0000-0000-000000000000'::uuid)
+			WHERE cotxe_entry_id = $1 AND transport_tipus = 'passatger' AND estat_solicitud = 'acceptat'
+			  AND id <> COALESCE($2::uuid, '00000000-0000-0000-0000-000000000000'::uuid)
 		`, *cotxeEntryID, nullableStringPtr(existingID)).Scan(&occupied)
 		if occupied >= dPlaces {
 			return nil, fmt.Errorf("aquest cotxe s'acaba d'omplir")
+		}
+		if !(prevCotxeID != nil && *prevCotxeID == *cotxeEntryID && prevEstatSol == "acceptat") {
+			estatSolicitud = "pendent"
 		}
 		origen = ""
 		hora = ""
@@ -503,16 +542,19 @@ func (s *PostgresStore) UpsertClubCarpoolEntry(ctx context.Context, tipus, event
 		if req.TransportTipus != "ofereix_cotxe" {
 			if _, err := tx.Exec(ctx, `
 				UPDATE club_carpool_entries
-				SET transport_tipus = 'pendent_cotxe', cotxe_entry_id = NULL, alerta_sense_cotxe = TRUE, updated_at = NOW()
+				SET transport_tipus = 'pendent_cotxe', cotxe_entry_id = NULL, estat_solicitud = 'acceptat', alerta_sense_cotxe = TRUE, updated_at = NOW()
 				WHERE cotxe_entry_id = $1 AND transport_tipus = 'passatger'
 			`, existingID); err != nil {
 				return nil, err
 			}
 		} else {
 			var passCount int
-			_ = tx.QueryRow(ctx, `SELECT COUNT(*) FROM club_carpool_entries WHERE cotxe_entry_id = $1 AND transport_tipus = 'passatger'`, existingID).Scan(&passCount)
+			_ = tx.QueryRow(ctx, `
+				SELECT COUNT(*) FROM club_carpool_entries
+				WHERE cotxe_entry_id = $1 AND transport_tipus = 'passatger' AND estat_solicitud = 'acceptat'
+			`, existingID).Scan(&passCount)
 			if placesTotals < passCount {
-				return nil, fmt.Errorf("ja tens %d passatgers assignats; no pots reduir a %d places", passCount, placesTotals)
+				return nil, fmt.Errorf("ja tens %d passatgers acceptats; no pots reduir a %d places", passCount, placesTotals)
 			}
 		}
 	}
@@ -522,7 +564,7 @@ func (s *PostgresStore) UpsertClubCarpoolEntry(ctx context.Context, tipus, event
 			event_tipus, event_id, usuari_id, transport_tipus,
 			cotxe_origen, cotxe_hora, cotxe_places_totals, cotxe_notes,
 			cotxe_entry_id, estat_solicitud, alerta_sense_cotxe, created_at, updated_at
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'acceptat', FALSE, NOW(), NOW())
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, FALSE, NOW(), NOW())
 		ON CONFLICT (event_tipus, event_id, usuari_id) DO UPDATE SET
 			transport_tipus = EXCLUDED.transport_tipus,
 			cotxe_origen = EXCLUDED.cotxe_origen,
@@ -530,15 +572,15 @@ func (s *PostgresStore) UpsertClubCarpoolEntry(ctx context.Context, tipus, event
 			cotxe_places_totals = EXCLUDED.cotxe_places_totals,
 			cotxe_notes = EXCLUDED.cotxe_notes,
 			cotxe_entry_id = EXCLUDED.cotxe_entry_id,
+			estat_solicitud = EXCLUDED.estat_solicitud,
 			alerta_sense_cotxe = FALSE,
 			updated_at = NOW()
 	`, tipus, eventID, usuariID, req.TransportTipus,
-		origen, hora, placesTotals, notes, nullableUUID(cotxeEntryID))
+		origen, hora, placesTotals, notes, nullableUUID(cotxeEntryID), estatSolicitud)
 	if err != nil {
 		return nil, err
 	}
 
-	// Sync participant summary columns if user joined the race
 	_, _ = tx.Exec(ctx, `
 		UPDATE team_competition_participants
 		SET disposa_cotxe = $3,
@@ -597,7 +639,7 @@ func (s *PostgresStore) DeleteClubCarpoolEntry(ctx context.Context, tipus, event
 	if transp == "ofereix_cotxe" {
 		_, _ = tx.Exec(ctx, `
 			UPDATE club_carpool_entries
-			SET transport_tipus = 'pendent_cotxe', cotxe_entry_id = NULL, alerta_sense_cotxe = TRUE, updated_at = NOW()
+			SET transport_tipus = 'pendent_cotxe', cotxe_entry_id = NULL, estat_solicitud = 'acceptat', alerta_sense_cotxe = TRUE, updated_at = NOW()
 			WHERE cotxe_entry_id = $1 AND transport_tipus = 'passatger'
 		`, entryID)
 	}
@@ -658,7 +700,7 @@ func (s *PostgresStore) AssignClubCarpoolManual(ctx context.Context, tipus, even
 		var occupied int
 		_ = tx.QueryRow(ctx, `
 			SELECT COUNT(*) FROM club_carpool_entries
-			WHERE cotxe_entry_id = $1 AND transport_tipus = 'passatger' AND id <> $2
+			WHERE cotxe_entry_id = $1 AND transport_tipus = 'passatger' AND estat_solicitud = 'acceptat' AND id <> $2
 		`, *driverEntryID, entryID).Scan(&occupied)
 		if occupied >= dPlaces {
 			return fmt.Errorf("aquest cotxe no té places lliures")
@@ -666,13 +708,13 @@ func (s *PostgresStore) AssignClubCarpoolManual(ctx context.Context, tipus, even
 
 		_, err = tx.Exec(ctx, `
 			UPDATE club_carpool_entries
-			SET transport_tipus = 'passatger', cotxe_entry_id = $1, alerta_sense_cotxe = FALSE, updated_at = NOW()
+			SET transport_tipus = 'passatger', cotxe_entry_id = $1, estat_solicitud = 'acceptat', alerta_sense_cotxe = FALSE, updated_at = NOW()
 			WHERE id = $2
 		`, *driverEntryID, entryID)
 	} else {
 		_, err = tx.Exec(ctx, `
 			UPDATE club_carpool_entries
-			SET transport_tipus = 'pendent_cotxe', cotxe_entry_id = NULL, alerta_sense_cotxe = FALSE, updated_at = NOW()
+			SET transport_tipus = 'pendent_cotxe', cotxe_entry_id = NULL, estat_solicitud = 'acceptat', alerta_sense_cotxe = FALSE, updated_at = NOW()
 			WHERE id = $1
 		`, entryID)
 	}
@@ -680,6 +722,232 @@ func (s *PostgresStore) AssignClubCarpoolManual(ctx context.Context, tipus, even
 		return err
 	}
 	return tx.Commit(ctx)
+}
+
+func (s *PostgresStore) GetCarpoolRequestMeta(ctx context.Context, tipus, eventID, usuariID string) (*models.CarpoolRequestNotificationMeta, error) {
+	if tipus == "sortida" {
+		var meta models.CarpoolRequestNotificationMeta
+		meta.EventTipus = "sortida"
+		meta.EventID = eventID
+		meta.PassengerUserID = usuariID
+		var transp, estatSol string
+		var driverUID *string
+		err := s.pool.QueryRow(ctx, `
+			SELECT i.id::text, TRIM(i.nom || ' ' || COALESCE(i.cognoms, '')),
+			       i.transport_tipus, i.estat_solicitud,
+			       d.usuari_id::text, COALESCE(d.cotxe_origen, ''), s.titol
+			FROM club_sortida_inscripcions i
+			JOIN club_sortides s ON s.id = i.sortida_id
+			LEFT JOIN club_sortida_inscripcions d ON d.id = i.cotxe_inscripcio_id
+			WHERE i.sortida_id = $1::uuid AND i.usuari_id = $2::uuid AND i.estat = 'confirmat'
+			LIMIT 1
+		`, eventID, usuariID).Scan(
+			&meta.EntryID, &meta.PassengerNom,
+			&transp, &estatSol,
+			&driverUID, &meta.Origen, &meta.EventTitol,
+		)
+		if err != nil {
+			return nil, err
+		}
+		if driverUID != nil {
+			meta.DriverUserID = *driverUID
+		}
+		meta.IsPendingRequest = transp == "passatger" && estatSol == "pendent" && meta.DriverUserID != ""
+		return &meta, nil
+	}
+
+	if tipus == "cursa" {
+		var meta models.CarpoolRequestNotificationMeta
+		meta.EventTipus = "cursa"
+		meta.EventID = eventID
+		meta.PassengerUserID = usuariID
+		var transp, estatSol string
+		var driverUID *string
+		err := s.pool.QueryRow(ctx, `
+			SELECT c.id::text, TRIM(u.nom || ' ' || COALESCE(u.cognoms, '')),
+			       c.transport_tipus, c.estat_solicitud,
+			       d.usuari_id::text, COALESCE(d.cotxe_origen, ''), tc.nom
+			FROM club_carpool_entries c
+			JOIN usuaris u ON u.id = c.usuari_id
+			JOIN team_competitions tc ON tc.id = c.event_id
+			LEFT JOIN club_carpool_entries d ON d.id = c.cotxe_entry_id
+			WHERE c.event_tipus = 'cursa' AND c.event_id = $1::uuid AND c.usuari_id = $2::uuid
+			LIMIT 1
+		`, eventID, usuariID).Scan(
+			&meta.EntryID, &meta.PassengerNom,
+			&transp, &estatSol,
+			&driverUID, &meta.Origen, &meta.EventTitol,
+		)
+		if err != nil {
+			return nil, err
+		}
+		if driverUID != nil {
+			meta.DriverUserID = *driverUID
+		}
+		meta.IsPendingRequest = transp == "passatger" && estatSol == "pendent" && meta.DriverUserID != ""
+		return &meta, nil
+	}
+
+	return nil, fmt.Errorf("tipus d'esdeveniment no suportat")
+}
+
+func (s *PostgresStore) RespondCarpoolRequest(ctx context.Context, tipus, eventID, entryID, actorUserID string, isCoachOrAdmin bool, accio string) (*models.CarpoolRequestNotificationMeta, error) {
+	if accio != "acceptar" && accio != "rebutjar" {
+		return nil, fmt.Errorf("acció no vàlida; ha de ser acceptar o rebutjar")
+	}
+
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+
+	meta := &models.CarpoolRequestNotificationMeta{
+		EventTipus: tipus,
+		EventID:    eventID,
+		EntryID:    entryID,
+	}
+
+	if tipus == "sortida" {
+		var pTransp string
+		var pUID, driverEntryID *string
+		var driverUID *string
+		var dPlaces int
+		var dOrigen, evTitol, pNom string
+
+		err = tx.QueryRow(ctx, `
+			SELECT i.usuari_id::text, TRIM(i.nom || ' ' || COALESCE(i.cognoms, '')),
+			       i.transport_tipus, i.cotxe_inscripcio_id::text, s.titol
+			FROM club_sortida_inscripcions i
+			JOIN club_sortides s ON s.id = i.sortida_id
+			WHERE i.id = $1::uuid AND i.sortida_id = $2::uuid AND i.estat = 'confirmat'
+			FOR UPDATE
+		`, entryID, eventID).Scan(&pUID, &pNom, &pTransp, &driverEntryID, &evTitol)
+		if err != nil || pTransp != "passatger" || driverEntryID == nil {
+			return nil, fmt.Errorf("sol·licitud de plaça no trobada o ja resolta")
+		}
+		err = tx.QueryRow(ctx, `
+			SELECT usuari_id::text, cotxe_places_totals, cotxe_origen
+			FROM club_sortida_inscripcions WHERE id = $1::uuid FOR UPDATE
+		`, *driverEntryID).Scan(&driverUID, &dPlaces, &dOrigen)
+		if err != nil {
+			return nil, fmt.Errorf("cotxe conductor no trobat")
+		}
+		if !isCoachOrAdmin && (driverUID == nil || *driverUID != actorUserID) {
+			return nil, fmt.Errorf("només el conductor d'aquest cotxe pot acceptar o rebutjar passatgers")
+		}
+
+		if accio == "acceptar" {
+			var occupied int
+			_ = tx.QueryRow(ctx, `
+				SELECT COUNT(*) FROM club_sortida_inscripcions
+				WHERE cotxe_inscripcio_id = $1::uuid AND estat = 'confirmat' AND estat_solicitud = 'acceptat' AND id <> $2::uuid
+			`, *driverEntryID, entryID).Scan(&occupied)
+			if occupied >= dPlaces {
+				return nil, fmt.Errorf("aquest cotxe ja té totes les places ocupades")
+			}
+			_, err = tx.Exec(ctx, `
+				UPDATE club_sortida_inscripcions
+				SET estat_solicitud = 'acceptat', alerta_sense_cotxe = FALSE, updated_at = NOW()
+				WHERE id = $1::uuid
+			`, entryID)
+		} else {
+			_, err = tx.Exec(ctx, `
+				UPDATE club_sortida_inscripcions
+				SET transport_tipus = 'pendent_cotxe', cotxe_inscripcio_id = NULL, estat_solicitud = 'rebutjat', alerta_sense_cotxe = TRUE, updated_at = NOW()
+				WHERE id = $1::uuid
+			`, entryID)
+		}
+		if err != nil {
+			return nil, err
+		}
+
+		if driverUID != nil {
+			meta.DriverUserID = *driverUID
+		}
+		if pUID != nil {
+			meta.PassengerUserID = *pUID
+		}
+		meta.PassengerNom = pNom
+		meta.EventTitol = evTitol
+		meta.Origen = dOrigen
+	} else if tipus == "cursa" {
+		var pTransp, pNom, evTitol, dOrigen string
+		var pUID string
+		var driverEntryID, driverUID *string
+		var dPlaces int
+
+		err = tx.QueryRow(ctx, `
+			SELECT c.usuari_id::text, TRIM(u.nom || ' ' || COALESCE(u.cognoms, '')),
+			       c.transport_tipus, c.cotxe_entry_id::text, tc.nom
+			FROM club_carpool_entries c
+			JOIN usuaris u ON u.id = c.usuari_id
+			JOIN team_competitions tc ON tc.id = c.event_id
+			WHERE c.id = $1::uuid AND c.event_tipus = 'cursa' AND c.event_id = $2::uuid
+			FOR UPDATE
+		`, entryID, eventID).Scan(&pUID, &pNom, &pTransp, &driverEntryID, &evTitol)
+		if err != nil || pTransp != "passatger" || driverEntryID == nil {
+			return nil, fmt.Errorf("sol·licitud de plaça no trobada o ja resolta")
+		}
+		err = tx.QueryRow(ctx, `
+			SELECT usuari_id::text, cotxe_places_totals, cotxe_origen
+			FROM club_carpool_entries WHERE id = $1::uuid FOR UPDATE
+		`, *driverEntryID).Scan(&driverUID, &dPlaces, &dOrigen)
+		if err != nil {
+			return nil, fmt.Errorf("cotxe conductor no trobat")
+		}
+		if !isCoachOrAdmin && (driverUID == nil || *driverUID != actorUserID) {
+			return nil, fmt.Errorf("només el conductor d'aquest cotxe pot acceptar o rebutjar passatgers")
+		}
+
+		if accio == "acceptar" {
+			var occupied int
+			_ = tx.QueryRow(ctx, `
+				SELECT COUNT(*) FROM club_carpool_entries
+				WHERE cotxe_entry_id = $1::uuid AND transport_tipus = 'passatger' AND estat_solicitud = 'acceptat' AND id <> $2::uuid
+			`, *driverEntryID, entryID).Scan(&occupied)
+			if occupied >= dPlaces {
+				return nil, fmt.Errorf("aquest cotxe ja té totes les places ocupades")
+			}
+			_, err = tx.Exec(ctx, `
+				UPDATE club_carpool_entries
+				SET estat_solicitud = 'acceptat', alerta_sense_cotxe = FALSE, updated_at = NOW()
+				WHERE id = $1::uuid
+			`, entryID)
+		} else {
+			_, err = tx.Exec(ctx, `
+				UPDATE club_carpool_entries
+				SET transport_tipus = 'pendent_cotxe', cotxe_entry_id = NULL, estat_solicitud = 'rebutjat', alerta_sense_cotxe = TRUE, updated_at = NOW()
+				WHERE id = $1::uuid
+			`, entryID)
+		}
+		if err != nil {
+			return nil, err
+		}
+
+		if driverUID != nil {
+			meta.DriverUserID = *driverUID
+		}
+		meta.PassengerUserID = pUID
+		meta.PassengerNom = pNom
+		meta.EventTitol = evTitol
+		meta.Origen = dOrigen
+	} else {
+		return nil, fmt.Errorf("tipus d'esdeveniment no suportat")
+	}
+
+	newEstat := "acceptat"
+	if accio == "rebutjar" {
+		newEstat = "rebutjat"
+	}
+	_, _ = tx.Exec(ctx, `
+		UPDATE missatges SET ref_estat = $1 WHERE ref_entry_id = $2::uuid AND tipus = 'carpool_solicitud'
+	`, newEstat, entryID)
+
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return meta, nil
 }
 
 var _ = time.Now

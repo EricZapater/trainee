@@ -20,12 +20,15 @@ type Config struct {
 	Port        string
 	Env         string
 	DisableMail bool
-	SMTPHost    string
-	SMTPPort    string
-	SMTPUser    string
-	SMTPPass    string
-	BrevoAPIKey string
-	FrontendURL string
+	SMTPHost       string
+	SMTPPort       string
+	SMTPUser       string
+	SMTPPass       string
+	BrevoAPIKey    string
+	FrontendURL    string
+	VAPIDPublicKey string
+	VAPIDPrivateKey string
+	VAPIDSubject   string
 }
 
 func buildDatabaseURL() string {
@@ -121,8 +124,11 @@ func Load() *Config {
 		SMTPPort:    smtpPort,
 		SMTPUser:    smtpUser,
 		SMTPPass:    smtpPass,
-		BrevoAPIKey: brevoKey,
-		FrontendURL: getEnv("FRONTEND_URL", "https://trainee.entrenadortrail.es"),
+		BrevoAPIKey:     brevoKey,
+		FrontendURL:     getEnv("FRONTEND_URL", "https://trainee.entrenadortrail.es"),
+		VAPIDPublicKey:  getEnv("VAPID_PUBLIC_KEY", ""),
+		VAPIDPrivateKey: getEnv("VAPID_PRIVATE_KEY", ""),
+		VAPIDSubject:    getEnv("VAPID_SUBJECT", "mailto:hola@trainee.cat"),
 	}
 }
 

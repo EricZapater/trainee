@@ -10,13 +10,16 @@ import {
   ExternalLink,
   Loader2,
   MapPin,
+  MessageSquare,
   Search,
   Trash2,
   Trophy,
   UserCheck,
-  Users
+  Users,
+  X
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
+import { respondClubCarpoolRequest } from '../api/missatges'
 import {
   assignClubCarpoolManual,
   deleteMyClubCarpool,
@@ -37,7 +40,7 @@ const EVENT_TYPE_BADGE: Record<ClubCarpoolEventType, { label: string; badgeClass
 }
 
 export const ClubCarpoolHubPage: React.FC = () => {
-  const { isEntrenador, isAdmin } = useAuth()
+  const { user, isEntrenador, isAdmin } = useAuth()
   const canManage = isEntrenador || isAdmin
   const [searchParams, setSearchParams] = useSearchParams()
 
@@ -219,6 +222,21 @@ export const ClubCarpoolHubPage: React.FC = () => {
       showFeedback('Passatger assignat al cotxe.')
     } catch (err: any) {
       showFeedback(err.response?.data?.error || 'Error assignant cotxe.', 'error')
+    }
+  }
+
+  const handleRespondRequest = async (entryId: string, accio: 'acceptar' | 'rebutjar') => {
+    if (!selectedRef) return
+    setSaving(true)
+    try {
+      await respondClubCarpoolRequest(selectedRef.tipus, selectedRef.eventId, entryId, accio)
+      await loadDetail(selectedRef.tipus, selectedRef.eventId)
+      await loadEvents(filterTipus, true)
+      showFeedback(accio === 'acceptar' ? 'Passatger acceptat al cotxe!' : 'Sol·licitud rebutjada.')
+    } catch (err: any) {
+      showFeedback(err.response?.data?.error || 'Error responent la sol·licitud.', 'error')
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -454,9 +472,11 @@ export const ClubCarpoolHubPage: React.FC = () => {
                     </h3>
                     <p className="text-xs text-text-muted">
                       {detail.meu_estat?.alerta_sense_cotxe
-                        ? 'El conductor amb qui anaves va cancel·lar el cotxe. Tria una nova opció!'
+                        ? 'El conductor amb qui anaves va cancel·lar o rebutjar la plaça. Tria una nova opció!'
+                        : detail.meu_estat?.conductor_nom && detail.meu_estat?.estat_solicitud === 'pendent'
+                        ? `⏳ Sol·licitud enviada al cotxe de ${detail.meu_estat.conductor_nom} (pendent d'acceptació).`
                         : detail.meu_estat?.conductor_nom
-                        ? `Actualment tens plaça assignada al cotxe de ${detail.meu_estat.conductor_nom}.`
+                        ? `✓ Tens plaça acceptada al cotxe de ${detail.meu_estat.conductor_nom}.`
                         : 'Indica si poses cotxe, ocupes una plaça o necessites que et recullin.'}
                     </p>
                   </div>
@@ -544,16 +564,33 @@ export const ClubCarpoolHubPage: React.FC = () => {
                                   {car.cotxe_hora ? ` · 🕒 ${car.cotxe_hora}` : ''}
                                 </p>
                               </div>
-                              <span
-                                className={`px-2 py-0.5 rounded-full text-[11px] font-black shrink-0 ${
-                                  car.places_lliures > 0
-                                    ? 'bg-emerald-600 text-white'
-                                    : 'bg-slate-200 text-slate-700'
-                                }`}
-                              >
-                                {car.places_lliures}/{car.cotxe_places_totals} lliures
-                              </span>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                {car.usuari_id && !isMine && (
+                                  <Link
+                                    to={`/missatges?to=${car.usuari_id}`}
+                                    title={`Enviar missatge a ${car.nom}`}
+                                    className="px-2 py-0.5 rounded-lg bg-white hover:bg-indigo-50 border border-emerald-200 text-indigo-700 font-bold text-[11px] inline-flex items-center gap-1"
+                                  >
+                                    <MessageSquare className="w-3 h-3" />
+                                  </Link>
+                                )}
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-[11px] font-black ${
+                                    car.places_lliures > 0
+                                      ? 'bg-emerald-600 text-white'
+                                      : 'bg-slate-200 text-slate-700'
+                                  }`}
+                                >
+                                  {car.places_lliures}/{car.cotxe_places_totals} lliures
+                                </span>
+                              </div>
                             </div>
+
+                            {car.solicituds_pendents > 0 && (
+                              <div className="px-2.5 py-1 rounded-xl bg-amber-100/80 border border-amber-300 text-amber-950 text-[11px] font-extrabold">
+                                ⏳ {car.solicituds_pendents} sol·licitud{car.solicituds_pendents > 1 ? 's' : ''} pendent{car.solicituds_pendents > 1 ? 's' : ''} d’aprovació
+                              </div>
+                            )}
 
                             {car.cotxe_notes && (
                               <p className="text-[11px] text-slate-600 bg-white/80 px-2.5 py-1.5 rounded-xl border border-emerald-100">
@@ -562,22 +599,59 @@ export const ClubCarpoolHubPage: React.FC = () => {
                             )}
 
                             {/* Passengers */}
-                            <div className="space-y-1">
+                            <div className="space-y-1.5">
                               <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 flex items-center gap-1">
                                 <Users className="w-3 h-3" /> Passatgers ({car.passatgers.length})
                               </p>
                               {car.passatgers.length === 0 ? (
-                                <p className="text-[11px] text-slate-400 italic">Cap passatger assignat encara.</p>
+                                <p className="text-[11px] text-slate-400 italic">Cap passatger ni sol·licitud encara.</p>
                               ) : (
-                                <div className="flex flex-wrap gap-1.5">
-                                  {car.passatgers.map(p => (
-                                    <span
-                                      key={p.entry_id}
-                                      className="px-2 py-0.5 rounded-full bg-white border border-emerald-200 text-[11px] font-bold text-slate-800"
-                                    >
-                                      {p.nom}
-                                    </span>
-                                  ))}
+                                <div className="space-y-1.5">
+                                  {car.passatgers.map(p => {
+                                    const isPending = p.estat_solicitud === 'pendent'
+                                    const canApprove = isMine || canManage
+                                    return (
+                                      <div
+                                        key={p.entry_id}
+                                        className={`px-2.5 py-1.5 rounded-xl border flex items-center justify-between gap-2 ${
+                                          isPending
+                                            ? 'bg-amber-50 border-amber-300 text-amber-950'
+                                            : 'bg-white border-emerald-200 text-slate-800'
+                                        }`}
+                                      >
+                                        <span className="text-[11px] font-bold truncate">
+                                          {isPending ? '⏳ ' : '✓ '}
+                                          {p.nom}
+                                          {isPending && <span className="text-[10px] font-normal ml-1">(pendent)</span>}
+                                        </span>
+
+                                        <div className="flex items-center gap-1 shrink-0">
+                                          {isPending && canApprove && (
+                                            <>
+                                              <button
+                                                type="button"
+                                                disabled={saving}
+                                                onClick={() => void handleRespondRequest(p.entry_id, 'acceptar')}
+                                                title="Acceptar passatger"
+                                                className="px-2 py-0.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-black inline-flex items-center gap-0.5"
+                                              >
+                                                <Check className="w-3 h-3" /> Acceptar
+                                              </button>
+                                              <button
+                                                type="button"
+                                                disabled={saving}
+                                                onClick={() => void handleRespondRequest(p.entry_id, 'rebutjar')}
+                                                title="Rebutjar sol·licitud"
+                                                className="px-2 py-0.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[10px] font-black inline-flex items-center gap-0.5"
+                                              >
+                                                <X className="w-3 h-3" /> Rebutjar
+                                              </button>
+                                            </>
+                                          )}
+                                        </div>
+                                      </div>
+                                    )
+                                  })}
                                 </div>
                               )}
                             </div>
@@ -589,11 +663,15 @@ export const ClubCarpoolHubPage: React.FC = () => {
                                 onClick={() => handleQuickJoinCar(car.entry_id)}
                                 className="w-full py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-black transition disabled:opacity-50"
                               >
-                                Apuntar-me a aquest cotxe
+                                Sol·licitar plaça en aquest cotxe
                               </button>
                             )}
                             {isPassengerHere && (
-                              <p className="text-[11px] font-black text-indigo-700">✓ Hi vas com a passatger</p>
+                              <p className={`text-[11px] font-black ${detail.meu_estat?.estat_solicitud === 'pendent' ? 'text-amber-700' : 'text-indigo-700'}`}>
+                                {detail.meu_estat?.estat_solicitud === 'pendent'
+                                  ? '⏳ Sol·licitud enviada (esperant resposta del conductor)'
+                                  : '✓ Hi vas com a passatger confirmat'}
+                              </p>
                             )}
                           </div>
                         )
@@ -628,11 +706,22 @@ export const ClubCarpoolHubPage: React.FC = () => {
                                 </span>
                               )}
                             </p>
-                            {p.alerta_sense_cotxe && (
-                              <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 text-[10px] font-black">
-                                Conductor baixa!
-                              </span>
-                            )}
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {p.usuari_id && p.usuari_id !== user?.id && (
+                                <Link
+                                  to={`/missatges?to=${p.usuari_id}`}
+                                  title={`Enviar missatge a ${p.nom}`}
+                                  className="px-2 py-0.5 rounded-lg bg-white hover:bg-indigo-50 border border-amber-300 text-indigo-700 text-[11px] font-bold inline-flex items-center gap-1"
+                                >
+                                  <MessageSquare className="w-3 h-3" />
+                                </Link>
+                              )}
+                              {p.alerta_sense_cotxe && (
+                                <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 text-[10px] font-black">
+                                  Conductor baixa!
+                                </span>
+                              )}
+                            </div>
                           </div>
 
                           <p className="text-[11px] font-extrabold text-amber-900">

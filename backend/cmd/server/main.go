@@ -19,6 +19,7 @@ import (
 	"trainee-backend/internal/middleware"
 	"trainee-backend/internal/store"
 	"trainee-backend/internal/uploader"
+	"trainee-backend/internal/webpush"
 	"trainee-backend/migrations"
 )
 
@@ -111,6 +112,15 @@ func main() {
 	academiaHandler := handlers.NewAcademiaHandler(s, fileUploader)
 	clubSortidesHandler := handlers.NewClubSortidesHandler(s, fileUploader, mailService, cfg.FrontendURL)
 	clubCarpoolHandler := handlers.NewClubCarpoolHandler(s)
+
+	pushService, err := webpush.NewService(ctx, s, cfg.VAPIDPublicKey, cfg.VAPIDPrivateKey, cfg.VAPIDSubject)
+	if err != nil {
+		log.Printf("⚠️ Avís: No s'ha pogut inicialitzar el servei Web Push: %v", err)
+	}
+	missatgesHandler := handlers.NewMissatgesHandler(s, mailService, pushService, cfg.FrontendURL)
+	clubSortidesHandler.Notifier = missatgesHandler
+	clubCarpoolHandler.Notifier = missatgesHandler
+	h.Notifier = missatgesHandler
 
 	if cfg.Env == "production" {
 		gin.SetMode(gin.ReleaseMode)
@@ -501,6 +511,20 @@ func main() {
 	authenticated.GET("/club/carpool/:tipus/:eventId", clubCarpoolHandler.GetEventDetail)
 	authenticated.PUT("/club/carpool/:tipus/:eventId/me", clubCarpoolHandler.UpsertMyCarpool)
 	authenticated.DELETE("/club/carpool/:tipus/:eventId/me", clubCarpoolHandler.DeleteMyCarpool)
+	authenticated.POST("/club/carpool/:tipus/:eventId/solicituds/:entryId/respondre", clubCarpoolHandler.RespondCarpoolRequest)
+
+	// Missatgeria Interna i Notificacions Push (Autenticats)
+	authenticated.GET("/missatges/usuaris", missatgesHandler.SearchUsers)
+	authenticated.GET("/missatges/converses", missatgesHandler.ListConverses)
+	authenticated.GET("/missatges/unread-count", missatgesHandler.GetUnreadCount)
+	authenticated.POST("/missatges/converses", missatgesHandler.CreateOrGetConversa)
+	authenticated.GET("/missatges/converses/:id", missatgesHandler.GetConversaMessages)
+	authenticated.POST("/missatges/converses/:id/missatges", missatgesHandler.SendMessage)
+	authenticated.GET("/push/vapid-public-key", missatgesHandler.GetVAPIDPublicKey)
+	authenticated.GET("/push/subscriptions", missatgesHandler.ListPushSubscriptions)
+	authenticated.POST("/push/subscriptions", missatgesHandler.UpsertPushSubscription)
+	authenticated.DELETE("/push/subscriptions", missatgesHandler.DeletePushSubscription)
+	authenticated.POST("/push/test", missatgesHandler.SendTestPush)
 
 	clubGestioRoutes := api.Group("/club/gestio")
 	clubGestioRoutes.Use(middleware.JWTAuth(cfg.JWTSecret), middleware.RequireConsent(s, "v1.0"), middleware.RequireRole("entrenador"))

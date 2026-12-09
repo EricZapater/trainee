@@ -39,13 +39,16 @@ import {
   Compass,
   Flame,
   Car,
-  HardDrive
+  HardDrive,
+  MessageSquare
 } from 'lucide-react'
+import { getUnreadMessagesCount } from '../api/missatges'
 
 export const Navbar: React.FC = () => {
   const { user, isAuthenticated, isEntrenador, isAtleta, isAdmin, hasFinanceAccess, hasAcademiaEditAccess, logout } = useAuth()
   const [mobileOpen, setMobileOpen] = useState(false)
   const [openDropdown, setOpenDropdown] = useState<string | null>(null)
+  const [unreadMessages, setUnreadMessages] = useState<number>(0)
   
   const navRef = useRef<HTMLDivElement>(null)
   const navigate = useNavigate()
@@ -62,11 +65,28 @@ export const Navbar: React.FC = () => {
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [])
 
-  // Close menus on route change
+  // Close menus on route change + refresh unread messages count
   useEffect(() => {
     setOpenDropdown(null)
     setMobileOpen(false)
-  }, [location.pathname])
+    if (!isAuthenticated) return
+    getUnreadMessagesCount()
+      .then(setUnreadMessages)
+      .catch(() => {})
+  }, [location.pathname, isAuthenticated])
+
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setUnreadMessages(0)
+      return
+    }
+    const timer = window.setInterval(() => {
+      getUnreadMessagesCount()
+        .then(setUnreadMessages)
+        .catch(() => {})
+    }, 30000)
+    return () => window.clearInterval(timer)
+  }, [isAuthenticated])
 
   if (!isAuthenticated) return null
 
@@ -351,6 +371,26 @@ export const Navbar: React.FC = () => {
                     <p className="font-bold text-text-primary leading-tight">Bústia de Feedback</p>
                     <p className="text-[11px] text-text-muted mt-0.5">Bugs i peticions de millora</p>
                   </div>
+                </Link>
+
+                <Link
+                  to="/missatges"
+                  className={`px-3 py-2.5 rounded-xl flex items-center justify-between gap-2.5 transition-colors ${
+                    isActive('/missatges') ? 'bg-brand-50 text-brand-600 font-bold' : 'text-text-secondary hover:bg-bg-hover hover:text-text-primary'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5">
+                    <MessageSquare className="w-4 h-4 text-brand-500" />
+                    <div>
+                      <p className="font-bold text-text-primary leading-tight">Missatges Interns</p>
+                      <p className="text-[11px] text-text-muted mt-0.5">Xat directe i sol·licituds de cotxe</p>
+                    </div>
+                  </div>
+                  {unreadMessages > 0 && (
+                    <span className="px-2 py-0.5 rounded-full bg-brand-500 text-white text-[10px] font-black">
+                      {unreadMessages}
+                    </span>
+                  )}
                 </Link>
               </div>
             )}
@@ -724,7 +764,23 @@ export const Navbar: React.FC = () => {
         </nav>
 
         {/* User Profile & Actions */}
-        <div className="hidden lg:flex items-center gap-3">
+        <div className="hidden lg:flex items-center gap-2">
+          <Link
+            to="/missatges"
+            title="Missatgeria Interna"
+            className={`relative p-2 rounded-xl transition-colors ${
+              isActive('/missatges')
+                ? 'bg-brand-50 text-brand-600'
+                : 'text-text-secondary hover:text-brand-500 hover:bg-brand-50'
+            }`}
+          >
+            <MessageSquare className="w-4 h-4" />
+            {unreadMessages > 0 && (
+              <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-black flex items-center justify-center shadow-xs">
+                {unreadMessages > 99 ? '99+' : unreadMessages}
+              </span>
+            )}
+          </Link>
           <Link
             to="/perfil"
             className={`flex items-center gap-2 pl-3 py-1 pr-2.5 rounded-xl border border-transparent hover:border-brand-200 hover:bg-brand-50/50 transition-all ${
@@ -749,13 +805,29 @@ export const Navbar: React.FC = () => {
           </button>
         </div>
 
-        {/* Mobile menu button */}
-        <button 
-          onClick={() => setMobileOpen(!mobileOpen)}
-          className="lg:hidden p-2 text-text-secondary hover:bg-bg-hover rounded-xl"
-        >
-          {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-        </button>
+        {/* Mobile messaging shortcut + menu button */}
+        <div className="lg:hidden flex items-center gap-1.5">
+          <Link
+            to="/missatges"
+            title="Missatges"
+            className={`relative p-2 rounded-xl ${
+              isActive('/missatges') ? 'bg-brand-50 text-brand-600' : 'text-text-secondary hover:bg-bg-hover'
+            }`}
+          >
+            <MessageSquare className="w-5 h-5" />
+            {unreadMessages > 0 && (
+              <span className="absolute -top-0.5 -right-0.5 min-w-[17px] h-[17px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-black flex items-center justify-center">
+                {unreadMessages > 99 ? '99+' : unreadMessages}
+              </span>
+            )}
+          </Link>
+          <button
+            onClick={() => setMobileOpen(!mobileOpen)}
+            className="p-2 text-text-secondary hover:bg-bg-hover rounded-xl"
+          >
+            {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+          </button>
+        </div>
       </div>
 
       {/* Mobile Drawer (Clean categorized layout) */}
@@ -918,6 +990,21 @@ export const Navbar: React.FC = () => {
               }`}
             >
               <Bug className="w-4 h-4 text-purple-500" /> Bústia de Feedback & Bugs
+            </Link>
+            <Link
+              to="/missatges"
+              className={`px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-between gap-2.5 transition-colors ${
+                isActive('/missatges') ? 'bg-brand-50 text-brand-600' : 'text-text-secondary hover:bg-bg-hover'
+              }`}
+            >
+              <span className="flex items-center gap-2.5">
+                <MessageSquare className="w-4 h-4 text-brand-500" /> Missatges Interns
+              </span>
+              {unreadMessages > 0 && (
+                <span className="px-2 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-black">
+                  {unreadMessages}
+                </span>
+              )}
             </Link>
           </div>
 

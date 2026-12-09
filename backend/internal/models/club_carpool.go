@@ -35,8 +35,9 @@ type ClubCarpoolCarItem struct {
 	CotxePlacesTotals int                        `json:"cotxe_places_totals"`
 	PlacesOcupades    int                        `json:"places_ocupades"`
 	PlacesLliures     int                        `json:"places_lliures"`
-	CotxeNotes        string                     `json:"cotxe_notes"`
-	Passatgers        []ClubCarpoolPassengerItem `json:"passatgers"`
+	CotxeNotes         string                     `json:"cotxe_notes"`
+	Passatgers         []ClubCarpoolPassengerItem `json:"passatgers"`
+	SolicitudsPendents int                        `json:"solicituds_pendents"`
 }
 
 type ClubCarpoolPendingItem struct {
@@ -58,6 +59,7 @@ type ClubCarpoolMyStatus struct {
 	CotxeNotes        string  `json:"cotxe_notes"`
 	CotxeEntryID      *string `json:"cotxe_entry_id"`
 	ConductorNom      string  `json:"conductor_nom,omitempty"`
+	EstatSolicitud    string  `json:"estat_solicitud,omitempty"`
 	AlertaSenseCotxe  bool    `json:"alerta_sense_cotxe"`
 }
 

@@ -348,6 +348,23 @@ type Store interface {
 	UpsertClubCarpoolEntry(ctx context.Context, tipus, eventID, usuariID string, req models.UpsertClubCarpoolRequest) (*models.ClubCarpoolEventDetail, error)
 	DeleteClubCarpoolEntry(ctx context.Context, tipus, eventID, usuariID string) error
 	AssignClubCarpoolManual(ctx context.Context, tipus, eventID, entryID string, driverEntryID *string) error
+	GetCarpoolRequestMeta(ctx context.Context, tipus, eventID, usuariID string) (*models.CarpoolRequestNotificationMeta, error)
+	RespondCarpoolRequest(ctx context.Context, tipus, eventID, entryID, actorUserID string, isCoachOrAdmin bool, accio string) (*models.CarpoolRequestNotificationMeta, error)
+
+	// Missatgeria Interna i Push Notifications
+	SearchMessagingUsers(ctx context.Context, currentUserID, query string) ([]models.MissatgeUserSummary, error)
+	GetUserNotificationContact(ctx context.Context, usuariID string) (*models.MissatgeUserSummary, error)
+	GetOrCreateConversa(ctx context.Context, user1ID, user2ID string) (*models.MissatgeConversa, error)
+	ListConversesByUser(ctx context.Context, usuariID string) ([]models.MissatgeConversa, error)
+	GetConversaMessages(ctx context.Context, conversaID, usuariID string) (*models.MissatgeConversa, []models.MissatgeItem, error)
+	CountUnreadMessages(ctx context.Context, usuariID string) (int, error)
+	HasPendingCarpoolSolicitudMessage(ctx context.Context, refEntryID, receptorID string) (bool, error)
+	CreateMissatge(ctx context.Context, emissorID, receptorID, cos, tipus, refEventTipus string, refEventID, refEntryID *string, refEstat string) (*models.MissatgeItem, error)
+	UpdateMissatgesRefEstat(ctx context.Context, refEntryID, newEstat string) error
+	UpsertPushSubscription(ctx context.Context, usuariID string, req models.UpsertPushSubscriptionRequest) error
+	DeletePushSubscription(ctx context.Context, usuariID, endpoint string) error
+	DeletePushSubscriptionByEndpoint(ctx context.Context, endpoint string) error
+	ListPushSubscriptionsByUser(ctx context.Context, usuariID string) ([]models.PushSubscription, error)
 }
 
 

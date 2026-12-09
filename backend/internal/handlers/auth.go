@@ -19,6 +19,7 @@ type Handler struct {
 	JWTSecret   string
 	Uploader    *uploader.Uploader
 	FrontendURL string
+	Notifier    *MissatgesHandler
 }
 
 func NewHandler(s store.Store, m mailer.Mailer, jwtSecret string, u *uploader.Uploader, frontendURL string) *Handler {
