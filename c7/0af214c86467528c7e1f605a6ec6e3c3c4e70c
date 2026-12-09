@@ -1,0 +1,28 @@
+backend/cmd/server/main.go
+  h_42175f19913982 328
+backend/internal/handlers/admin.go
+  h_42175f19913982 107-122
+backend/internal/models/models.go
+  h_42175f19913982 18
+backend/internal/store/store.go
+  h_42175f19913982 22
+backend/internal/store/usuaris.go
+  h_42175f19913982 110-113,123,159-172
+frontend-pre/src/api/admin.ts
+  h_42175f19913982 11,58-62
+frontend-pre/src/pages/AdminDashboardPage.tsx
+  h_42175f19913982 14-15,17,123-134,249,316-333,391-407
+frontend-pre/src/pages/AthletesManagerPage.tsx
+  h_42175f19913982 63,207-211,224-226,464-482,511,532,588-610,698-715
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "c70af214c86467528c7e1f605a6ec6e3c3c4e70c",
+  "prompts": {},
+  "humans": {
+    "h_42175f19913982": {
+      "author": "Èric Zapater <ericzm@ext.inditex.com>"
+    }
+  }
+}
