@@ -867,8 +867,14 @@ export const ClubSortidesManagerPage: React.FC = () => {
                               )}
                             </div>
                             <p className="text-text-muted">
-                              <MapPin className="w-3 h-3 inline" /> {p.poblacio || '—'} · 📞 {p.telefon || '—'}
+                              <MapPin className="w-3 h-3 inline" /> Busca cotxe des de:{' '}
+                              <strong className="text-amber-950">{p.cotxe_origen || p.poblacio || '—'}</strong> · 📞 {p.telefon || '—'}
                             </p>
+                            {p.cotxe_notes && (
+                              <p className="text-[11px] text-amber-800 bg-amber-50/70 px-2 py-1 rounded-lg">
+                                {p.cotxe_notes}
+                              </p>
+                            )}
                             {coordData.cotxes.some(c => c.lliures > 0) && (
                               <select
                                 defaultValue=""

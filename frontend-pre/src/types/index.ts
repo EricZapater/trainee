@@ -108,6 +108,20 @@ export interface WellnessData {
   wellness_status?: 'optim' | 'moderat' | 'alerta'
 }
 
+export interface TeamCompetitionModalitat {
+  id: string
+  team_competition_id: string
+  nom: string
+  color_hex: string
+  distancia_km: number
+  desnivell_positiu: number
+  gpx_r2_key?: string
+  gpx_url?: string
+  enllac_extern?: string
+  ordre: number
+  total_inscrits: number
+}
+
 export interface EsdevenimentEquip {
   id: string
   nom: string
@@ -126,6 +140,10 @@ export interface EsdevenimentEquip {
   web_oficial?: string
   notes_equip?: string
   creat_per?: string
+  modalitats?: TeamCompetitionModalitat[]
+  carpool_cotxes_count?: number
+  carpool_places_lliures?: number
+  carpool_pendents_count?: number
   total_inscrits?: number
   total_publics?: number
   participants_count?: number
@@ -134,25 +152,38 @@ export interface EsdevenimentEquip {
     estat?: string
     objectiu?: string
     tipus_objectiu?: string
+    modalitat_id?: string | null
+    modalitat_nom?: string
+    modalitat_color?: string
     disposa_cotxe?: boolean
     comparteix_transport?: boolean
     ciutat_origen?: string
     ciutat_origen_transport?: string
+    transport_tipus?: string
+    cotxe_origen?: string
+    conductor_nom?: string
     kms?: number
     privacitat?: string
     es_privada?: boolean
   }
   atletes?: {
     atleta_id: string
+    usuari_id?: string
     nom: string
     cognoms?: string
     tipus_objectiu?: string
     objectiu?: string
+    modalitat_id?: string | null
+    modalitat_nom?: string
+    modalitat_color?: string
     kms?: number
     comparteix_transport?: boolean
     disposa_cotxe?: boolean
     ciutat_origen_transport?: string
     ciutat_origen?: string
+    transport_tipus?: string
+    cotxe_origen?: string
+    conductor_nom?: string
     es_privada?: boolean
     privacitat?: string
   }[]

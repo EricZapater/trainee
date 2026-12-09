@@ -253,7 +253,8 @@ func (s *PostgresStore) buildClubSortidaDetail(ctx context.Context, sortida *mod
 
 	// 2. Participants resumits públicament (Nom curt + modalitat + opció transport)
 	partRows, err := s.pool.Query(ctx, `
-		SELECT i.nom, i.cognoms, i.tipus, i.modalitat_id::text, COALESCE(m.nom, ''), i.transport_tipus, i.poblacio
+		SELECT i.nom, i.cognoms, i.tipus, i.modalitat_id::text, COALESCE(m.nom, ''), i.transport_tipus, i.poblacio,
+		       i.cotxe_origen, i.cotxe_notes
 		FROM club_sortida_inscripcions i
 		LEFT JOIN club_sortida_modalitats m ON m.id = i.modalitat_id
 		WHERE i.sortida_id = $1 AND i.estat = 'confirmat'
@@ -263,9 +264,9 @@ func (s *PostgresStore) buildClubSortidaDetail(ctx context.Context, sortida *mod
 		return nil, err
 	}
 	for partRows.Next() {
-		var nom, cognoms, tipus, modNom, transp, pob string
+		var nom, cognoms, tipus, modNom, transp, pob, cOrigen, cNotes string
 		var modID *string
-		if err := partRows.Scan(&nom, &cognoms, &tipus, &modID, &modNom, &transp, &pob); err != nil {
+		if err := partRows.Scan(&nom, &cognoms, &tipus, &modID, &modNom, &transp, &pob, &cOrigen, &cNotes); err != nil {
 			partRows.Close()
 			return nil, err
 		}
@@ -276,6 +277,8 @@ func (s *PostgresStore) buildClubSortidaDetail(ctx context.Context, sortida *mod
 			ModalitatNom:   modNom,
 			TransportTipus: transp,
 			Poblacio:       pob,
+			CotxeOrigen:    cOrigen,
+			CotxeNotes:     cNotes,
 		})
 	}
 	partRows.Close()
@@ -723,7 +726,15 @@ func (s *PostgresStore) applyRegistrationWithCarpoolTx(
 		cf.CotxePlacesTotals = 0
 		cf.CotxeNotes = ""
 
-	default: // 'propi' o 'pendent_cotxe'
+	case "pendent_cotxe":
+		if strings.TrimSpace(cf.CotxeOrigen) == "" {
+			cf.CotxeOrigen = strings.TrimSpace(poblacio)
+		}
+		cf.CotxeHora = ""
+		cf.CotxePlacesTotals = 0
+		cf.CotxeInscripcioID = nil
+
+	default: // 'propi'
 		cf.CotxeOrigen = ""
 		cf.CotxeHora = ""
 		cf.CotxePlacesTotals = 0

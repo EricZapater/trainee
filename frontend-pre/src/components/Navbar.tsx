@@ -84,7 +84,7 @@ export const Navbar: React.FC = () => {
 
   const trainingPaths = ['/calendar', '/wellness', '/nutricio', '/perfil', '/factures']
   const racesPaths = ['/competicions/atleta', '/team-races']
-  const clubPaths = ['/club/sortides', '/club/sortides/gestio', '/club/externs', '/anuncis', '/material', '/feedback']
+  const clubPaths = ['/club/sortides', '/club/sortides/gestio', '/club/externs', '/club/cotxes', '/anuncis', '/material', '/feedback']
   const planningPaths = ['/planning', '/competicions/entrenador', '/tests', '/weeks']
   const coachPaths = ['/dashboard', '/atletes', '/nutricio', '/entrenador/forms', '/forms']
   const adminPaths = ['/admin', '/admin/sync-facturacio', '/admin/r2-storage', '/activitats', '/forms', '/settings', '/logs']
@@ -267,6 +267,19 @@ export const Navbar: React.FC = () => {
                   <div>
                     <p className="font-bold text-text-primary leading-tight">Sortides del Club</p>
                     <p className="text-[11px] text-text-muted mt-0.5">Tracks GPX, cotxes i àlbum de fotos</p>
+                  </div>
+                </Link>
+
+                <Link
+                  to="/club/cotxes"
+                  className={`px-3 py-2.5 rounded-xl flex items-center gap-2.5 transition-colors ${
+                    isActive('/club/cotxes') ? 'bg-brand-50 text-brand-600 font-bold' : 'text-text-secondary hover:bg-bg-hover hover:text-text-primary'
+                  }`}
+                >
+                  <Car className="w-4 h-4 text-indigo-600" />
+                  <div>
+                    <p className="font-bold text-text-primary leading-tight">Compartir Cotxe</p>
+                    <p className="text-[11px] text-text-muted mt-0.5">Sortides, curses i training camps</p>
                   </div>
                 </Link>
 
@@ -853,6 +866,14 @@ export const Navbar: React.FC = () => {
               }`}
             >
               <Compass className="w-4 h-4 text-brand-500" /> Sortides del Club
+            </Link>
+            <Link
+              to="/club/cotxes"
+              className={`px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-2.5 transition-colors ${
+                isActive('/club/cotxes') ? 'bg-brand-50 text-brand-600' : 'text-text-secondary hover:bg-bg-hover'
+              }`}
+            >
+              <Car className="w-4 h-4 text-indigo-600" /> Compartir Cotxe
             </Link>
             {(isEntrenador || isAdmin) && (
               <>

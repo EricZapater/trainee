@@ -1,10 +1,20 @@
 import React from 'react'
 import { Car, UserCheck, Clock, MapPin } from 'lucide-react'
-import type { ClubCarPublicSummary } from '../api/clubSortides'
+
+interface ClubCarpoolOption {
+  inscripcio_id: string
+  nom_curt: string
+  cotxe_origen: string
+  cotxe_hora: string
+  cotxe_places_totals: number
+  places_lliures: number
+  cotxe_notes: string
+}
 
 interface ClubCarpoolSelectorProps {
-  cotxes: ClubCarPublicSummary[]
+  cotxes: ClubCarpoolOption[]
   myInscripcioId?: string | null
+  eventLabel?: string
   transportTipus: 'propi' | 'ofereix_cotxe' | 'passatger' | 'pendent_cotxe'
   onChangeTransportTipus: (t: 'propi' | 'ofereix_cotxe' | 'passatger' | 'pendent_cotxe') => void
   cotxeOrigen: string
@@ -22,6 +32,7 @@ interface ClubCarpoolSelectorProps {
 export const ClubCarpoolSelector: React.FC<ClubCarpoolSelectorProps> = ({
   cotxes,
   myInscripcioId,
+  eventLabel = 'sortida',
   transportTipus,
   onChangeTransportTipus,
   cotxeOrigen,
@@ -155,14 +166,14 @@ export const ClubCarpoolSelector: React.FC<ClubCarpoolSelectorProps> = ({
 
       {/* Subpanel: Busco plaça en un cotxe o Pendent */}
       {buscoMode && (
-        <div className="p-3.5 rounded-2xl bg-indigo-50/70 border border-indigo-200 space-y-2 text-xs">
+        <div className="p-3.5 rounded-2xl bg-indigo-50/70 border border-indigo-200 space-y-2.5 text-xs">
           <p className="text-[11px] font-bold text-indigo-950">
-            Cotxes oferts a la sortida (les dades de contacte són privades i les coordina l’equip del club):
+            Cotxes oferts a la {eventLabel} (o indica des d’on busques cotxe perquè algú t’hi pugui encabir):
           </p>
 
           {otherCars.length === 0 ? (
             <p className="text-[11px] text-indigo-700 italic">
-              Encara no hi ha cap cotxe ofert. Pots marcar «Pendent d'assignar» i t'avisarem quan n'entri un!
+              Encara no hi ha cap cotxe ofert. Indica des d’on busques cotxe i quedaràs visible per a futurs conductors!
             </p>
           ) : (
             <div className="space-y-1.5">
@@ -218,30 +229,63 @@ export const ClubCarpoolSelector: React.FC<ClubCarpoolSelectorProps> = ({
             </div>
           )}
 
-          <label
-            className={`flex items-center gap-2 p-2.5 rounded-xl border cursor-pointer transition ${
+          <div
+            className={`rounded-xl border transition ${
               transportTipus === 'pendent_cotxe'
                 ? 'bg-amber-50 border-amber-400 ring-1 ring-amber-400'
                 : 'bg-amber-50/70 border-amber-200 hover:border-amber-300'
             }`}
           >
-            <input
-              type="radio"
-              name="club_selected_car"
-              checked={transportTipus === 'pendent_cotxe'}
-              onChange={() => {
-                onChangeTransportTipus('pendent_cotxe')
-                onChangeCotxeInscripcioId(null)
-              }}
-              className="accent-amber-600 shrink-0"
-            />
-            <div>
-              <span className="font-extrabold text-amber-950 block">⏳ Necessito plaça (pendent d'assignar)</span>
-              <span className="text-[11px] text-amber-800">
-                Quedaràs visible a la llista de pendents perquè l’organització o un nou conductor t’hi pugui encabir.
-              </span>
-            </div>
-          </label>
+            <label className="flex items-center gap-2 p-2.5 cursor-pointer">
+              <input
+                type="radio"
+                name="club_selected_car"
+                checked={transportTipus === 'pendent_cotxe'}
+                onChange={() => {
+                  onChangeTransportTipus('pendent_cotxe')
+                  onChangeCotxeInscripcioId(null)
+                }}
+                className="accent-amber-600 shrink-0"
+              />
+              <div>
+                <span className="font-extrabold text-amber-950 block">🔍 Busco cotxe des de... (pendent d'assignar)</span>
+                <span className="text-[11px] text-amber-800">
+                  Indica el teu punt de sortida perquè conductors i organització et vegin a la bossa de transport.
+                </span>
+              </div>
+            </label>
+
+            {transportTipus === 'pendent_cotxe' && (
+              <div className="px-3 pb-3 pt-1 grid grid-cols-1 sm:grid-cols-2 gap-2 border-t border-amber-200/70">
+                <div>
+                  <label className="block text-[11px] font-bold text-amber-950 mb-1">
+                    Des d'on busques cotxe? *
+                  </label>
+                  <div className="relative">
+                    <MapPin className="w-3.5 h-3.5 text-amber-700 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      required
+                      value={cotxeOrigen}
+                      onChange={e => onChangeCotxeOrigen(e.target.value)}
+                      placeholder="Ex: Girona, Olot, Vic..."
+                      className="w-full bg-white border border-amber-300 rounded-xl pl-8 pr-3 py-1.5 font-semibold text-slate-900"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-amber-950 mb-1">Nota opcional</label>
+                  <input
+                    type="text"
+                    value={cotxeNotes}
+                    onChange={e => onChangeCotxeNotes(e.target.value)}
+                    placeholder="Ex: Surto a partir de les 6:30h..."
+                    className="w-full bg-white border border-amber-300 rounded-xl px-2.5 py-1.5 text-slate-900"
+                  />
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       )}
     </div>

@@ -4,8 +4,7 @@ import 'leaflet/dist/leaflet.css'
 import { Download, ExternalLink, Map as MapIcon, Mountain, Loader2 } from 'lucide-react'
 import {
   getClubModalitatGPXText,
-  getPublicClubModalitatGPXText,
-  type ClubSortidaModalitat
+  getPublicClubModalitatGPXText
 } from '../api/clubSortides'
 
 interface GpxPoint {
@@ -15,8 +14,20 @@ interface GpxPoint {
   distKm: number
 }
 
+interface GpxModalitatItem {
+  id: string
+  nom: string
+  etiqueta?: string
+  color_hex?: string
+  distancia_km?: number
+  desnivell_positiu?: number
+  gpx_r2_key?: string
+  gpx_url?: string
+  enllac_extern?: string
+}
+
 interface ParsedTrack {
-  modalitat: ClubSortidaModalitat
+  modalitat: GpxModalitatItem
   color: string
   points: GpxPoint[]
   totalKm: number
@@ -95,19 +106,23 @@ function parseGPX(xmlText: string): { points: GpxPoint[]; totalKm: number; gainM
 }
 
 interface ClubGpxMapAndProfileProps {
-  sortidaId: string
-  publicToken: string
-  isPublicMode: boolean
-  isAuthenticated: boolean
-  modalitats: ClubSortidaModalitat[]
+  sortidaId?: string
+  publicToken?: string
+  isPublicMode?: boolean
+  isAuthenticated?: boolean
+  modalitats: GpxModalitatItem[]
+  customFetchGpx?: (modalitatId: string) => Promise<string>
+  emptyMessage?: string
 }
 
 export const ClubGpxMapAndProfile: React.FC<ClubGpxMapAndProfileProps> = ({
-  sortidaId,
-  publicToken,
-  isPublicMode,
-  isAuthenticated,
-  modalitats
+  sortidaId = '',
+  publicToken = '',
+  isPublicMode = false,
+  isAuthenticated = true,
+  modalitats,
+  customFetchGpx,
+  emptyMessage
 }) => {
   const [tracks, setTracks] = useState<ParsedTrack[]>([])
   const [loading, setLoading] = useState(false)
@@ -140,7 +155,9 @@ export const ClubGpxMapAndProfile: React.FC<ClubGpxMapAndProfileProps> = ({
     Promise.all(
       modalitatsWithGpx.map(async (m, idx) => {
         try {
-          const xml = effectivePublic
+          const xml = customFetchGpx
+            ? await customFetchGpx(m.id)
+            : effectivePublic
             ? await getPublicClubModalitatGPXText(publicToken, m.id)
             : await getClubModalitatGPXText(sortidaId, m.id)
           const parsed = parseGPX(xml)
@@ -167,7 +184,7 @@ export const ClubGpxMapAndProfile: React.FC<ClubGpxMapAndProfileProps> = ({
     return () => {
       cancelled = true
     }
-  }, [sortidaId, publicToken, effectivePublic, modalitatsWithGpx])
+  }, [sortidaId, publicToken, effectivePublic, modalitatsWithGpx, customFetchGpx])
 
   // Inicialitzar Leaflet Map
   useEffect(() => {
@@ -330,6 +347,25 @@ export const ClubGpxMapAndProfile: React.FC<ClubGpxMapAndProfileProps> = ({
       ? `/api/public/club/sortides/${publicToken}/modalitats/${modId}/gpx`
       : `/api/club/sortides/${sortidaId}/modalitats/${modId}/gpx`
 
+  const handleDownloadCustomGpx = async (m: GpxModalitatItem) => {
+    if (!customFetchGpx) return
+    try {
+      const xml = await customFetchGpx(m.id)
+      const blob = new Blob([xml], { type: 'application/gpx+xml;charset=utf-8' })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      const cleanName = m.nom.toLowerCase().trim().replace(/\s+/g, '-') || 'track'
+      a.download = `${cleanName}.gpx`
+      document.body.appendChild(a)
+      a.click()
+      document.body.removeChild(a)
+      URL.revokeObjectURL(url)
+    } catch {
+      // Silenciós
+    }
+  }
+
   if (modalitats.length === 0) return null
 
   return (
@@ -474,7 +510,9 @@ export const ClubGpxMapAndProfile: React.FC<ClubGpxMapAndProfileProps> = ({
         </>
       ) : (
         <div className="p-4 rounded-2xl bg-slate-50 border border-dashed border-border text-xs text-text-muted text-center">
-          Encara no s’ha pujat cap fitxer <code>.gpx</code> a les modalitats d’aquesta sortida.
+          {emptyMessage || (
+            <>Encara no s’ha pujat cap fitxer <code>.gpx</code> a les modalitats d’aquesta sortida.</>
+          )}
         </div>
       )}
 
@@ -485,15 +523,27 @@ export const ClubGpxMapAndProfile: React.FC<ClubGpxMapAndProfileProps> = ({
           return (
             <div key={m.id} className="flex flex-wrap items-center gap-1.5">
               {(m.gpx_r2_key || m.gpx_url) && (
-                <a
-                  href={downloadGpxUrl(m.id)}
-                  download
-                  className="px-3 py-1.5 rounded-xl border text-xs font-extrabold inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 shadow-2xs transition"
-                  style={{ borderColor: color, color }}
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>GPX · {m.nom}</span>
-                </a>
+                customFetchGpx ? (
+                  <button
+                    type="button"
+                    onClick={() => handleDownloadCustomGpx(m)}
+                    className="px-3 py-1.5 rounded-xl border text-xs font-extrabold inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 shadow-2xs transition"
+                    style={{ borderColor: color, color }}
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>GPX · {m.nom}</span>
+                  </button>
+                ) : (
+                  <a
+                    href={downloadGpxUrl(m.id)}
+                    download
+                    className="px-3 py-1.5 rounded-xl border text-xs font-extrabold inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 shadow-2xs transition"
+                    style={{ borderColor: color, color }}
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>GPX · {m.nom}</span>
+                  </a>
+                )
               )}
               {m.enllac_extern && (
                 <a

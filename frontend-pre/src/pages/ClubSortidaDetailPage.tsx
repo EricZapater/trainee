@@ -134,6 +134,10 @@ export const ClubSortidaDetailPage: React.FC<{ isPublicMode?: boolean }> = ({ is
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!detail) return
+    if ((transportTipus === 'ofereix_cotxe' || transportTipus === 'pendent_cotxe') && !cotxeOrigen.trim()) {
+      setSubmitErr("Cal indicar des d'on surts o busques cotxe.")
+      return
+    }
     setSubmitting(true)
     setSubmitErr('')
     setSubmitMsg('')
@@ -432,6 +436,14 @@ export const ClubSortidaDetailPage: React.FC<{ isPublicMode?: boolean }> = ({ is
                     <span>{p.nom_curt}</span>
                     {p.modalitat_nom && <span className="text-[10px] text-text-muted">({p.modalitat_nom})</span>}
                     {p.transport_tipus === 'ofereix_cotxe' && <span title="Ofereix cotxe">🚗</span>}
+                    {p.transport_tipus === 'pendent_cotxe' && (
+                      <span
+                        title={p.cotxe_origen ? `Busca cotxe des de ${p.cotxe_origen}` : 'Busca cotxe'}
+                        className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold"
+                      >
+                        🔍 {p.cotxe_origen || 'Busca cotxe'}
+                      </span>
+                    )}
                   </span>
                 ))}
               </div>
@@ -456,11 +468,21 @@ export const ClubSortidaDetailPage: React.FC<{ isPublicMode?: boolean }> = ({ is
                   : `Sessió: ${user?.nom} ${user?.cognoms}`}
               </p>
             </div>
-            {detail.meva_inscripcio?.alerta_sense_cotxe && (
-              <span className="px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 text-[11px] font-black">
-                ⏳ Cotxe pendent!
-              </span>
-            )}
+            <div className="flex items-center gap-2">
+              {!effectivePublic && (
+                <Link
+                  to={`/club/cotxes?tipus=sortida&eventId=${detail.sortida.id}`}
+                  className="px-2.5 py-1 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-extrabold inline-flex items-center gap-1"
+                >
+                  <Car className="w-3.5 h-3.5" /> Cotxes
+                </Link>
+              )}
+              {detail.meva_inscripcio?.alerta_sense_cotxe && (
+                <span className="px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 text-[11px] font-black">
+                  ⏳ Cotxe pendent!
+                </span>
+              )}
+            </div>
           </div>
 
           {detail.meva_inscripcio?.alerta_sense_cotxe && (

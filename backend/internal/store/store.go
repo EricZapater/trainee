@@ -179,7 +179,9 @@ type Store interface {
 	// Team Competitions
 	ListTeamCompetitions(ctx context.Context, currentUserID string) ([]models.TeamCompetition, error)
 	CreateTeamCompetition(ctx context.Context, usuariID string, req models.CreateTeamCompetitionRequest) (*models.TeamCompetition, error)
-	DeleteTeamCompetition(ctx context.Context, teamCompetitionID, usuariID string, isCoachOrAdmin bool) error
+	UpdateTeamCompetition(ctx context.Context, compID, usuariID string, isCoachOrAdmin bool, req models.CreateTeamCompetitionRequest) (*models.TeamCompetition, []string, error)
+	GetTeamCompetitionModalitatGPXLocation(ctx context.Context, compID, modalitatID string) (r2Key string, gpxURL string, filename string, err error)
+	DeleteTeamCompetition(ctx context.Context, teamCompetitionID, usuariID string, isCoachOrAdmin bool) ([]string, error)
 	JoinTeamCompetition(ctx context.Context, teamCompetitionID, usuariID string, req models.JoinTeamCompetitionRequest) error
 	LeaveTeamCompetition(ctx context.Context, teamCompetitionID, usuariID string) error
 
@@ -339,6 +341,13 @@ type Store interface {
 	DeleteClubSortidaFotosBatch(ctx context.Context, sortidaID string, fotoIDs []string, deleteAll bool) ([]string, error)
 	ListClubExterns(ctx context.Context, onlyOptIn bool, captatFilter *bool, query string) ([]models.ClubContacteExtern, error)
 	UpdateClubExtern(ctx context.Context, id string, req models.UpdateClubExternRequest) (*models.ClubContacteExtern, error)
+
+	// Mòdul Unificat Club · Compartir Cotxe
+	ListClubCarpoolEvents(ctx context.Context, usuariID, filterTipus string) ([]models.ClubCarpoolEventItem, error)
+	GetClubCarpoolEventDetail(ctx context.Context, tipus, eventID, usuariID string) (*models.ClubCarpoolEventDetail, error)
+	UpsertClubCarpoolEntry(ctx context.Context, tipus, eventID, usuariID string, req models.UpsertClubCarpoolRequest) (*models.ClubCarpoolEventDetail, error)
+	DeleteClubCarpoolEntry(ctx context.Context, tipus, eventID, usuariID string) error
+	AssignClubCarpoolManual(ctx context.Context, tipus, eventID, entryID string, driverEntryID *string) error
 }
 
 

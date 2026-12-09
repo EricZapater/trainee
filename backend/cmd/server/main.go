@@ -110,6 +110,7 @@ func main() {
 	financesHandler := handlers.NewFinancesHandler(s, fileUploader, mailService)
 	academiaHandler := handlers.NewAcademiaHandler(s, fileUploader)
 	clubSortidesHandler := handlers.NewClubSortidesHandler(s, fileUploader, mailService, cfg.FrontendURL)
+	clubCarpoolHandler := handlers.NewClubCarpoolHandler(s)
 
 	if cfg.Env == "production" {
 		gin.SetMode(gin.ReleaseMode)
@@ -194,10 +195,12 @@ func main() {
 		// Curses d'Equip / Team Race Hub (Autenticats)
 		authenticated.GET("/competicions/equip", h.ListTeamCompetitions)
 		authenticated.POST("/competicions/equip", h.CreateTeamCompetition)
+		authenticated.PUT("/competicions/equip/:id", h.UpdateTeamCompetition)
 		authenticated.DELETE("/competicions/equip/:id", h.DeleteTeamCompetition)
 		authenticated.POST("/competicions/equip/:id/join", h.JoinTeamCompetition)
 		authenticated.DELETE("/competicions/equip/:id/leave", h.LeaveTeamCompetition)
 		authenticated.POST("/competicions/equip/upload-gpx", h.UploadTeamCompetitionGPX)
+		authenticated.GET("/competicions/equip/:id/modalitats/:modalitatId/gpx", h.GetTeamCompetitionModalitatGPX)
 
 		// Material Catàleg i Comandes (Autenticats)
 		authenticated.GET("/material/productes", h.ListMaterialProductes)
@@ -493,6 +496,12 @@ func main() {
 	authenticated.POST("/club/sortides/:id/fotos", clubSortidesHandler.AddFotoIntern)
 	authenticated.DELETE("/club/sortides/:id/fotos/:fotoId", clubSortidesHandler.DeleteFotoIntern)
 
+	// Mòdul Unificat Club · Compartir Cotxe
+	authenticated.GET("/club/carpool/events", clubCarpoolHandler.ListEvents)
+	authenticated.GET("/club/carpool/:tipus/:eventId", clubCarpoolHandler.GetEventDetail)
+	authenticated.PUT("/club/carpool/:tipus/:eventId/me", clubCarpoolHandler.UpsertMyCarpool)
+	authenticated.DELETE("/club/carpool/:tipus/:eventId/me", clubCarpoolHandler.DeleteMyCarpool)
+
 	clubGestioRoutes := api.Group("/club/gestio")
 	clubGestioRoutes.Use(middleware.JWTAuth(cfg.JWTSecret), middleware.RequireConsent(s, "v1.0"), middleware.RequireRole("entrenador"))
 	{
@@ -503,6 +512,7 @@ func main() {
 		clubGestioRoutes.POST("/upload-r2", clubSortidesHandler.UploadGestioAssetR2)
 		clubGestioRoutes.GET("/sortides/:id/coordinacio", clubSortidesHandler.GetCoordinacio)
 		clubGestioRoutes.PATCH("/inscripcions/:inscripcioId/assignar-cotxe", clubSortidesHandler.AssignarCotxeManual)
+		clubGestioRoutes.PATCH("/carpool/:tipus/:eventId/assignar/:entryId", clubCarpoolHandler.AssignManual)
 		clubGestioRoutes.GET("/externs", clubSortidesHandler.ListExterns)
 		clubGestioRoutes.PATCH("/externs/:externId", clubSortidesHandler.UpdateExtern)
 		clubGestioRoutes.GET("/externs/export-csv", clubSortidesHandler.ExportExternsCSV)

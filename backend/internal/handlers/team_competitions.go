@@ -2,8 +2,10 @@ package handlers
 
 import (
 	"fmt"
+	"io"
 	"net/http"
 	"path/filepath"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"trainee-backend/internal/models"
@@ -47,6 +49,43 @@ func (h *Handler) CreateTeamCompetition(c *gin.Context) {
 	c.JSON(http.StatusCreated, comp)
 }
 
+func (h *Handler) UpdateTeamCompetition(c *gin.Context) {
+	usuariID := c.GetString("user_id")
+	compID := c.Param("id")
+	rol := c.GetString("rol")
+	if rol == "" {
+		rol = c.GetString("user_rol")
+	}
+	isCoachOrAdmin := rol == "entrenador" || rol == "admin"
+
+	var req models.CreateTeamCompetitionRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	if req.Nom == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "el nom de la cursa és obligatori"})
+		return
+	}
+	if req.DataInici == "" && req.Data == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "la data de la cursa és obligatòria"})
+		return
+	}
+
+	comp, removedKeys, err := h.Store.UpdateTeamCompetition(c.Request.Context(), compID, usuariID, isCoachOrAdmin, req)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	if h.Uploader != nil {
+		for _, k := range removedKeys {
+			_ = h.Uploader.DeleteR2Object(c.Request.Context(), k, "")
+		}
+	}
+
+	c.JSON(http.StatusOK, comp)
+}
+
 func (h *Handler) DeleteTeamCompetition(c *gin.Context) {
 	usuariID := c.GetString("user_id")
 	compID := c.Param("id")
@@ -56,9 +95,15 @@ func (h *Handler) DeleteTeamCompetition(c *gin.Context) {
 	}
 	isCoachOrAdmin := rol == "entrenador" || rol == "admin"
 
-	if err := h.Store.DeleteTeamCompetition(c.Request.Context(), compID, usuariID, isCoachOrAdmin); err != nil {
+	keys, err := h.Store.DeleteTeamCompetition(c.Request.Context(), compID, usuariID, isCoachOrAdmin)
+	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "error eliminant cursa d'equip: " + err.Error()})
 		return
+	}
+	if h.Uploader != nil {
+		for _, k := range keys {
+			_ = h.Uploader.DeleteR2Object(c.Request.Context(), k, "")
+		}
 	}
 
 	c.JSON(http.StatusOK, gin.H{"status": "ok"})
@@ -75,7 +120,7 @@ func (h *Handler) JoinTeamCompetition(c *gin.Context) {
 	}
 
 	if err := h.Store.JoinTeamCompetition(c.Request.Context(), compID, usuariID, req); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "error registrant inscripció: " + err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 
@@ -101,17 +146,58 @@ func (h *Handler) UploadTeamCompetitionGPX(c *gin.Context) {
 		return
 	}
 
-	ext := filepath.Ext(file.Filename)
+	ext := strings.ToLower(filepath.Ext(file.Filename))
 	if ext != ".gpx" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "només s'accepten fitxers .gpx"})
 		return
 	}
 
-	url, err := h.Uploader.UploadFile(c.Request.Context(), file, "gpx")
+	r2Key, finalURL, err := h.Uploader.UploadAssetR2(c.Request.Context(), file, "team-races/gpx")
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("error pujant fitxer gpx: %v", err)})
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{"url": url})
+	c.JSON(http.StatusOK, gin.H{
+		"url":      finalURL,
+		"r2_key":   r2Key,
+		"filename": file.Filename,
+	})
+}
+
+func (h *Handler) GetTeamCompetitionModalitatGPX(c *gin.Context) {
+	r2Key, gpxURL, filename, err := h.Store.GetTeamCompetitionModalitatGPXLocation(
+		c.Request.Context(),
+		c.Param("id"),
+		c.Param("modalitatId"),
+	)
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+		return
+	}
+
+	if h.Uploader != nil && (r2Key != "" || strings.HasPrefix(gpxURL, "/api/uploads/")) {
+		data, _, errRead := h.Uploader.GetR2ObjectBytes(c.Request.Context(), r2Key, gpxURL)
+		if errRead == nil && len(data) > 0 {
+			c.Header("Content-Disposition", fmt.Sprintf("inline; filename=%q", filename))
+			c.Data(http.StatusOK, "application/gpx+xml; charset=utf-8", data)
+			return
+		}
+	}
+
+	if strings.HasPrefix(gpxURL, "http://") || strings.HasPrefix(gpxURL, "https://") {
+		resp, errHTTP := http.Get(gpxURL)
+		if errHTTP == nil {
+			defer resp.Body.Close()
+			if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+				body, errB := io.ReadAll(io.LimitReader(resp.Body, 25*1024*1024))
+				if errB == nil {
+					c.Header("Content-Disposition", fmt.Sprintf("inline; filename=%q", filename))
+					c.Data(http.StatusOK, "application/gpx+xml; charset=utf-8", body)
+					return
+				}
+			}
+		}
+	}
+	c.JSON(http.StatusNotFound, gin.H{"error": "fitxer GPX no disponible"})
 }

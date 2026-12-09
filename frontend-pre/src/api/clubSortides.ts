@@ -61,6 +61,8 @@ export interface ClubParticipantPublicSummary {
   modalitat_nom: string
   transport_tipus: 'propi' | 'ofereix_cotxe' | 'passatger' | 'pendent_cotxe'
   poblacio: string
+  cotxe_origen?: string
+  cotxe_notes?: string
 }
 
 export interface ClubSortidaInscripcio {

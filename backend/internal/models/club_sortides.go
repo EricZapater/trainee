@@ -63,6 +63,8 @@ type ClubParticipantPublicSummary struct {
 	ModalitatNom   string  `json:"modalitat_nom"`
 	TransportTipus string  `json:"transport_tipus"`
 	Poblacio       string  `json:"poblacio"`
+	CotxeOrigen    string  `json:"cotxe_origen"`
+	CotxeNotes     string  `json:"cotxe_notes"`
 }
 
 type ClubSortidaInscripcio struct {
