@@ -353,23 +353,33 @@ export const ClubCarpoolHubPage: React.FC = () => {
                   <button
                     key={`${ev.tipus}-${ev.event_id}`}
                     type="button"
+                    aria-pressed={selected}
                     onClick={() => selectEvent(ev)}
-                    className={`w-full text-left glass-card p-3.5 transition border-2 space-y-2 ${
+                    className={`w-full text-left rounded-2xl p-3.5 transition-all space-y-2 relative ${
                       selected
-                        ? 'border-brand-500 ring-2 ring-brand-500/15 bg-bg-surface'
-                        : 'border-transparent hover:border-border'
+                        ? 'bg-brand-50 border-2 border-brand-500 border-l-[5px] border-l-brand-600 shadow-md ring-2 ring-brand-500/20'
+                        : 'bg-white/85 hover:bg-white border border-border hover:border-slate-300 shadow-xs opacity-90 hover:opacity-100'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
                       <span className={`px-2 py-0.5 rounded-full text-[10px] font-black border ${badge.badgeClass}`}>
                         {badge.label}
                       </span>
-                      <span className="text-[11px] font-bold text-text-muted">
-                        {new Date(ev.data_hora).toLocaleDateString('ca-ES', { day: 'numeric', month: 'short' })}
-                      </span>
+                      <div className="flex items-center gap-1.5">
+                        {selected && (
+                          <span className="bg-brand-600 text-white text-[10px] font-black px-2 py-0.5 rounded-full">
+                            Actiu
+                          </span>
+                        )}
+                        <span className="text-[11px] font-bold text-text-muted">
+                          {new Date(ev.data_hora).toLocaleDateString('ca-ES', { day: 'numeric', month: 'short' })}
+                        </span>
+                      </div>
                     </div>
 
-                    <p className="text-sm font-black text-text-primary leading-snug">{ev.titol}</p>
+                    <p className={`text-sm font-black leading-snug ${selected ? 'text-brand-900' : 'text-text-primary'}`}>
+                      {ev.titol}
+                    </p>
                     {ev.ubicacio && (
                       <p className="text-[11px] text-text-muted flex items-center gap-1 truncate">
                         <MapPin className="w-3 h-3 shrink-0" /> {ev.ubicacio}
