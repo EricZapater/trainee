@@ -469,6 +469,31 @@ func (s *PostgresStore) GetFinLiquidacioEntrenadors(ctx context.Context, mes, mo
 		return g
 	}
 
+	// 0B. Carregar repartiments % de Training Camps per entrenador
+	type campSplitEntry struct {
+		entrenadorID  string
+		entrenadorNom string
+		campTitol     string
+		percentatge   float64
+	}
+	campSplits := map[string][]campSplitEntry{}
+	if rowsCS, errCS := s.pool.Query(ctx, `
+		SELECT ce.training_camp_id::text, ce.entrenador_id::text, en.nom, tc.titol, ce.percentatge::float8
+		FROM club_training_camp_entrenadors ce
+		JOIN entrenadors en ON en.id = ce.entrenador_id
+		JOIN club_training_camps tc ON tc.id = ce.training_camp_id
+		ORDER BY ce.percentatge DESC
+	`); errCS == nil {
+		for rowsCS.Next() {
+			var campID string
+			var ent campSplitEntry
+			if rowsCS.Scan(&campID, &ent.entrenadorID, &ent.entrenadorNom, &ent.campTitol, &ent.percentatge) == nil {
+				campSplits[campID] = append(campSplits[campID], ent)
+			}
+		}
+		rowsCS.Close()
+	}
+
 	// Accumulator per regla de comissió (sobre import cobrat i previsió sobre venut!)
 	type ruleVolumeAcc struct {
 		venutTotal  float64
@@ -492,7 +517,7 @@ func (s *PostgresStore) GetFinLiquidacioEntrenadors(ctx context.Context, mes, mo
 		       fv.estat_cobrament,
 		       COALESCE(fv.liquidada, FALSE),
 		       fv.base_imposable::float8, fv.total_factura::float8, fv.import_cobrat::float8, fv.import_pendent::float8,
-		       en.id::text, en.nom
+		       en.id::text, en.nom, fv.training_camp_id::text
 		FROM fin_factures_venda fv
 		JOIN fin_unitats_negoci un ON un.id = fv.unitat_negoci_id
 		LEFT JOIN fin_articles ar ON ar.id = fv.article_id
@@ -535,9 +560,9 @@ func (s *PostgresStore) GetFinLiquidacioEntrenadors(ctx context.Context, mes, mo
 	for rowsV.Next() {
 		var unID, artNom, estatCob string
 		var unComiss, isComiss, isLiq bool
-		var artID, cID, cNom *string
+		var artID, cID, cNom, campID *string
 		var baseF, totalF, cobratTotal, pendentTotal float64
-		if err := rowsV.Scan(&unID, &unComiss, &artID, &artNom, &isComiss, &estatCob, &isLiq, &baseF, &totalF, &cobratTotal, &pendentTotal, &cID, &cNom); err != nil {
+		if err := rowsV.Scan(&unID, &unComiss, &artID, &artNom, &isComiss, &estatCob, &isLiq, &baseF, &totalF, &cobratTotal, &pendentTotal, &cID, &cNom, &campID); err != nil {
 			return nil, err
 		}
 
@@ -572,6 +597,62 @@ func (s *PostgresStore) GetFinLiquidacioEntrenadors(ctx context.Context, mes, mo
 		artKey := "__venda_sense_art__"
 		if artID != nil && *artID != "" {
 			artKey = *artID
+		}
+
+		if campID != nil && *campID != "" && len(campSplits[*campID]) > 0 {
+			splits := campSplits[*campID]
+			var sumPct float64
+			for _, sp := range splits {
+				sumPct += sp.percentatge
+				ratio := sp.percentatge / 100.0
+				vShare := roundCurrency(venutVal * ratio)
+				cShare := roundCurrency(cobratVal * ratio)
+				pShare := roundCurrency(pendentVal * ratio)
+				sCID := sp.entrenadorID
+				sCNom := sp.entrenadorNom
+				acc := getAcc(&sCID, &sCNom)
+				acc.row.NumFacturesVenda++
+				if isLiq {
+					acc.row.NumFacturesLiquidades++
+				}
+				acc.row.Venut += vShare
+				acc.row.Cobrat += cShare
+				label := fmt.Sprintf("Camp: %s (%.0f%%)", sp.campTitol, sp.percentatge)
+				g := getArt(acc, "camp:"+*campID, label, "venda", isComiss)
+				g.NumMoviments++
+				g.Venut += vShare
+				g.Cobrat += cShare
+				if estatCob == "impagada" {
+					acc.row.Impagat += pShare
+					g.Impagat += pShare
+				} else if estatCob != "compensada" && estatCob != "pagada" {
+					acc.row.Pendent += pShare
+					g.Pendent += pShare
+				}
+			}
+			if remPct := 100.0 - sumPct; remPct > 0.01 {
+				ratio := remPct / 100.0
+				vShare := roundCurrency(venutVal * ratio)
+				cShare := roundCurrency(cobratVal * ratio)
+				pShare := roundCurrency(pendentVal * ratio)
+				acc := getAcc(nil, nil)
+				acc.row.NumFacturesVenda++
+				acc.row.Venut += vShare
+				acc.row.Cobrat += cShare
+				label := fmt.Sprintf("Camp: %s (%.0f%%)", splits[0].campTitol, remPct)
+				g := getArt(acc, "camp:"+*campID, label, "venda", isComiss)
+				g.NumMoviments++
+				g.Venut += vShare
+				g.Cobrat += cShare
+				if estatCob == "impagada" {
+					acc.row.Impagat += pShare
+					g.Impagat += pShare
+				} else if estatCob != "compensada" && estatCob != "pagada" {
+					acc.row.Pendent += pShare
+					g.Pendent += pShare
+				}
+			}
+			continue
 		}
 
 		acc := getAcc(cID, cNom)
@@ -625,7 +706,8 @@ func (s *PostgresStore) GetFinLiquidacioEntrenadors(ctx context.Context, mes, mo
 	rowsC, err := s.pool.Query(ctx, `
 		SELECT COALESCE(c.article_id::text, '__compra_general__'),
 		       COALESCE(NULLIF(ar.nom, ''), 'Factures de Compra (General)'),
-		       c.base_imposable::float8, c.total_pagar::float8, c.entrenador_id, en.nom
+		       c.base_imposable::float8, c.total_pagar::float8, c.entrenador_id, en.nom,
+		       c.training_camp_id::text
 		FROM fin_compres c
 		LEFT JOIN fin_articles ar ON ar.id = c.article_id
 		LEFT JOIN entrenadors en ON en.id = c.entrenador_id
@@ -640,13 +722,41 @@ func (s *PostgresStore) GetFinLiquidacioEntrenadors(ctx context.Context, mes, mo
 	for rowsC.Next() {
 		var artKey, artNom string
 		var baseC, totalP float64
-		var cID, cNom *string
-		if err := rowsC.Scan(&artKey, &artNom, &baseC, &totalP, &cID, &cNom); err != nil {
+		var cID, cNom, campID *string
+		if err := rowsC.Scan(&artKey, &artNom, &baseC, &totalP, &cID, &cNom, &campID); err != nil {
 			return nil, err
 		}
 		compraVal := totalP
 		if modeCalcul == "base" {
 			compraVal = baseC
+		}
+		if campID != nil && *campID != "" && len(campSplits[*campID]) > 0 {
+			splits := campSplits[*campID]
+			var sumPct float64
+			for _, sp := range splits {
+				sumPct += sp.percentatge
+				share := roundCurrency(compraVal * (sp.percentatge / 100.0))
+				sCID := sp.entrenadorID
+				sCNom := sp.entrenadorNom
+				acc := getAcc(&sCID, &sCNom)
+				acc.row.NumCompresDespeses++
+				acc.row.CompresFactures += share
+				label := fmt.Sprintf("Camp (Compra): %s (%.0f%%)", sp.campTitol, sp.percentatge)
+				g := getArt(acc, "camp_compra:"+*campID, label, "compra", false)
+				g.NumMoviments++
+				g.Comprat += share
+			}
+			if remPct := 100.0 - sumPct; remPct > 0.01 {
+				share := roundCurrency(compraVal * (remPct / 100.0))
+				acc := getAcc(nil, nil)
+				acc.row.NumCompresDespeses++
+				acc.row.CompresFactures += share
+				label := fmt.Sprintf("Camp (Compra): %s (%.0f%%)", splits[0].campTitol, remPct)
+				g := getArt(acc, "camp_compra:"+*campID, label, "compra", false)
+				g.NumMoviments++
+				g.Comprat += share
+			}
+			continue
 		}
 		acc := getAcc(cID, cNom)
 		acc.row.NumCompresDespeses++

@@ -390,6 +390,7 @@ type UpsertFinFacturaVendaRequest struct {
 	PeriodeFi        string   `json:"periode_fi" binding:"required"`
 	NotesTresoreria  string   `json:"notes_tresoreria"`
 	EmetreDirecte    bool     `json:"emetre_directe"`
+	TrainingCampID   *string  `json:"training_camp_id,omitempty"`
 }
 
 type FinFacturaCobrament struct {
@@ -483,6 +484,7 @@ type UpsertFinCompraRequest struct {
 	DataConciliacio     *string  `json:"data_conciliacio"`
 	FitxerAdjuntPath    string   `json:"fitxer_adjunt_path"`
 	Notes               string   `json:"notes"`
+	TrainingCampID      *string  `json:"training_camp_id,omitempty"`
 }
 
 type FinDespesa struct {

@@ -112,6 +112,7 @@ func main() {
 	academiaHandler := handlers.NewAcademiaHandler(s, fileUploader)
 	clubSortidesHandler := handlers.NewClubSortidesHandler(s, fileUploader, mailService, cfg.FrontendURL)
 	clubCarpoolHandler := handlers.NewClubCarpoolHandler(s)
+	clubCampsHandler := handlers.NewClubTrainingCampsHandler(s, fileUploader, mailService, cfg.FrontendURL)
 
 	pushService, err := webpush.NewService(ctx, s, cfg.VAPIDPublicKey, cfg.VAPIDPrivateKey, cfg.VAPIDSubject)
 	if err != nil {
@@ -493,6 +494,12 @@ func main() {
 		publicRoutes.POST("/club/sortides/:token/fotos/upload", clubSortidesHandler.PublicUploadFotoDirect)
 		publicRoutes.POST("/club/sortides/:token/fotos", clubSortidesHandler.PublicAddFoto)
 		publicRoutes.DELETE("/club/sortides/:token/fotos/:fotoId", clubSortidesHandler.PublicDeleteFoto)
+
+		// Enllaços públics de Training Camps
+		publicRoutes.GET("/club/camps/:token", middleware.OptionalJWTAuth(cfg.JWTSecret), clubCampsHandler.PublicGetCamp)
+		publicRoutes.GET("/club/camps/:token/nivells/:nivellId/gpx", clubCampsHandler.PublicGetNivellGPX)
+		publicRoutes.POST("/club/camps/:token/inscriure", clubCampsHandler.PublicInscriureExtern)
+		publicRoutes.POST("/club/camps/:token/cancelar", clubCampsHandler.PublicCancelarExtern)
 	}
 
 	// Mòdul Club · Sortides Mensuals (Trainees autenticats + Backoffice Entrenadors/Admin)
@@ -505,6 +512,17 @@ func main() {
 	authenticated.POST("/club/sortides/:id/fotos/upload", clubSortidesHandler.UploadFotoDirectIntern)
 	authenticated.POST("/club/sortides/:id/fotos", clubSortidesHandler.AddFotoIntern)
 	authenticated.DELETE("/club/sortides/:id/fotos/:fotoId", clubSortidesHandler.DeleteFotoIntern)
+
+	// Mòdul Club · Training Camps
+	authenticated.GET("/club/camps", clubCampsHandler.ListCamps)
+	authenticated.GET("/club/camps/:id", clubCampsHandler.GetCamp)
+	authenticated.GET("/club/camps/:id/nivells/:nivellId/gpx", clubCampsHandler.GetNivellGPX)
+	authenticated.POST("/club/camps/:id/inscriure", clubCampsHandler.InscriureIntern)
+	authenticated.DELETE("/club/camps/:id/inscriure", clubCampsHandler.CancelarInscripcioInterna)
+	authenticated.POST("/club/camps/:id/fotos/presign", clubCampsHandler.PresignFotoIntern)
+	authenticated.POST("/club/camps/:id/fotos/upload", clubCampsHandler.UploadFotoDirectIntern)
+	authenticated.POST("/club/camps/:id/fotos", clubCampsHandler.AddFotoIntern)
+	authenticated.DELETE("/club/camps/:id/fotos/:fotoId", clubCampsHandler.DeleteFotoIntern)
 
 	// Mòdul Unificat Club · Compartir Cotxe
 	authenticated.GET("/club/carpool/events", clubCarpoolHandler.ListEvents)
@@ -540,6 +558,14 @@ func main() {
 		clubGestioRoutes.GET("/externs", clubSortidesHandler.ListExterns)
 		clubGestioRoutes.PATCH("/externs/:externId", clubSortidesHandler.UpdateExtern)
 		clubGestioRoutes.GET("/externs/export-csv", clubSortidesHandler.ExportExternsCSV)
+		clubGestioRoutes.POST("/camps", clubCampsHandler.CreateCamp)
+		clubGestioRoutes.PUT("/camps/:id", clubCampsHandler.UpdateCamp)
+		clubGestioRoutes.DELETE("/camps/:id", clubCampsHandler.DeleteCamp)
+		clubGestioRoutes.DELETE("/camps/:id/fotos", clubCampsHandler.DeleteFotosBatch)
+		clubGestioRoutes.GET("/camps/:id/estudi", clubCampsHandler.GetEstudi)
+		clubGestioRoutes.POST("/camps/:id/inscripcions/:inscripcioId/facturar", clubCampsHandler.FacturarInscripcio)
+		clubGestioRoutes.POST("/camps/:id/compres", clubCampsHandler.CreateCompra)
+		clubGestioRoutes.DELETE("/camps/:id/compres/:compraId", clubCampsHandler.UnlinkCompra)
 	}
 
 	authenticated.GET("/competicions/:id", h.GetCompeticio)

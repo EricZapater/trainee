@@ -109,6 +109,53 @@ func (s *PostgresStore) ListClubCarpoolEvents(ctx context.Context, usuariID, fil
 		rows.Close()
 	}
 
+	// 3. Training Camps (estat oberta o tancada)
+	if filterTipus == "" || filterTipus == "training_camp" {
+		rows, err := s.pool.Query(ctx, `
+			SELECT c.id, c.titol, c.data_inici::timestamptz, c.ubicacio, c.esport,
+			       (SELECT COUNT(*) FROM club_carpool_entries e
+			        WHERE e.event_tipus = 'training_camp' AND e.event_id = c.id AND e.transport_tipus = 'ofereix_cotxe') AS cotxes_count,
+			       COALESCE((
+			           SELECT SUM(GREATEST(0, e.cotxe_places_totals - (
+			               SELECT COUNT(*) FROM club_carpool_entries p
+			               WHERE p.cotxe_entry_id = e.id AND p.transport_tipus = 'passatger' AND p.estat_solicitud = 'acceptat'
+			           )))
+			           FROM club_carpool_entries e
+			           WHERE e.event_tipus = 'training_camp' AND e.event_id = c.id AND e.transport_tipus = 'ofereix_cotxe'
+			       ), 0) AS places_lliures,
+			       (SELECT COUNT(*) FROM club_carpool_entries e
+			        WHERE e.event_tipus = 'training_camp' AND e.event_id = c.id AND e.transport_tipus = 'pendent_cotxe') AS pendents_count,
+			       COALESCE((SELECT e.transport_tipus FROM club_carpool_entries e
+			                 WHERE e.event_tipus = 'training_camp' AND e.event_id = c.id AND e.usuari_id = $1::uuid LIMIT 1), '') AS meu_transport,
+			       COALESCE((SELECT e.cotxe_origen FROM club_carpool_entries e
+			                 WHERE e.event_tipus = 'training_camp' AND e.event_id = c.id AND e.usuari_id = $1::uuid LIMIT 1), '') AS meu_cotxe_origen,
+			       EXISTS(SELECT 1 FROM club_carpool_entries e
+			              WHERE e.event_tipus = 'training_camp' AND e.event_id = c.id AND e.usuari_id = $1::uuid)
+			       OR EXISTS(SELECT 1 FROM club_training_camp_inscripcions i
+			                 WHERE i.training_camp_id = c.id AND i.usuari_id = $1::uuid AND i.estat = 'confirmat') AS estic_inscrit
+			FROM club_training_camps c
+			WHERE c.estat IN ('oberta', 'tancada')
+			ORDER BY c.data_inici ASC
+		`, usuariID)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var it models.ClubCarpoolEventItem
+			it.Tipus = "training_camp"
+			if err := rows.Scan(
+				&it.EventID, &it.Titol, &it.DataHora, &it.Ubicacio, &it.Esport,
+				&it.CotxesCount, &it.PlacesLliures, &it.PendentsCount,
+				&it.MeuTransport, &it.MeuCotxeOrigen, &it.EsticInscrit,
+			); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			items = append(items, it)
+		}
+		rows.Close()
+	}
+
 	sort.Slice(items, func(i, j int) bool {
 		if items[i].DataHora.Equal(items[j].DataHora) {
 			return items[i].Titol < items[j].Titol
@@ -246,20 +293,25 @@ func (s *PostgresStore) GetClubCarpoolEventDetail(ctx context.Context, tipus, ev
 		return detail, nil
 	}
 
-	if tipus == "training_camp" {
-		return nil, fmt.Errorf("training camps encara no estan disponibles (Lot 4)")
-	}
-
-	// tipus == "cursa"
-	detail.Event.Tipus = "cursa"
+	// tipus == "cursa" || tipus == "training_camp"
+	detail.Event.Tipus = tipus
 	detail.Event.EventID = eventID
 	var esport sqlNullStr
 	var loc sqlNullStr
-	if err := s.pool.QueryRow(ctx, `
-		SELECT nom, data_inici::timestamptz, localitzacio, modalitat
-		FROM team_competitions WHERE id = $1
-	`, eventID).Scan(&detail.Event.Titol, &detail.Event.DataHora, &loc.V, &esport.V); err != nil {
-		return nil, fmt.Errorf("cursa no trobada")
+	if tipus == "training_camp" {
+		if err := s.pool.QueryRow(ctx, `
+			SELECT titol, data_inici::timestamptz, ubicacio, esport
+			FROM club_training_camps WHERE id = $1
+		`, eventID).Scan(&detail.Event.Titol, &detail.Event.DataHora, &loc.V, &esport.V); err != nil {
+			return nil, fmt.Errorf("training camp no trobat")
+		}
+	} else {
+		if err := s.pool.QueryRow(ctx, `
+			SELECT nom, data_inici::timestamptz, localitzacio, modalitat
+			FROM team_competitions WHERE id = $1
+		`, eventID).Scan(&detail.Event.Titol, &detail.Event.DataHora, &loc.V, &esport.V); err != nil {
+			return nil, fmt.Errorf("cursa no trobada")
+		}
 	}
 	if loc.V != nil {
 		detail.Event.Ubicacio = *loc.V
@@ -441,14 +493,17 @@ func (s *PostgresStore) UpsertClubCarpoolEntry(ctx context.Context, tipus, event
 		return s.GetClubCarpoolEventDetail(ctx, tipus, eventID, usuariID)
 	}
 
+	// tipus == "cursa" || tipus == "training_camp"
 	if tipus == "training_camp" {
-		return nil, fmt.Errorf("training camps encara no estan disponibles (Lot 4)")
-	}
-
-	// tipus == "cursa"
-	var compExists bool
-	if err := s.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM team_competitions WHERE id = $1)`, eventID).Scan(&compExists); err != nil || !compExists {
-		return nil, fmt.Errorf("cursa no trobada")
+		var campExists bool
+		if err := s.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM club_training_camps WHERE id = $1)`, eventID).Scan(&campExists); err != nil || !campExists {
+			return nil, fmt.Errorf("training camp no trobat")
+		}
+	} else {
+		var compExists bool
+		if err := s.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM team_competitions WHERE id = $1)`, eventID).Scan(&compExists); err != nil || !compExists {
+			return nil, fmt.Errorf("cursa no trobada")
+		}
 	}
 
 	var fallbackPob string
@@ -581,14 +636,16 @@ func (s *PostgresStore) UpsertClubCarpoolEntry(ctx context.Context, tipus, event
 		return nil, err
 	}
 
-	_, _ = tx.Exec(ctx, `
-		UPDATE team_competition_participants
-		SET disposa_cotxe = $3,
-		    places_lliures = $4,
-		    ciutat_origen = NULLIF($5, ''),
-		    updated_at = NOW()
-		WHERE team_competition_id = $1 AND usuari_id = $2
-	`, eventID, usuariID, req.TransportTipus == "ofereix_cotxe", placesTotals, origen)
+	if tipus == "cursa" {
+		_, _ = tx.Exec(ctx, `
+			UPDATE team_competition_participants
+			SET disposa_cotxe = $3,
+			    places_lliures = $4,
+			    ciutat_origen = NULLIF($5, ''),
+			    updated_at = NOW()
+			WHERE team_competition_id = $1 AND usuari_id = $2
+		`, eventID, usuariID, req.TransportTipus == "ofereix_cotxe", placesTotals, origen)
+	}
 
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err
@@ -665,9 +722,6 @@ func (s *PostgresStore) AssignClubCarpoolManual(ctx context.Context, tipus, even
 	}
 	if tipus == "sortida" {
 		return s.AssignarCotxeManual(ctx, entryID, driverEntryID)
-	}
-	if tipus == "training_camp" {
-		return fmt.Errorf("training camps encara no estan disponibles (Lot 4)")
 	}
 
 	tx, err := s.pool.Begin(ctx)
@@ -756,14 +810,14 @@ func (s *PostgresStore) GetCarpoolRequestMeta(ctx context.Context, tipus, eventI
 		return &meta, nil
 	}
 
-	if tipus == "cursa" {
+	if tipus == "cursa" || tipus == "training_camp" {
 		var meta models.CarpoolRequestNotificationMeta
-		meta.EventTipus = "cursa"
+		meta.EventTipus = tipus
 		meta.EventID = eventID
 		meta.PassengerUserID = usuariID
 		var transp, estatSol string
 		var driverUID *string
-		err := s.pool.QueryRow(ctx, `
+		query := `
 			SELECT c.id::text, TRIM(u.nom || ' ' || COALESCE(u.cognoms, '')),
 			       c.transport_tipus, c.estat_solicitud,
 			       d.usuari_id::text, COALESCE(d.cotxe_origen, ''), tc.nom
@@ -771,9 +825,23 @@ func (s *PostgresStore) GetCarpoolRequestMeta(ctx context.Context, tipus, eventI
 			JOIN usuaris u ON u.id = c.usuari_id
 			JOIN team_competitions tc ON tc.id = c.event_id
 			LEFT JOIN club_carpool_entries d ON d.id = c.cotxe_entry_id
-			WHERE c.event_tipus = 'cursa' AND c.event_id = $1::uuid AND c.usuari_id = $2::uuid
+			WHERE c.event_tipus = $1 AND c.event_id = $2::uuid AND c.usuari_id = $3::uuid
 			LIMIT 1
-		`, eventID, usuariID).Scan(
+		`
+		if tipus == "training_camp" {
+			query = `
+				SELECT c.id::text, TRIM(u.nom || ' ' || COALESCE(u.cognoms, '')),
+				       c.transport_tipus, c.estat_solicitud,
+				       d.usuari_id::text, COALESCE(d.cotxe_origen, ''), tc.titol
+				FROM club_carpool_entries c
+				JOIN usuaris u ON u.id = c.usuari_id
+				JOIN club_training_camps tc ON tc.id = c.event_id
+				LEFT JOIN club_carpool_entries d ON d.id = c.cotxe_entry_id
+				WHERE c.event_tipus = $1 AND c.event_id = $2::uuid AND c.usuari_id = $3::uuid
+				LIMIT 1
+			`
+		}
+		err := s.pool.QueryRow(ctx, query, tipus, eventID, usuariID).Scan(
 			&meta.EntryID, &meta.PassengerNom,
 			&transp, &estatSol,
 			&driverUID, &meta.Origen, &meta.EventTitol,
@@ -871,21 +939,33 @@ func (s *PostgresStore) RespondCarpoolRequest(ctx context.Context, tipus, eventI
 		meta.PassengerNom = pNom
 		meta.EventTitol = evTitol
 		meta.Origen = dOrigen
-	} else if tipus == "cursa" {
+	} else if tipus == "cursa" || tipus == "training_camp" {
 		var pTransp, pNom, evTitol, dOrigen string
 		var pUID string
 		var driverEntryID, driverUID *string
 		var dPlaces int
 
-		err = tx.QueryRow(ctx, `
+		evQuery := `
 			SELECT c.usuari_id::text, TRIM(u.nom || ' ' || COALESCE(u.cognoms, '')),
 			       c.transport_tipus, c.cotxe_entry_id::text, tc.nom
 			FROM club_carpool_entries c
 			JOIN usuaris u ON u.id = c.usuari_id
 			JOIN team_competitions tc ON tc.id = c.event_id
-			WHERE c.id = $1::uuid AND c.event_tipus = 'cursa' AND c.event_id = $2::uuid
+			WHERE c.id = $1::uuid AND c.event_tipus = $2 AND c.event_id = $3::uuid
 			FOR UPDATE
-		`, entryID, eventID).Scan(&pUID, &pNom, &pTransp, &driverEntryID, &evTitol)
+		`
+		if tipus == "training_camp" {
+			evQuery = `
+				SELECT c.usuari_id::text, TRIM(u.nom || ' ' || COALESCE(u.cognoms, '')),
+				       c.transport_tipus, c.cotxe_entry_id::text, tc.titol
+				FROM club_carpool_entries c
+				JOIN usuaris u ON u.id = c.usuari_id
+				JOIN club_training_camps tc ON tc.id = c.event_id
+				WHERE c.id = $1::uuid AND c.event_tipus = $2 AND c.event_id = $3::uuid
+				FOR UPDATE
+			`
+		}
+		err = tx.QueryRow(ctx, evQuery, entryID, tipus, eventID).Scan(&pUID, &pNom, &pTransp, &driverEntryID, &evTitol)
 		if err != nil || pTransp != "passatger" || driverEntryID == nil {
 			return nil, fmt.Errorf("sol·licitud de plaça no trobada o ja resolta")
 		}

@@ -36,6 +36,9 @@ import { AcademiaManagerPage } from './pages/AcademiaManagerPage'
 import { ClubSortidesListPage } from './pages/ClubSortidesListPage'
 import { ClubSortidaDetailPage } from './pages/ClubSortidaDetailPage'
 import { ClubSortidesManagerPage } from './pages/ClubSortidesManagerPage'
+import { ClubTrainingCampsListPage } from './pages/ClubTrainingCampsListPage'
+import { ClubTrainingCampDetailPage } from './pages/ClubTrainingCampDetailPage'
+import { ClubTrainingCampsManagerPage } from './pages/ClubTrainingCampsManagerPage'
 import { ClubExternsCrmPage } from './pages/ClubExternsCrmPage'
 import { ClubCarpoolHubPage } from './pages/ClubCarpoolHubPage'
 import { MissatgesPage } from './pages/MissatgesPage'
@@ -103,6 +106,9 @@ const AppContent: React.FC = () => {
   // Detect standalone public Club Sortida route: /club/s/:token
   const isPublicClubSortidaView = /^\/club\/s\/[^/]+$/.test(location.pathname)
 
+  // Detect standalone public Club Training Camp route: /club/c/:token
+  const isPublicClubCampView = /^\/club\/c\/[^/]+$/.test(location.pathname)
+
   if (isPublicFormView) {
     return (
       <Routes>
@@ -123,6 +129,14 @@ const AppContent: React.FC = () => {
     return (
       <Routes>
         <Route path="/club/s/:token" element={<ClubSortidaDetailPage isPublicMode />} />
+      </Routes>
+    )
+  }
+
+  if (isPublicClubCampView) {
+    return (
+      <Routes>
+        <Route path="/club/c/:token" element={<ClubTrainingCampDetailPage />} />
       </Routes>
     )
   }
@@ -432,6 +446,31 @@ const AppContent: React.FC = () => {
             element={
               <ProtectedRoute>
                 <ClubSortidaDetailPage />
+              </ProtectedRoute>
+            }
+          />
+          {/* Club · Training Camps & Stages */}
+          <Route
+            path="/club/camps"
+            element={
+              <ProtectedRoute>
+                <ClubTrainingCampsListPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/club/camps/gestio"
+            element={
+              <ProtectedRoute>
+                <ClubTrainingCampsManagerPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/club/camps/:id"
+            element={
+              <ProtectedRoute>
+                <ClubTrainingCampDetailPage />
               </ProtectedRoute>
             }
           />

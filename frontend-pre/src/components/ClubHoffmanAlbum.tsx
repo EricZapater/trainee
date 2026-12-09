@@ -17,9 +17,23 @@ import {
   uploadClubPhotoDirectR2,
   deleteClubFotoIntern,
   deleteClubFotosBatch,
-  deletePublicClubFoto,
-  type ClubSortidaFoto
+  deletePublicClubFoto
 } from '../api/clubSortides'
+
+export interface ClubAlbumFoto {
+  id: string
+  r2_key: string
+  url: string
+  peu_foto: string
+  amplada: number
+  alcada: number
+  mida_bytes: number
+  pujat_per_usuari_id?: string | null
+  pujat_per_nom: string
+  pot_esborrar: boolean
+  ordre: number
+  created_at: string
+}
 
 interface ClubHoffmanAlbumProps {
   sortidaId: string
@@ -28,10 +42,15 @@ interface ClubHoffmanAlbumProps {
   isPublicMode: boolean
   isAuthenticated: boolean
   canManageAlbum?: boolean
-  fotos: ClubSortidaFoto[]
+  allowUpload?: boolean
+  entityLabel?: string
+  fotos: ClubAlbumFoto[]
   savedEmail?: string
   manageToken?: string
-  onFotosChanged: (nextFotos: ClubSortidaFoto[]) => void
+  onFotosChanged: (nextFotos: any[]) => void
+  customUploadPhoto?: (params: { rawFile: File; peuFoto: string }) => Promise<ClubAlbumFoto>
+  customDeletePhoto?: (fotoId: string) => Promise<void>
+  customDeleteBatch?: (payload: { fotoIds?: string[]; deleteAll?: boolean }) => Promise<any>
 }
 
 export const ClubHoffmanAlbum: React.FC<ClubHoffmanAlbumProps> = ({
@@ -41,10 +60,15 @@ export const ClubHoffmanAlbum: React.FC<ClubHoffmanAlbumProps> = ({
   isPublicMode,
   isAuthenticated,
   canManageAlbum = false,
+  allowUpload = true,
+  entityLabel = 'sortida',
   fotos,
   savedEmail = '',
   manageToken = '',
-  onFotosChanged
+  onFotosChanged,
+  customUploadPhoto,
+  customDeletePhoto,
+  customDeleteBatch
 }) => {
   const [peuDraft, setPeuDraft] = useState('')
   const [externEmail, setExternEmail] = useState(savedEmail)
@@ -83,26 +107,31 @@ export const ClubHoffmanAlbum: React.FC<ClubHoffmanAlbumProps> = ({
 
     if (effectivePublic && !manageToken && !externEmail.trim()) {
       setShowExternEmailGate(true)
-      setUploadError('Indica primer el correu electrònic amb què et vas inscriure a la sortida.')
+      setUploadError(`Indica primer el correu electrònic amb què et vas inscriure (${entityLabel}).`)
       return
     }
 
     setUploadError('')
     setUploadingProgress({ current: 0, total: files.length })
 
-    const added: ClubSortidaFoto[] = []
+    const added: ClubAlbumFoto[] = []
     try {
       for (let idx = 0; idx < files.length; idx++) {
         setUploadingProgress({ current: idx + 1, total: files.length })
-        const f = await uploadClubPhotoDirectR2({
-          rawFile: files[idx],
-          peuFoto: files.length === 1 ? peuDraft.trim() : '',
-          isPublicMode: effectivePublic,
-          sortidaId,
-          publicToken,
-          email: externEmail.trim(),
-          manageToken
-        })
+        const f = customUploadPhoto
+          ? await customUploadPhoto({
+              rawFile: files[idx],
+              peuFoto: files.length === 1 ? peuDraft.trim() : ''
+            })
+          : await uploadClubPhotoDirectR2({
+              rawFile: files[idx],
+              peuFoto: files.length === 1 ? peuDraft.trim() : '',
+              isPublicMode: effectivePublic,
+              sortidaId,
+              publicToken,
+              email: externEmail.trim(),
+              manageToken
+            })
         added.push(f)
       }
       if (added.length > 0) {
@@ -121,12 +150,14 @@ export const ClubHoffmanAlbum: React.FC<ClubHoffmanAlbumProps> = ({
     }
   }
 
-  const handleDeletePhoto = async (e: React.MouseEvent, foto: ClubSortidaFoto) => {
+  const handleDeletePhoto = async (e: React.MouseEvent, foto: ClubAlbumFoto) => {
     e.stopPropagation()
     if (!window.confirm('Vols eliminar aquesta fotografia de l’àlbum?')) return
     setDeletingId(foto.id)
     try {
-      if (effectivePublic) {
+      if (customDeletePhoto) {
+        await customDeletePhoto(foto.id)
+      } else if (effectivePublic) {
         await deletePublicClubFoto(publicToken, foto.id, {
           email: externEmail.trim(),
           manageToken
@@ -157,7 +188,11 @@ export const ClubHoffmanAlbum: React.FC<ClubHoffmanAlbumProps> = ({
     if (!window.confirm(`Vols eliminar les ${selectedIds.length} fotografies seleccionades de forma permanent?`)) return
     setBatchDeleting(true)
     try {
-      await deleteClubFotosBatch(sortidaId, { fotoIds: selectedIds })
+      if (customDeleteBatch) {
+        await customDeleteBatch({ fotoIds: selectedIds })
+      } else {
+        await deleteClubFotosBatch(sortidaId, { fotoIds: selectedIds })
+      }
       onFotosChanged(fotos.filter(f => !selectedIds.includes(f.id)))
       setSelectedIds([])
       setSelectionMode(false)
@@ -179,7 +214,11 @@ export const ClubHoffmanAlbum: React.FC<ClubHoffmanAlbumProps> = ({
     }
     setBatchDeleting(true)
     try {
-      await deleteClubFotosBatch(sortidaId, { deleteAll: true })
+      if (customDeleteBatch) {
+        await customDeleteBatch({ deleteAll: true })
+      } else {
+        await deleteClubFotosBatch(sortidaId, { deleteAll: true })
+      }
       onFotosChanged([])
       setSelectedIds([])
       setSelectionMode(false)
@@ -210,35 +249,41 @@ export const ClubHoffmanAlbum: React.FC<ClubHoffmanAlbumProps> = ({
 
         {/* Controls de pujada múltiple */}
         <div className="flex flex-col sm:items-end gap-2 shrink-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <input
-              type="text"
-              value={peuDraft}
-              onChange={e => setPeuDraft(e.target.value)}
-              placeholder="Peu de foto opcional (per 1 foto)..."
-              className="bg-bg-surface border border-border rounded-xl px-3 py-2 text-xs w-full sm:w-56"
-            />
-            <label
-              className={`px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold inline-flex items-center gap-2 cursor-pointer shadow-sm transition ${
-                uploadingProgress ? 'opacity-60 pointer-events-none' : ''
-              }`}
-            >
-              {uploadingProgress ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
-              <span>
-                {uploadingProgress
-                  ? `Optimitzant i pujant (${uploadingProgress.current}/${uploadingProgress.total})...`
-                  : '+ Pujar Fotos (en lot)'}
-              </span>
+          {allowUpload ? (
+            <div className="flex flex-wrap items-center gap-2">
               <input
-                type="file"
-                accept="image/*"
-                multiple
-                disabled={Boolean(uploadingProgress)}
-                onChange={handleFilesSelected}
-                className="hidden"
+                type="text"
+                value={peuDraft}
+                onChange={e => setPeuDraft(e.target.value)}
+                placeholder="Peu de foto opcional (per 1 foto)..."
+                className="bg-bg-surface border border-border rounded-xl px-3 py-2 text-xs w-full sm:w-56"
               />
-            </label>
-          </div>
+              <label
+                className={`px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold inline-flex items-center gap-2 cursor-pointer shadow-sm transition ${
+                  uploadingProgress ? 'opacity-60 pointer-events-none' : ''
+                }`}
+              >
+                {uploadingProgress ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
+                <span>
+                  {uploadingProgress
+                    ? `Optimitzant i pujant (${uploadingProgress.current}/${uploadingProgress.total})...`
+                    : '+ Pujar Fotos (en lot)'}
+                </span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  disabled={Boolean(uploadingProgress)}
+                  onChange={handleFilesSelected}
+                  className="hidden"
+                />
+              </label>
+            </div>
+          ) : (
+            <span className="text-xs font-bold text-text-muted">
+              Inicia sessió al club per pujar fotos a l’àlbum.
+            </span>
+          )}
 
           {canManageAlbum && fotos.length > 0 && (
             <div className="flex flex-wrap items-center gap-2 pt-1">

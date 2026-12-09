@@ -40,7 +40,8 @@ import {
   Flame,
   Car,
   HardDrive,
-  MessageSquare
+  MessageSquare,
+  Mountain
 } from 'lucide-react'
 import { getUnreadMessagesCount } from '../api/missatges'
 
@@ -104,7 +105,7 @@ export const Navbar: React.FC = () => {
 
   const trainingPaths = ['/calendar', '/wellness', '/nutricio', '/perfil', '/factures']
   const racesPaths = ['/competicions/atleta', '/team-races']
-  const clubPaths = ['/club/sortides', '/club/sortides/gestio', '/club/externs', '/club/cotxes', '/anuncis', '/material', '/feedback']
+  const clubPaths = ['/club/sortides', '/club/sortides/gestio', '/club/camps', '/club/camps/gestio', '/club/externs', '/club/cotxes', '/anuncis', '/material', '/feedback']
   const planningPaths = ['/planning', '/competicions/entrenador', '/tests', '/weeks']
   const coachPaths = ['/dashboard', '/atletes', '/nutricio', '/entrenador/forms', '/forms']
   const adminPaths = ['/admin', '/admin/sync-facturacio', '/admin/r2-storage', '/activitats', '/forms', '/settings', '/logs']
@@ -291,6 +292,19 @@ export const Navbar: React.FC = () => {
                 </Link>
 
                 <Link
+                  to="/club/camps"
+                  className={`px-3 py-2.5 rounded-xl flex items-center gap-2.5 transition-colors ${
+                    isActive('/club/camps') ? 'bg-brand-50 text-brand-600 font-bold' : 'text-text-secondary hover:bg-bg-hover hover:text-text-primary'
+                  }`}
+                >
+                  <Mountain className="w-4 h-4 text-indigo-600" />
+                  <div>
+                    <p className="font-bold text-text-primary leading-tight">Training Camps</p>
+                    <p className="text-[11px] text-text-muted mt-0.5">Stages, nivells, GPX i inscripcions</p>
+                  </div>
+                </Link>
+
+                <Link
                   to="/club/cotxes"
                   className={`px-3 py-2.5 rounded-xl flex items-center gap-2.5 transition-colors ${
                     isActive('/club/cotxes') ? 'bg-brand-50 text-brand-600 font-bold' : 'text-text-secondary hover:bg-bg-hover hover:text-text-primary'
@@ -315,6 +329,19 @@ export const Navbar: React.FC = () => {
                       <div>
                         <p className="font-bold text-text-primary leading-tight">Gestió Sortides &amp; Cotxes</p>
                         <p className="text-[11px] text-text-muted mt-0.5">Publicar sortides i coordinar places</p>
+                      </div>
+                    </Link>
+
+                    <Link
+                      to="/club/camps/gestio"
+                      className={`px-3 py-2.5 rounded-xl flex items-center gap-2.5 transition-colors ${
+                        isActive('/club/camps/gestio') ? 'bg-indigo-50 text-indigo-700 font-bold' : 'text-text-secondary hover:bg-bg-hover hover:text-text-primary'
+                      }`}
+                    >
+                      <Mountain className="w-4 h-4 text-indigo-600" />
+                      <div>
+                        <p className="font-bold text-text-primary leading-tight">Gestió Training Camps</p>
+                        <p className="text-[11px] text-text-muted mt-0.5">Estudis econòmics, factures i liquidació</p>
                       </div>
                     </Link>
 
@@ -940,6 +967,14 @@ export const Navbar: React.FC = () => {
               <Compass className="w-4 h-4 text-brand-500" /> Sortides del Club
             </Link>
             <Link
+              to="/club/camps"
+              className={`px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-2.5 transition-colors ${
+                isActive('/club/camps') ? 'bg-brand-50 text-brand-600' : 'text-text-secondary hover:bg-bg-hover'
+              }`}
+            >
+              <Mountain className="w-4 h-4 text-indigo-600" /> Training Camps
+            </Link>
+            <Link
               to="/club/cotxes"
               className={`px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-2.5 transition-colors ${
                 isActive('/club/cotxes') ? 'bg-brand-50 text-brand-600' : 'text-text-secondary hover:bg-bg-hover'
@@ -956,6 +991,14 @@ export const Navbar: React.FC = () => {
                   }`}
                 >
                   <Car className="w-4 h-4 text-indigo-600" /> Gestió Sortides &amp; Cotxes
+                </Link>
+                <Link
+                  to="/club/camps/gestio"
+                  className={`px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-2.5 transition-colors ${
+                    isActive('/club/camps/gestio') ? 'bg-indigo-50 text-indigo-700' : 'text-text-secondary hover:bg-bg-hover'
+                  }`}
+                >
+                  <Mountain className="w-4 h-4 text-indigo-600" /> Gestió Training Camps
                 </Link>
                 <Link
                   to="/club/externs"

@@ -282,13 +282,13 @@ func (s *PostgresStore) CreateFinFacturaVenda(ctx context.Context, req models.Up
 			base_imposable, iva_percentatge, causa_exempcio, iva_import,
 			irpf_percentatge, irpf_import, total_factura, import_cobrat, import_pendent,
 			data_emissio, data_venciment, periode_inici, periode_fi,
-			estat_cobrament, notes_tresoreria
-		) VALUES ($1,'F1','esborrany',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,0,$15,$16::date,$17::date,$18::date,$19::date,'pendent',$20)
+			estat_cobrament, notes_tresoreria, training_camp_id
+		) VALUES ($1,'F1','esborrany',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,0,$15,$16::date,$17::date,$18::date,$19::date,'pendent',$20,$21)
 		RETURNING id
 	`,
 		serieID, req.ClientID, req.UnitatNegociID, coachID, artID,
 		req.Concepte, req.DescripcioDetall, base, ivaPct, req.CausaExempcio, ivaImp,
-		irpfPct, irpfImp, total, pendent, req.DataEmissio, req.DataVenciment, req.PeriodeInici, req.PeriodeFi, req.NotesTresoreria,
+		irpfPct, irpfImp, total, pendent, req.DataEmissio, req.DataVenciment, req.PeriodeInici, req.PeriodeFi, req.NotesTresoreria, nullableUUID(req.TrainingCampID),
 	).Scan(&id)
 	if err != nil {
 		return nil, err
@@ -765,14 +765,14 @@ func (s *PostgresStore) CreateFinCompra(ctx context.Context, req models.UpsertFi
 			proveidor_id, num_factura_proveidor, unitat_negoci_id, entrenador_id, article_id, concepte,
 			base_imposable, iva_percentatge, iva_import, irpf_percentatge, irpf_import, total_pagar,
 			data_emissio, data_venciment, periode_inici, periode_fi,
-			estat_pagament, data_conciliacio, fitxer_adjunt_path, notes
-		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::date,$14::date,$15::date,$16::date,$17,$18::date,$19,$20)
+			estat_pagament, data_conciliacio, fitxer_adjunt_path, notes, training_camp_id
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::date,$14::date,$15::date,$16::date,$17,$18::date,$19,$20,$21)
 		RETURNING id
 	`,
 		req.ProveidorID, req.NumFacturaProveidor, nullableUUID(req.UnitatNegociID), nullableUUID(req.EntrenadorID), nullableUUID(req.ArticleID), req.Concepte,
 		base, ivaPct, ivaImp, irpfPct, irpfImp, total,
 		req.DataEmissio, req.DataVenciment, req.PeriodeInici, req.PeriodeFi,
-		estat, dataConc, req.FitxerAdjuntPath, req.Notes,
+		estat, dataConc, req.FitxerAdjuntPath, req.Notes, nullableUUID(req.TrainingCampID),
 	).Scan(&id)
 	if err != nil {
 		return nil, err

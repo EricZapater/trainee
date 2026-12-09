@@ -11,6 +11,7 @@ import {
   Loader2,
   MapPin,
   MessageSquare,
+  Mountain,
   Search,
   Trash2,
   Trophy,
@@ -457,6 +458,15 @@ export const ClubCarpoolHubPage: React.FC = () => {
                   >
                     <Trophy className="w-4 h-4 text-amber-500" />
                     <span>Veure a Curses d'Equip</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </Link>
+                ) : detail.event.tipus === 'training_camp' ? (
+                  <Link
+                    to={`/club/camps/${detail.event.event_id}`}
+                    className="px-3.5 py-2 rounded-xl border border-border bg-bg-surface hover:bg-bg-hover text-xs font-extrabold text-text-primary inline-flex items-center gap-1.5 self-start sm:self-auto"
+                  >
+                    <Mountain className="w-4 h-4 text-indigo-500" />
+                    <span>Veure Training Camp</span>
                     <ExternalLink className="w-3 h-3" />
                   </Link>
                 ) : null}

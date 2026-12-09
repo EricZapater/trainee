@@ -365,6 +365,26 @@ type Store interface {
 	DeletePushSubscription(ctx context.Context, usuariID, endpoint string) error
 	DeletePushSubscriptionByEndpoint(ctx context.Context, endpoint string) error
 	ListPushSubscriptionsByUser(ctx context.Context, usuariID string) ([]models.PushSubscription, error)
+
+	// Mòdul Club · Training Camps
+	ListClubTrainingCamps(ctx context.Context, includeDrafts bool, viewerUserID *string) ([]models.ClubTrainingCamp, error)
+	GetClubTrainingCampDetailByID(ctx context.Context, id string, viewerUserID *string, viewerEmail string, manageToken string, isCoach bool) (*models.ClubTrainingCampDetailResponse, error)
+	GetClubTrainingCampDetailByPublicToken(ctx context.Context, token string, viewerUserID *string, viewerEmail string, manageToken string, isCoach bool) (*models.ClubTrainingCampDetailResponse, error)
+	CreateClubTrainingCamp(ctx context.Context, req models.UpsertClubTrainingCampRequest, creatPer *string) (*models.ClubTrainingCamp, error)
+	UpdateClubTrainingCamp(ctx context.Context, id string, req models.UpsertClubTrainingCampRequest) (*models.ClubTrainingCamp, []string, error)
+	DeleteClubTrainingCamp(ctx context.Context, id string) ([]string, error)
+	GetClubCampNivellGPXLocation(ctx context.Context, campID, publicToken, nivellID string) (r2Key string, gpxURL string, filename string, err error)
+	UpsertClubCampInscripcioInterna(ctx context.Context, campID, usuariID string, req models.InscriureCampInternRequest) (*models.ClubTrainingCampInscripcio, error)
+	UpsertClubCampInscripcioExternaByToken(ctx context.Context, publicToken string, req models.InscriureCampExternRequest) (*models.ClubTrainingCampInscripcio, *models.ClubTrainingCamp, error)
+	CancelClubCampInscripcio(ctx context.Context, campID string, usuariID *string, publicToken string, manageToken string) error
+	ListClubCampFotos(ctx context.Context, campID string, viewerUserID *string, viewerEmail string, isCoach bool) ([]models.ClubTrainingCampFoto, error)
+	AddClubCampFoto(ctx context.Context, campID string, usuariID *string, uploaderNom, uploaderEmail string, req models.CreateClubFotoRequest) (*models.ClubTrainingCampFoto, error)
+	DeleteClubCampFoto(ctx context.Context, campID, fotoID string, usuariID *string, viewerEmail string, isCoach bool) (r2Key string, url string, err error)
+	DeleteClubCampFotosBatch(ctx context.Context, campID string, fotoIDs []string, deleteAll bool) ([]string, error)
+	GetClubTrainingCampEstudi(ctx context.Context, campID string) (*models.ClubTrainingCampEstudiResponse, error)
+	FacturarClubCampInscripcio(ctx context.Context, campID, inscripcioID string, req models.FacturarCampInscripcioRequest) (*models.FinFacturaVenda, error)
+	CreateClubCampCompra(ctx context.Context, campID string, req models.CreateCampCompraRequest) (*models.FinCompra, error)
+	UnlinkClubCampCompra(ctx context.Context, campID, compraID string) error
 }
 
 
