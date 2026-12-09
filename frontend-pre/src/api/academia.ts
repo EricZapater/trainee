@@ -74,6 +74,7 @@ export interface AcademiaLlico {
   videos: AcademiaVideo[]
   videos_count: number
   meu_vista: boolean
+  meu_completada?: boolean
   meu_percentatge: number
   total_visites_internes: number
   total_visites_externes: number
@@ -201,6 +202,11 @@ export const recordAcademiaVideoProgres = (
       ultim_segon: Math.floor(ultim_segon),
       durada_segons: Math.floor(durada_segons)
     })
+    .then(r => r.data)
+
+export const markAcademiaLlicoCompletada = (llicoId: string, completada = true) =>
+  api
+    .post<{ completada: boolean }>(`/academia/llicons/${llicoId}/completar`, { completada })
     .then(r => r.data)
 
 // ============================================================

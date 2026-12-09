@@ -460,6 +460,7 @@ func main() {
 	authenticated.GET("/academia/llicons", academiaHandler.ListLlicons)
 	authenticated.GET("/academia/llicons/:id", academiaHandler.GetLlico)
 	authenticated.POST("/academia/llicons/:id/videos/:videoId/progres", academiaHandler.RecordVideoProgres)
+	authenticated.POST("/academia/llicons/:id/completar", academiaHandler.MarkLlicoCompletada)
 
 	academiaEditorRoutes := api.Group("/academia/gestio")
 	academiaEditorRoutes.Use(middleware.JWTAuth(cfg.JWTSecret), middleware.RequireConsent(s, "v1.0"), middleware.RequireEditorAcademia(s))

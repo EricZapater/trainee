@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import React, { useState, useEffect, useMemo } from 'react'
+import { Link, useParams, useNavigate } from 'react-router-dom'
 import {
   ArrowLeft,
   GraduationCap,
@@ -15,6 +15,8 @@ import {
 } from 'lucide-react'
 import {
   getAcademiaLlico,
+  listAcademiaLlicons,
+  markAcademiaLlicoCompletada,
   recordAcademiaVideoProgres,
   getPublicMagicLlico,
   unlockPublicMagicLlico,
@@ -49,11 +51,14 @@ function readSavedVisitor(): SavedVisitor | null {
 
 export const AcademiaLessonPage: React.FC<{ isPublicMagic?: boolean }> = ({ isPublicMagic = false }) => {
   const { id, token } = useParams<{ id?: string; token?: string }>()
+  const navigate = useNavigate()
   const { user, isAuthenticated, hasAcademiaEditAccess } = useAuth()
 
   const [loading, setLoading] = useState(true)
   const [errorMsg, setErrorMsg] = useState('')
   const [llico, setLlico] = useState<AcademiaLlico | null>(null)
+  const [orderedCatalog, setOrderedCatalog] = useState<AcademiaLlico[]>([])
+  const [markingCompleted, setMarkingCompleted] = useState(false)
   const [copiedMagic, setCopiedMagic] = useState(false)
 
   // Public Magic Link gate state
@@ -88,9 +93,13 @@ export const AcademiaLessonPage: React.FC<{ isPublicMagic?: boolean }> = ({ isPu
             setLlico(null)
           }
         } else if (id) {
-          const data = await getAcademiaLlico(id)
+          const [data, catalog] = await Promise.all([
+            getAcademiaLlico(id),
+            listAcademiaLlicons(hasAcademiaEditAccess).catch(() => [])
+          ])
           if (cancelled) return
           setLlico(data)
+          setOrderedCatalog(catalog || [])
         }
       } catch (err: any) {
         if (!cancelled) {
@@ -109,7 +118,63 @@ export const AcademiaLessonPage: React.FC<{ isPublicMagic?: boolean }> = ({ isPu
     return () => {
       cancelled = true
     }
-  }, [isPublicMagic, id, token])
+  }, [isPublicMagic, id, token, hasAcademiaEditAccess])
+
+  const { prevLesson, nextLesson } = useMemo(() => {
+    if (!llico || orderedCatalog.length === 0) {
+      return { prevLesson: null, nextLesson: null }
+    }
+    const idx = orderedCatalog.findIndex(item => item.id === llico.id)
+    if (idx === -1) {
+      return { prevLesson: null, nextLesson: null }
+    }
+    const prev = idx > 0 ? orderedCatalog[idx - 1] : null
+    const next = idx < orderedCatalog.length - 1 ? orderedCatalog[idx + 1] : null
+    return {
+      prevLesson: prev
+        ? { id: prev.id, titol: prev.titol, ordre: prev.ordre, categoria_nom: prev.categoria_nom }
+        : null,
+      nextLesson: next
+        ? { id: next.id, titol: next.titol, ordre: next.ordre, categoria_nom: next.categoria_nom }
+        : null
+    }
+  }, [llico, orderedCatalog])
+
+  const handleMarkCompleted = async (completada: boolean, goToNext = false) => {
+    if (!llico) return
+    setMarkingCompleted(true)
+    try {
+      await markAcademiaLlicoCompletada(llico.id, completada)
+      setLlico(prev =>
+        prev
+          ? {
+              ...prev,
+              meu_vista: true,
+              meu_completada: completada,
+              meu_percentatge: completada
+                ? 100
+                : prev.videos_count > 0
+                ? prev.meu_percentatge
+                : 0,
+              videos: completada
+                ? (prev.videos || []).map(v => ({
+                    ...v,
+                    meu_completat: true,
+                    meu_percentatge: 100
+                  }))
+                : prev.videos
+            }
+          : prev
+      )
+      if (goToNext && nextLesson) {
+        navigate(`/academia/${nextLesson.id}`)
+      }
+    } catch (err: any) {
+      alert(err.response?.data?.error || 'Error actualitzant l’estat de la lliçó.')
+    } finally {
+      setMarkingCompleted(false)
+    }
+  }
 
   const handleUnlockSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -371,6 +436,10 @@ export const AcademiaLessonPage: React.FC<{ isPublicMagic?: boolean }> = ({ isPu
         <AcademiaLessonContent
           llico={llico}
           viewerIdentity={viewerIdentity}
+          prevLesson={prevLesson}
+          nextLesson={nextLesson}
+          markingCompleted={markingCompleted}
+          onMarkCompleted={handleMarkCompleted}
           onVideoProgress={(videoId, currentTime, duration) =>
             recordAcademiaVideoProgres(llico.id, videoId, currentTime, duration)
           }

@@ -178,16 +178,23 @@ export const AcademiaManagerPage: React.FC = () => {
     return <Navigate to="/academia" replace />
   }
 
+  const nextOrderForCategory = (catId: string) => {
+    const maxOrdre = llicons
+      .filter(x => (x.categoria_id || '') === (catId || ''))
+      .reduce((acc, x) => Math.max(acc, x.ordre || 0), 0)
+    return maxOrdre + 1
+  }
+
   const openCreateModal = () => {
-    const maxOrdre = llicons.reduce((acc, x) => Math.max(acc, x.ordre || 0), 0)
+    const defaultCatId = categories[0]?.id || ''
     setEditingId(null)
     setTitol('')
     setDescripcio('')
-    setCategoriaId(categories[0]?.id || '')
+    setCategoriaId(defaultCatId)
     setShowInlineNewCat(false)
     setInlineNewCatName('')
     setTags([])
-    setOrdre(maxOrdre + 1)
+    setOrdre(nextOrderForCategory(defaultCatId))
     setPublicada(false)
     setEsPublica(false)
     setPortadaR2Key('')
@@ -770,17 +777,20 @@ export const AcademiaManagerPage: React.FC = () => {
 
               {/* Ordre + Categoria Normalitzada (amb creació al vol) */}
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
-                <div className="sm:col-span-3">
-                  <label className="block text-xs font-extrabold text-text-secondary mb-1">Ordre (#) *</label>
+                <div className="sm:col-span-4">
+                  <label className="block text-xs font-extrabold text-text-secondary mb-1">
+                    Ordre dins la categoria (#) *
+                  </label>
                   <input
                     type="number"
                     value={ordre}
                     onChange={e => setOrdre(Number(e.target.value))}
                     className="w-full bg-bg-surface border border-border rounded-xl px-3.5 py-2.5 text-sm font-black"
                   />
+                  <p className="text-[11px] text-text-muted mt-1">L’ordre s’aplica dins de cada categoria.</p>
                 </div>
 
-                <div className="sm:col-span-9">
+                <div className="sm:col-span-8">
                   <div className="flex items-center justify-between mb-1">
                     <label className="text-xs font-extrabold text-text-secondary">
                       Categoria (Taula normalitzada)
@@ -816,7 +826,13 @@ export const AcademiaManagerPage: React.FC = () => {
                   ) : (
                     <select
                       value={categoriaId}
-                      onChange={e => setCategoriaId(e.target.value)}
+                      onChange={e => {
+                        const nextCat = e.target.value
+                        setCategoriaId(nextCat)
+                        if (!editingId) {
+                          setOrdre(nextOrderForCategory(nextCat))
+                        }
+                      }}
                       className="w-full bg-bg-surface border border-border rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-bold"
                     >
                       <option value="">Sense categoria específica</option>

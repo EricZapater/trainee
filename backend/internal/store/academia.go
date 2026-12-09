@@ -103,7 +103,7 @@ func (s *PostgresStore) ListAcademiaLlicons(ctx context.Context, includeDrafts b
 		LEFT JOIN forms f ON f.id = l.form_id
 		LEFT JOIN usuaris u ON u.id = l.autor_id
 		%s
-		ORDER BY l.ordre ASC, l.created_at DESC
+		ORDER BY COALESCE(c.ordre, 999999) ASC, COALESCE(c.nom, 'zzzz') ASC, l.ordre ASC, l.created_at ASC
 	`, whereClause)
 
 	rows, err := s.pool.Query(ctx, query)
@@ -140,23 +140,29 @@ func (s *PostgresStore) ListAcademiaLlicons(ctx context.Context, includeDrafts b
 		return nil, err
 	}
 
-	// Si tenim usuari loguejat, carreguem si ja ha obert cada lliçó i el seu % mitjà dels vídeos
+	// Si tenim usuari loguejat, carreguem si ja ha obert cada lliçó, si l'ha marcada com a completada i el seu % mitjà dels vídeos
 	if viewerUserID != nil && *viewerUserID != "" && len(list) > 0 {
 		seenSet := map[string]bool{}
-		rSeen, errS := s.pool.Query(ctx, `SELECT llico_id::text FROM academia_visites_llico WHERE usuari_id = $1`, *viewerUserID)
+		completedLessonSet := map[string]bool{}
+		rSeen, errS := s.pool.Query(ctx, `SELECT llico_id::text, COALESCE(completada, FALSE) FROM academia_visites_llico WHERE usuari_id = $1`, *viewerUserID)
 		if errS == nil {
 			for rSeen.Next() {
 				var lid string
-				if err := rSeen.Scan(&lid); err == nil {
+				var comp bool
+				if err := rSeen.Scan(&lid, &comp); err == nil {
 					seenSet[lid] = true
+					if comp {
+						completedLessonSet[lid] = true
+					}
 				}
 			}
 			rSeen.Close()
 		}
 
 		sumPctByLesson := map[string]int{}
+		compVideosByLesson := map[string]int{}
 		rPct, errP := s.pool.Query(ctx, `
-			SELECT llico_id::text, COALESCE(SUM(percentatge), 0)::int
+			SELECT llico_id::text, COALESCE(SUM(percentatge), 0)::int, COUNT(*) FILTER (WHERE completat = TRUE)::int
 			FROM academia_progres_videos
 			WHERE usuari_id = $1
 			GROUP BY llico_id
@@ -164,9 +170,10 @@ func (s *PostgresStore) ListAcademiaLlicons(ctx context.Context, includeDrafts b
 		if errP == nil {
 			for rPct.Next() {
 				var lid string
-				var sPct int
-				if err := rPct.Scan(&lid, &sPct); err == nil {
+				var sPct, cVids int
+				if err := rPct.Scan(&lid, &sPct, &cVids); err == nil {
 					sumPctByLesson[lid] = sPct
+					compVideosByLesson[lid] = cVids
 				}
 			}
 			rPct.Close()
@@ -177,12 +184,20 @@ func (s *PostgresStore) ListAcademiaLlicons(ctx context.Context, includeDrafts b
 			list[i].MeuVista = seenSet[lid]
 			if list[i].VideosCount > 0 {
 				avg := int(math.Round(float64(sumPctByLesson[lid]) / float64(list[i].VideosCount)))
-				if avg > 100 {
-					avg = 100
+				if avg > 100 || completedLessonSet[lid] {
+					if completedLessonSet[lid] && avg < 100 {
+						avg = 100
+					} else if avg > 100 {
+						avg = 100
+					}
 				}
 				list[i].MeuPercentatge = avg
-			} else if seenSet[lid] {
-				list[i].MeuPercentatge = 100
+				list[i].MeuCompletada = completedLessonSet[lid] || compVideosByLesson[lid] >= list[i].VideosCount
+			} else {
+				list[i].MeuCompletada = completedLessonSet[lid]
+				if completedLessonSet[lid] {
+					list[i].MeuPercentatge = 100
+				}
 			}
 		}
 	}
@@ -325,12 +340,41 @@ func (s *PostgresStore) GetAcademiaLlicoByID(ctx context.Context, id string, vie
 	}
 	it.Videos = vids
 	it.VideosCount = len(vids)
+
+	visitCompletada := false
+	if viewerUserID != nil && *viewerUserID != "" {
+		var comp bool
+		errVis := s.pool.QueryRow(ctx, `
+			SELECT COALESCE(completada, FALSE)
+			FROM academia_visites_llico
+			WHERE llico_id = $1 AND usuari_id = $2
+			LIMIT 1
+		`, it.ID, *viewerUserID).Scan(&comp)
+		if errVis == nil {
+			it.MeuVista = true
+			visitCompletada = comp
+		}
+	}
+
 	if len(vids) > 0 {
 		sum := 0
+		allVidsDone := true
 		for _, v := range vids {
 			sum += v.MeuPercentatge
+			if !v.MeuCompletat {
+				allVidsDone = false
+			}
 		}
 		it.MeuPercentatge = int(math.Round(float64(sum) / float64(len(vids))))
+		it.MeuCompletada = visitCompletada || allVidsDone
+		if visitCompletada && it.MeuPercentatge < 100 {
+			it.MeuPercentatge = 100
+		}
+	} else {
+		it.MeuCompletada = visitCompletada
+		if visitCompletada {
+			it.MeuPercentatge = 100
+		}
 	}
 	return &it, nil
 }
@@ -436,7 +480,7 @@ func (s *PostgresStore) CreateAcademiaLlico(ctx context.Context, req models.Upse
 
 	ordre := req.Ordre
 	if ordre <= 0 {
-		_ = s.pool.QueryRow(ctx, `SELECT COALESCE(MAX(ordre), 0) + 1 FROM academia_llicons`).Scan(&ordre)
+		_ = s.pool.QueryRow(ctx, `SELECT COALESCE(MAX(ordre), 0) + 1 FROM academia_llicons WHERE categoria_id IS NOT DISTINCT FROM $1`, catID).Scan(&ordre)
 	}
 	token := generateAcademiaMagicToken()
 
@@ -727,7 +771,7 @@ func (s *PostgresStore) GetAcademiaLlicoAnalitica(ctx context.Context, llicoID s
 
 	rowsVI, errVI := s.pool.Query(ctx, `
 		SELECT vl.usuari_id::text, TRIM(u.nom || ' ' || COALESCE(u.cognoms, '')), u.email, u.rol,
-		       vl.origen, vl.num_obertures, vl.primera_visita_at, vl.ultima_visita_at
+		       vl.origen, vl.num_obertures, COALESCE(vl.completada, FALSE), vl.primera_visita_at, vl.ultima_visita_at
 		FROM academia_visites_llico vl
 		JOIN usuaris u ON u.id = vl.usuari_id
 		WHERE vl.llico_id = $1 AND vl.usuari_id IS NOT NULL
@@ -737,7 +781,8 @@ func (s *PostgresStore) GetAcademiaLlicoAnalitica(ctx context.Context, llicoID s
 		for rowsVI.Next() {
 			var uid string
 			var r models.AcademiaViewerAnalyticsRow
-			if err := rowsVI.Scan(&uid, &r.Nom, &r.Email, &r.Rol, &r.Origen, &r.NumObertures, &r.PrimeraVisitaAt, &r.UltimaVisitaAt); err == nil {
+			var visitCompletada bool
+			if err := rowsVI.Scan(&uid, &r.Nom, &r.Email, &r.Rol, &r.Origen, &r.NumObertures, &visitCompletada, &r.PrimeraVisitaAt, &r.UltimaVisitaAt); err == nil {
 				uCopy := uid
 				r.UsuariID = &uCopy
 				r.ProgresPerVideo = progByUser[uid]
@@ -754,14 +799,23 @@ func (s *PostgresStore) GetAcademiaLlicoAnalitica(ctx context.Context, llicoID s
 							allDone = false
 						}
 					}
-					r.MitjanaPct = int(math.Round(float64(sum) / float64(len(llico.Videos))))
+					if visitCompletada {
+						allDone = true
+						r.MitjanaPct = 100
+					} else {
+						r.MitjanaPct = int(math.Round(float64(sum) / float64(len(llico.Videos))))
+					}
 					if allDone && r.Rol == "atleta" {
 						completedTraineesCount++
 					}
 				} else {
-					r.MitjanaPct = 100
-					if r.Rol == "atleta" {
-						completedTraineesCount++
+					if visitCompletada {
+						r.MitjanaPct = 100
+						if r.Rol == "atleta" {
+							completedTraineesCount++
+						}
+					} else {
+						r.MitjanaPct = 0
 					}
 				}
 				seenUserSet[uid] = true
@@ -843,4 +897,48 @@ func (s *PostgresStore) GetAcademiaLlicoAnalitica(ctx context.Context, llicoID s
 		PendentsInterns:     pendents,
 		VisitantsExterns:    visitantsExterns,
 	}, nil
+}
+
+func (s *PostgresStore) MarkAcademiaLlicoCompletada(ctx context.Context, llicoID, usuariID string, completada bool) error {
+	var exists bool
+	if err := s.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM academia_llicons WHERE id = $1)`, llicoID).Scan(&exists); err != nil || !exists {
+		return fmt.Errorf("lliçó no trobada")
+	}
+
+	_, err := s.pool.Exec(ctx, `
+		INSERT INTO academia_visites_llico (llico_id, usuari_id, origen, num_obertures, completada, completada_at, primera_visita_at, ultima_visita_at)
+		VALUES ($1, $2, 'intern', 1, $3, CASE WHEN $3 THEN now() ELSE NULL END, now(), now())
+		ON CONFLICT (llico_id, usuari_id) WHERE usuari_id IS NOT NULL
+		DO UPDATE SET
+			completada = $3,
+			completada_at = CASE WHEN $3 THEN now() ELSE NULL END,
+			ultima_visita_at = now()
+	`, llicoID, usuariID, completada)
+	if err != nil {
+		return err
+	}
+
+	if completada {
+		_, _ = s.pool.Exec(ctx, `
+			INSERT INTO academia_progres_videos (
+				video_id, llico_id, usuari_id, ultim_segon, max_segons_vistos, percentatge, completat, updated_at
+			)
+			SELECT v.id, v.llico_id, $2, v.durada_segons, v.durada_segons, 100, TRUE, now()
+			FROM academia_videos v
+			WHERE v.llico_id = $1
+			ON CONFLICT (video_id, usuari_id) WHERE usuari_id IS NOT NULL
+			DO UPDATE SET
+				max_segons_vistos = GREATEST(academia_progres_videos.max_segons_vistos, EXCLUDED.max_segons_vistos),
+				percentatge = 100,
+				completat = TRUE,
+				updated_at = now()
+		`, llicoID, usuariID)
+	} else {
+		_, _ = s.pool.Exec(ctx, `
+			UPDATE academia_progres_videos
+			SET completat = FALSE, updated_at = now()
+			WHERE llico_id = $1 AND usuari_id = $2
+		`, llicoID, usuariID)
+	}
+	return nil
 }

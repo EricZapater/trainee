@@ -85,6 +85,7 @@ type AcademiaLlico struct {
 	Videos               []AcademiaVideo        `json:"videos"`
 	VideosCount          int                    `json:"videos_count"`
 	MeuVista             bool                   `json:"meu_vista"`
+	MeuCompletada        bool                   `json:"meu_completada"`
 	MeuPercentatge       int                    `json:"meu_percentatge"`
 	TotalVisitesInternes int                    `json:"total_visites_internes"`
 	TotalVisitesExternes int                    `json:"total_visites_externes"`
@@ -129,6 +130,10 @@ type AcademiaVideoProgressRequest struct {
 	DuradaSegons  int    `json:"durada_segons"`
 	VisitantNom   string `json:"visitant_nom"`
 	VisitantEmail string `json:"visitant_email"`
+}
+
+type MarkAcademiaLlicoCompletadaRequest struct {
+	Completada *bool `json:"completada"`
 }
 
 type AcademiaVideoStatCell struct {

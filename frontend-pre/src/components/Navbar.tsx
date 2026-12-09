@@ -103,9 +103,9 @@ export const Navbar: React.FC = () => {
     setOpenDropdown(prev => prev === key ? null : key)
   }
 
-  const trainingPaths = ['/calendar', '/wellness', '/nutricio', '/perfil', '/factures']
-  const racesPaths = ['/competicions/atleta', '/team-races']
-  const clubPaths = ['/club/sortides', '/club/sortides/gestio', '/club/camps', '/club/camps/gestio', '/club/externs', '/club/cotxes', '/anuncis', '/material', '/feedback']
+  const trainingPaths = ['/calendar', '/wellness', '/nutricio', '/perfil', '/factures', '/competicions/atleta']
+  const racesPaths = ['/competicions/atleta']
+  const clubPaths = ['/club/sortides', '/club/sortides/gestio', '/club/camps', '/club/camps/gestio', '/club/externs', '/club/cotxes', '/team-races', '/anuncis', '/material', '/feedback']
   const planningPaths = ['/planning', '/competicions/entrenador', '/tests', '/weeks']
   const coachPaths = ['/dashboard', '/atletes', '/nutricio', '/entrenador/forms', '/forms']
   const adminPaths = ['/admin', '/admin/sync-facturacio', '/admin/r2-storage', '/activitats', '/forms', '/settings', '/logs']
@@ -120,6 +120,7 @@ export const Navbar: React.FC = () => {
     { to: '/finances?tab=liquidacio', label: '🤝 Liquidació Entrenadors', desc: 'Venut, cobrat i impagat menys comprat', icon: Users },
     { to: '/finances?tab=resum', label: 'Visor de Marge (P&L)', desc: 'Vendes vs Compres i Despeses', icon: TrendingUp },
     { to: '/finances?tab=tresoreria', label: 'Previsió de Caixa (Cashflow)', desc: 'Flux de caixa dinàmic mòbil', icon: DollarSign },
+    { to: '/club/camps/gestio', label: '🏔️ Projectes · Training Camps', desc: 'Estudis econòmics, factures, compres i % entrenadors', icon: Mountain },
     { to: '/finances?tab=config', label: 'Mestres & Configuració', desc: 'Articles, formes pagament, sèries i IVA', icon: Building2 },
   ]
 
@@ -213,53 +214,20 @@ export const Navbar: React.FC = () => {
             </div>
           )}
 
-          {/* 2. Curses */}
-          <div className="relative">
-            <button
-              onClick={() => toggleDropdown('races')}
+          {/* 2. Les meves Curses (Només Atletes - Curses d'Equip ara és a Club) */}
+          {isAtleta && (
+            <Link
+              to="/competicions/atleta"
               className={`px-3 py-2 rounded-xl transition-all flex items-center gap-1.5 ${
-                openDropdown === 'races' || isAnyActive(racesPaths)
+                isAnyActive(racesPaths)
                   ? 'bg-brand-50 text-brand-600 font-bold shadow-sm'
                   : 'text-text-secondary hover:text-text-primary hover:bg-bg-hover'
               }`}
             >
               <Trophy className="w-4 h-4 text-rose-500" />
-              <span>Curses</span>
-              <ChevronDown className={`w-3.5 h-3.5 transition-transform ${openDropdown === 'races' ? 'rotate-180' : ''}`} />
-            </button>
-
-            {openDropdown === 'races' && (
-              <div className="absolute left-0 mt-2 w-64 glass-card bg-bg-surface p-2 rounded-2xl shadow-xl border border-border flex flex-col gap-1 z-50 animate-fade-in text-xs font-medium">
-                {isAtleta && (
-                  <Link
-                    to="/competicions/atleta"
-                    className={`px-3 py-2.5 rounded-xl flex items-center gap-2.5 transition-colors ${
-                      isActive('/competicions/atleta') ? 'bg-brand-50 text-brand-600 font-bold' : 'text-text-secondary hover:bg-bg-hover hover:text-text-primary'
-                    }`}
-                  >
-                    <Trophy className="w-4 h-4 text-rose-500" />
-                    <div>
-                      <p className="font-bold text-text-primary leading-tight">Les meves Curses</p>
-                      <p className="text-[11px] text-text-muted mt-0.5">Objectius A/B/C i tracks</p>
-                    </div>
-                  </Link>
-                )}
-
-                <Link
-                  to="/team-races"
-                  className={`px-3 py-2.5 rounded-xl flex items-center gap-2.5 transition-colors ${
-                    isActive('/team-races') ? 'bg-brand-50 text-brand-600 font-bold' : 'text-text-secondary hover:bg-bg-hover hover:text-text-primary'
-                  }`}
-                >
-                  <Users className="w-4 h-4 text-amber-500" />
-                  <div>
-                    <p className="font-bold text-text-primary leading-tight">Curses d'Equip</p>
-                    <p className="text-[11px] text-text-muted mt-0.5">Team Hub i cotxes compartits</p>
-                  </div>
-                </Link>
-              </div>
-            )}
-          </div>
+              <span>Les meves Curses</span>
+            </Link>
+          )}
 
           {/* 3. Club i Comunitat */}
           <div className="relative">
@@ -277,7 +245,7 @@ export const Navbar: React.FC = () => {
             </button>
 
             {openDropdown === 'club' && (
-              <div className="absolute left-0 mt-2 w-72 glass-card bg-bg-surface p-2 rounded-2xl shadow-xl border border-border flex flex-col gap-1 z-50 animate-fade-in text-xs font-medium">
+              <div className="absolute left-0 mt-2 w-72 max-h-[82vh] overflow-y-auto glass-card bg-bg-surface p-2 rounded-2xl shadow-xl border border-border flex flex-col gap-1 z-50 animate-fade-in text-xs font-medium">
                 <Link
                   to="/club/sortides"
                   className={`px-3 py-2.5 rounded-xl flex items-center gap-2.5 transition-colors ${
@@ -288,6 +256,19 @@ export const Navbar: React.FC = () => {
                   <div>
                     <p className="font-bold text-text-primary leading-tight">Sortides del Club</p>
                     <p className="text-[11px] text-text-muted mt-0.5">Tracks GPX, cotxes i àlbum de fotos</p>
+                  </div>
+                </Link>
+
+                <Link
+                  to="/team-races"
+                  className={`px-3 py-2.5 rounded-xl flex items-center gap-2.5 transition-colors ${
+                    isActive('/team-races') ? 'bg-brand-50 text-brand-600 font-bold' : 'text-text-secondary hover:bg-bg-hover hover:text-text-primary'
+                  }`}
+                >
+                  <Trophy className="w-4 h-4 text-amber-500" />
+                  <div>
+                    <p className="font-bold text-text-primary leading-tight">Curses del Club</p>
+                    <p className="text-[11px] text-text-muted mt-0.5">Curses d'equip, modalitats i tracks</p>
                   </div>
                 </Link>
 
@@ -340,8 +321,8 @@ export const Navbar: React.FC = () => {
                     >
                       <Mountain className="w-4 h-4 text-indigo-600" />
                       <div>
-                        <p className="font-bold text-text-primary leading-tight">Gestió Training Camps</p>
-                        <p className="text-[11px] text-text-muted mt-0.5">Estudis econòmics, factures i liquidació</p>
+                        <p className="font-bold text-text-primary leading-tight">Gestió Training Camps (Projectes)</p>
+                        <p className="text-[11px] text-text-muted mt-0.5">Projectes: P&amp;L, factures, compres i %</p>
                       </div>
                     </Link>
 
@@ -648,10 +629,12 @@ export const Navbar: React.FC = () => {
               </button>
 
               {openDropdown === 'finances' && (
-                <div className="absolute right-0 mt-2 w-80 sm:w-96 glass-card bg-bg-surface p-2 rounded-2xl shadow-xl border border-border flex flex-col gap-1 z-50 animate-fade-in text-xs font-medium">
+                <div className="absolute right-0 mt-2 w-80 sm:w-96 max-h-[82vh] overflow-y-auto glass-card bg-bg-surface p-2 rounded-2xl shadow-xl border border-border flex flex-col gap-1 z-50 animate-fade-in text-xs font-medium">
                   {financeSubmenu.map(item => {
                     const Icon = item.icon
-                    const isItemActive = location.pathname === '/finances' && location.search === item.to.replace('/finances', '')
+                    const isItemActive = item.to.startsWith('/finances')
+                      ? location.pathname === '/finances' && location.search === item.to.replace('/finances', '')
+                      : location.pathname === item.to
                     return (
                       <Link
                         key={item.to}
@@ -916,6 +899,14 @@ export const Navbar: React.FC = () => {
                 <Apple className="w-4 h-4 text-amber-500" /> Estratègia Nutricional
               </Link>
               <Link
+                to="/competicions/atleta"
+                className={`px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-2.5 transition-colors ${
+                  isActive('/competicions/atleta') ? 'bg-brand-50 text-brand-600' : 'text-text-secondary hover:bg-bg-hover'
+                }`}
+              >
+                <Trophy className="w-4 h-4 text-rose-500" /> Les meves Curses (Obj. A/B/C)
+              </Link>
+              <Link
                 to="/perfil"
                 className={`px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-2.5 transition-colors ${
                   isActive('/perfil') ? 'bg-brand-50 text-brand-600' : 'text-text-secondary hover:bg-bg-hover'
@@ -925,32 +916,6 @@ export const Navbar: React.FC = () => {
               </Link>
             </div>
           )}
-
-          {/* Section 2: Curses */}
-          <div className="space-y-1 pt-2 border-t border-border">
-            <p className="text-[11px] font-bold text-text-muted uppercase tracking-wider px-2 mb-1.5 flex items-center gap-1.5">
-              <Trophy className="w-3.5 h-3.5 text-rose-500" />
-              Competicions & Curses
-            </p>
-            {isAtleta && (
-              <Link
-                to="/competicions/atleta"
-                className={`px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-2.5 transition-colors ${
-                  isActive('/competicions/atleta') ? 'bg-brand-50 text-brand-600' : 'text-text-secondary hover:bg-bg-hover'
-                }`}
-              >
-                <Trophy className="w-4 h-4 text-rose-500" /> Les meves Curses (Obj. A/B/C)
-              </Link>
-            )}
-            <Link
-              to="/team-races"
-              className={`px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-2.5 transition-colors ${
-                isActive('/team-races') ? 'bg-brand-50 text-brand-600' : 'text-text-secondary hover:bg-bg-hover'
-              }`}
-            >
-              <Users className="w-4 h-4 text-amber-500" /> Curses d'Equip (Team Hub)
-            </Link>
-          </div>
 
           {/* Section 3: Club */}
           <div className="space-y-1 pt-2 border-t border-border">
@@ -965,6 +930,14 @@ export const Navbar: React.FC = () => {
               }`}
             >
               <Compass className="w-4 h-4 text-brand-500" /> Sortides del Club
+            </Link>
+            <Link
+              to="/team-races"
+              className={`px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-2.5 transition-colors ${
+                isActive('/team-races') ? 'bg-brand-50 text-brand-600' : 'text-text-secondary hover:bg-bg-hover'
+              }`}
+            >
+              <Trophy className="w-4 h-4 text-amber-500" /> Curses del Club (Team Hub)
             </Link>
             <Link
               to="/club/camps"
@@ -998,7 +971,7 @@ export const Navbar: React.FC = () => {
                     isActive('/club/camps/gestio') ? 'bg-indigo-50 text-indigo-700' : 'text-text-secondary hover:bg-bg-hover'
                   }`}
                 >
-                  <Mountain className="w-4 h-4 text-indigo-600" /> Gestió Training Camps
+                  <Mountain className="w-4 h-4 text-indigo-600" /> Gestió Training Camps (Projectes)
                 </Link>
                 <Link
                   to="/club/externs"
@@ -1170,7 +1143,9 @@ export const Navbar: React.FC = () => {
               </p>
               {financeSubmenu.map(item => {
                 const Icon = item.icon
-                const isItemActive = location.pathname === '/finances' && location.search === item.to.replace('/finances', '')
+                const isItemActive = item.to.startsWith('/finances')
+                  ? location.pathname === '/finances' && location.search === item.to.replace('/finances', '')
+                  : location.pathname === item.to
                 return (
                   <Link
                     key={item.to}

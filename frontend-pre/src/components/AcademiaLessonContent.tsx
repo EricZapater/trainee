@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react'
+import { Link } from 'react-router-dom'
 import {
   Play,
   CheckCircle2,
@@ -12,7 +13,10 @@ import {
   Loader2,
   ClipboardCheck,
   Sparkles,
-  RotateCcw
+  RotateCcw,
+  ArrowRight,
+  ArrowLeft,
+  Check
 } from 'lucide-react'
 import type { AcademiaLlico, AcademiaVideo } from '../api/academia'
 import { getPublicForm, submitFormResponse, type FormWithQuestions } from '../api/forms'
@@ -31,19 +35,35 @@ export function formatBytesSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
+export interface AcademiaLessonNavItem {
+  id: string
+  titol: string
+  ordre: number
+  categoria_nom: string
+}
+
 interface AcademiaLessonContentProps {
   llico: AcademiaLlico
   viewerIdentity?: { nom: string; email: string }
+  prevLesson?: AcademiaLessonNavItem | null
+  nextLesson?: AcademiaLessonNavItem | null
+  markingCompleted?: boolean
+  onMarkCompleted?: (completada: boolean, goToNext?: boolean) => Promise<void> | void
   onVideoProgress?: (videoId: string, currentTime: number, duration: number) => Promise<void> | void
 }
 
 export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
   llico,
   viewerIdentity,
+  prevLesson,
+  nextLesson,
+  markingCompleted = false,
+  onMarkCompleted,
   onVideoProgress
 }) => {
   const [videosState, setVideosState] = useState<AcademiaVideo[]>(llico.videos || [])
   const [activeVideoIdx, setActiveVideoIdx] = useState(0)
+  const [videoEnded, setVideoEnded] = useState(false)
   const [resumedBanner, setResumedBanner] = useState<string | null>(null)
   const [lightboxImage, setLightboxImage] = useState<{ url: string; titol: string } | null>(null)
 
@@ -65,9 +85,16 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
   useEffect(() => {
     setVideosState(llico.videos || [])
     setActiveVideoIdx(0)
+    setVideoEnded(false)
     appliedResumeForVideoRef.current = {}
     setResumedBanner(null)
   }, [llico.id])
+
+  useEffect(() => {
+    if (llico.meu_completada) {
+      setVideosState(llico.videos || [])
+    }
+  }, [llico.meu_completada, llico.videos])
 
   useEffect(() => {
     if (viewerIdentity?.nom) setCandidatNom(viewerIdentity.nom)
@@ -210,9 +237,12 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
   const overallPct =
     videosState.length > 0
       ? Math.round(videosState.reduce((acc, v) => acc + (v.meu_percentatge || 0), 0) / videosState.length)
-      : llico.meu_vista
+      : llico.meu_completada
       ? 100
       : 0
+
+  const isLessonCompleted =
+    Boolean(llico.meu_completada) || (videosState.length > 0 && overallPct >= 85)
 
   return (
     <div className="space-y-6">
@@ -235,21 +265,31 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
             )}
           </div>
 
-          {videosState.length > 0 && (
-            <div className="flex items-center gap-2 text-xs font-bold">
+          <div className="flex items-center gap-2 text-xs font-bold">
+            {videosState.length > 0 ? (
               <span
                 className={`px-2.5 py-1 rounded-full border ${
-                  overallPct >= 85
+                  isLessonCompleted
                     ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                     : overallPct > 0
                     ? 'bg-sky-50 text-sky-700 border-sky-200'
                     : 'bg-slate-100 text-slate-600 border-slate-200'
                 }`}
               >
-                {overallPct >= 85 ? '✓ Lliçó completada' : `Progrés de vídeo: ${overallPct}%`}
+                {isLessonCompleted ? '✓ Lliçó completada' : `Progrés de vídeo: ${overallPct}%`}
               </span>
-            </div>
-          )}
+            ) : onMarkCompleted ? (
+              <span
+                className={`px-2.5 py-1 rounded-full border ${
+                  isLessonCompleted
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                    : 'bg-amber-50 text-amber-800 border-amber-200'
+                }`}
+              >
+                {isLessonCompleted ? '✓ Lliçó feta' : 'Pendent de marcar com a feta'}
+              </span>
+            ) : null}
+          </div>
         </div>
 
         <h1 className="text-xl sm:text-2xl md:text-3xl font-black text-text-primary leading-tight">
@@ -303,6 +343,7 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
                   preload="metadata"
                   controlsList="nodownload"
                   onLoadedMetadata={handleVideoLoadedMetadata}
+                  onPlay={() => setVideoEnded(false)}
                   onTimeUpdate={e => {
                     const el = e.currentTarget
                     reportProgress(activeVideo, el.currentTime, el.duration || activeVideo.durada_segons, false)
@@ -315,9 +356,79 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
                     const el = e.currentTarget
                     const dur = el.duration || activeVideo.durada_segons || el.currentTime
                     reportProgress(activeVideo, dur, dur, true)
+                    setVideoEnded(true)
                   }}
                   className="w-full h-full max-h-[72vh] object-contain"
                 />
+
+                {/* Overlay / Acció al finalitzar el vídeo */}
+                {videoEnded && (
+                  <div className="absolute inset-0 bg-slate-950/85 backdrop-blur-xs flex flex-col items-center justify-center p-5 text-center text-white space-y-4 animate-fade-in">
+                    <div className="w-12 h-12 rounded-2xl bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 flex items-center justify-center">
+                      <CheckCircle2 className="w-7 h-7" />
+                    </div>
+                    <div className="space-y-1 max-w-md">
+                      <p className="text-base sm:text-lg font-black">Has acabat aquest vídeo!</p>
+                      <p className="text-xs text-slate-300">
+                        {activeVideoIdx < videosState.length - 1
+                          ? `Pots continuar amb el següent vídeo d’aquesta lliçó o avançar a la següent lliçó.`
+                          : nextLesson
+                          ? `Següent lliçó: #${nextLesson.ordre} · ${nextLesson.titol}`
+                          : `Has completat l'últim vídeo d'aquesta lliçó.`}
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-center gap-2.5">
+                      {activeVideoIdx < videosState.length - 1 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setVideoEnded(false)
+                            setResumedBanner(null)
+                            setActiveVideoIdx(activeVideoIdx + 1)
+                          }}
+                          className="px-4 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs sm:text-sm font-extrabold inline-flex items-center gap-2 shadow-lg transition"
+                        >
+                          <Play className="w-4 h-4" />
+                          <span>Següent vídeo ({activeVideoIdx + 2}/{videosState.length})</span>
+                          <ArrowRight className="w-4 h-4" />
+                        </button>
+                      )}
+
+                      {onMarkCompleted && (
+                        <button
+                          type="button"
+                          disabled={markingCompleted}
+                          onClick={() => void onMarkCompleted(true, Boolean(nextLesson))}
+                          className="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 disabled:opacity-60 text-white text-xs sm:text-sm font-black inline-flex items-center gap-2 shadow-lg transition"
+                        >
+                          {markingCompleted ? (
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                          ) : (
+                            <Check className="w-4 h-4" />
+                          )}
+                          <span>
+                            {nextLesson
+                              ? 'Marcar com a vist i anar a la següent lliçó'
+                              : 'Marcar lliçó com a vista'}
+                          </span>
+                          {nextLesson && <ArrowRight className="w-4 h-4" />}
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setVideoEnded(false)
+                          handleRestartFromBeginning()
+                        }}
+                        className="px-3.5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold inline-flex items-center gap-1.5 transition"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" /> Tornar a reproduir
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Barra inferior del vídeo actiu */}
@@ -380,6 +491,7 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
                         key={v.id}
                         type="button"
                         onClick={() => {
+                          setVideoEnded(false)
                           setResumedBanner(null)
                           setActiveVideoIdx(idx)
                         }}
@@ -699,6 +811,127 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
               </div>
             </form>
           ) : null}
+        </div>
+      )}
+
+      {/* Barra de Completar Lliçó (tant amb vídeo com sense vídeo) + Navegació següent/anterior */}
+      {(onMarkCompleted || prevLesson || nextLesson) && (
+        <div className="glass-card p-5 sm:p-6 border-t-4 border-t-emerald-500 space-y-4">
+          {onMarkCompleted && (
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-border">
+              <div className="space-y-0.5">
+                <div className="flex items-center gap-2 text-sm sm:text-base font-black text-text-primary">
+                  <CheckCircle2
+                    className={`w-5 h-5 ${isLessonCompleted ? 'text-emerald-600' : 'text-slate-400'}`}
+                  />
+                  <span>
+                    {isLessonCompleted
+                      ? videosState.length > 0
+                        ? 'Has marcat aquesta lliçó com a vista!'
+                        : 'Has marcat aquesta lliçó com a feta!'
+                      : videosState.length > 0
+                      ? 'Has acabat de veure aquesta lliçó?'
+                      : 'Marca aquesta lliçó com a feta quan acabis'}
+                  </span>
+                </div>
+                <p className="text-xs text-text-secondary">
+                  {nextLesson
+                    ? `Següent lliçó${
+                        nextLesson.categoria_nom && nextLesson.categoria_nom !== llico.categoria_nom
+                          ? ` (${nextLesson.categoria_nom})`
+                          : ''
+                      }: #${nextLesson.ordre} · ${nextLesson.titol}`
+                    : 'Aquesta és l’última lliçó disponible ara mateix.'}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  disabled={markingCompleted}
+                  onClick={() => void onMarkCompleted(!isLessonCompleted, false)}
+                  className={`px-3.5 py-2.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 border transition ${
+                    isLessonCompleted
+                      ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-300'
+                      : 'bg-bg-surface hover:bg-bg-hover text-text-primary border-border'
+                  }`}
+                >
+                  {markingCompleted ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <CheckCircle2 className="w-4 h-4" />
+                  )}
+                  <span>
+                    {isLessonCompleted
+                      ? videosState.length > 0
+                        ? '✓ Vista (desmarcar)'
+                        : '✓ Feta (desmarcar)'
+                      : videosState.length > 0
+                      ? 'Marcar com a vista'
+                      : 'Marcar com a feta'}
+                  </span>
+                </button>
+
+                {nextLesson && (
+                  <button
+                    type="button"
+                    disabled={markingCompleted}
+                    onClick={() => void onMarkCompleted(true, true)}
+                    className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs sm:text-sm font-black inline-flex items-center gap-2 shadow-sm transition"
+                  >
+                    <span>
+                      {isLessonCompleted
+                        ? 'Anar a la següent lliçó'
+                        : videosState.length > 0
+                        ? 'Marcar com a vist i següent'
+                        : 'Marcar com a feta i següent'}
+                    </span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {(prevLesson || nextLesson) && (
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+              {prevLesson ? (
+                <Link
+                  to={`/academia/${prevLesson.id}`}
+                  className="px-3.5 py-2.5 rounded-xl border border-border bg-bg-surface hover:bg-bg-hover flex items-center gap-2.5 transition text-left"
+                >
+                  <ArrowLeft className="w-4 h-4 text-text-muted shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-[10px] font-bold uppercase text-text-muted">
+                      Lliçó anterior {prevLesson.categoria_nom ? `· ${prevLesson.categoria_nom}` : ''}
+                    </div>
+                    <div className="text-xs font-black text-text-primary truncate max-w-[260px]">
+                      #{prevLesson.ordre} · {prevLesson.titol}
+                    </div>
+                  </div>
+                </Link>
+              ) : (
+                <div />
+              )}
+
+              {nextLesson && (
+                <Link
+                  to={`/academia/${nextLesson.id}`}
+                  className="px-3.5 py-2.5 rounded-xl border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100 flex items-center justify-end gap-2.5 transition text-right"
+                >
+                  <div className="min-w-0">
+                    <div className="text-[10px] font-bold uppercase text-indigo-700">
+                      Següent lliçó {nextLesson.categoria_nom ? `· ${nextLesson.categoria_nom}` : ''}
+                    </div>
+                    <div className="text-xs font-black text-indigo-950 truncate max-w-[260px]">
+                      #{nextLesson.ordre} · {nextLesson.titol}
+                    </div>
+                  </div>
+                  <ArrowRight className="w-4 h-4 text-indigo-600 shrink-0" />
+                </Link>
+              )}
+            </div>
+          )}
         </div>
       )}
 

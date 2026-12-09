@@ -157,6 +157,28 @@ func (h *AcademiaHandler) RecordVideoProgres(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"status": "ok"})
 }
 
+func (h *AcademiaHandler) MarkLlicoCompletada(c *gin.Context) {
+	llicoID := c.Param("id")
+	uid := c.GetString("user_id")
+	if uid == "" {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "usuari no autenticat"})
+		return
+	}
+
+	var req models.MarkAcademiaLlicoCompletadaRequest
+	_ = c.ShouldBindJSON(&req)
+	completada := true
+	if req.Completada != nil {
+		completada = *req.Completada
+	}
+
+	if err := h.Store.MarkAcademiaLlicoCompletada(c.Request.Context(), llicoID, uid, completada); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"completada": completada})
+}
+
 // ============================================================
 // 2. Backoffice d'Edició, Pujada R2 i Analítica
 // ============================================================

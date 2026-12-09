@@ -320,6 +320,7 @@ type Store interface {
 	RegenerarAcademiaMagicToken(ctx context.Context, llicoID string) (string, error)
 	RecordAcademiaLlicoVisita(ctx context.Context, llicoID string, usuariID *string, visitantNom, visitantEmail, origen string) error
 	RecordAcademiaVideoProgres(ctx context.Context, llicoID, videoID string, usuariID *string, req models.AcademiaVideoProgressRequest) error
+	MarkAcademiaLlicoCompletada(ctx context.Context, llicoID, usuariID string, completada bool) error
 	GetAcademiaLlicoAnalitica(ctx context.Context, llicoID string) (*models.AcademiaLlicoAnaliticaResponse, error)
 
 	// Mòdul Club · Sortides Mensuals
