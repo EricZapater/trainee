@@ -1,0 +1,50 @@
+backend/cmd/server/main.go
+  h_42175f19913982 115,497-502,516-526,561-568
+backend/internal/handlers/club_training_camps.go
+  h_42175f19913982 1-428
+backend/internal/models/club_training_camps.go
+  h_42175f19913982 1-287
+backend/internal/models/finances.go
+  h_42175f19913982 393,487
+backend/internal/store/club_carpool.go
+  h_42175f19913982 112-158,296-297,301-314,496,498-506,639-648,813,815,820,828,830-844,942,948,954,956-968
+backend/internal/store/club_training_camps.go
+  h_42175f19913982 1-1606
+backend/internal/store/finances_operations.go
+  h_42175f19913982 285-286,291,768-769,775
+backend/internal/store/finances_phase2.go
+  h_42175f19913982 472-496,520,563,565,602-657,709-710,725-726,733-760
+backend/internal/store/store.go
+  h_42175f19913982 368-387
+backend/migrations/000060_create_training_camps_module.down.sql
+  h_42175f19913982 1-11
+backend/migrations/000060_create_training_camps_module.up.sql
+  h_42175f19913982 1-113
+frontend-pre/src/App.tsx
+  h_42175f19913982 39-41,109-111,136-143,452-476
+frontend-pre/src/api/clubTrainingCamps.ts
+  h_42175f19913982 1-431
+frontend-pre/src/components/ClubHoffmanAlbum.tsx
+  h_42175f19913982 20,23-37,45-47,50-53,63-64,68-71,110,117,121-134,153,158-160,191-195,217-221,252-253,255-259,261-286
+frontend-pre/src/components/Navbar.tsx
+  h_42175f19913982 43-44,108,294-306,335-347,969-976,995-1002
+frontend-pre/src/pages/ClubCarpoolHubPage.tsx
+  h_42175f19913982 14,463-471
+frontend-pre/src/pages/ClubTrainingCampDetailPage.tsx
+  h_42175f19913982 1-757
+frontend-pre/src/pages/ClubTrainingCampsListPage.tsx
+  h_42175f19913982 1-291
+frontend-pre/src/pages/ClubTrainingCampsManagerPage.tsx
+  h_42175f19913982 1-1397
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "f2b423dffb1cc913c600e186c4e1258dc84bb9a6",
+  "prompts": {},
+  "humans": {
+    "h_42175f19913982": {
+      "author": "Èric Zapater <ericzm@ext.inditex.com>"
+    }
+  }
+}
