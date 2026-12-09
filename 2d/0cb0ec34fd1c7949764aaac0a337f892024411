@@ -1,0 +1,58 @@
+backend/cmd/server/main.go
+  h_42175f19913982 113,198,203,499-504,515
+backend/internal/handlers/club_carpool.go
+  h_42175f19913982 1-81
+backend/internal/handlers/team_competitions.go
+  h_42175f19913982 5,8,52-88,98-99,103-107,123,149,155,161-202
+backend/internal/models/club_carpool.go
+  h_42175f19913982 1-82
+backend/internal/models/club_sortides.go
+  h_42175f19913982 66-67
+backend/internal/models/team_competitions.go
+  h_42175f19913982 5-30,38-40,47-50,65-86,101-116,123,133-138
+backend/internal/store/club_carpool.go
+  h_42175f19913982 1-685
+backend/internal/store/club_sortides.go
+  h_42175f19913982 256-257,267,269,280-281,729-737
+backend/internal/store/store.go
+  h_42175f19913982 182-184,344-350
+backend/internal/store/team_competitions.go
+  h_42175f19913982 6,8,12-13,34-35,54,57,60-86,88-117,120-128,131-134,148-153,166-169,174-185,187-189,191-205,207-242,244-256,259-268,271-281,284-285,289,293-297,301,305,307-350,352-353,355-368,378-381,385-395,398-401,404,406-492,495,497-500,523-527,544-547,550-566,570,574-575,582,591-632,636-637
+backend/migrations/000058_team_race_modalitats_and_carpooling.down.sql
+  h_42175f19913982 1-9
+backend/migrations/000058_team_race_modalitats_and_carpooling.up.sql
+  h_42175f19913982 1-82
+frontend-pre/src/App.tsx
+  h_42175f19913982 40,445-452
+frontend-pre/src/api/clubCarpool.ts
+  h_42175f19913982 1-121
+frontend-pre/src/api/clubSortides.ts
+  h_42175f19913982 64-65
+frontend-pre/src/components/ClubCarpoolSelector.tsx
+  h_42175f19913982 3-12,15,17,35,169,171,176,232-233,239-288
+frontend-pre/src/components/ClubGpxMapAndProfile.tsx
+  h_42175f19913982 7,17-28,30,109-115,119-125,158-160,187,350-368,513-515,526-546
+frontend-pre/src/components/Navbar.tsx
+  h_42175f19913982 87,273-285,870-877
+frontend-pre/src/pages/ClubCarpoolHubPage.tsx
+  h_42175f19913982 1-677
+frontend-pre/src/pages/ClubSortidaDetailPage.tsx
+  h_42175f19913982 137-140,439-446,471-485
+frontend-pre/src/pages/ClubSortidesManagerPage.tsx
+  h_42175f19913982 870-871,873-877
+frontend-pre/src/pages/TeamRacesPage.tsx
+  h_42175f19913982 2,5-22,31-35,39-64,74,76,79,84-96,98-99,106,116,119,126,136,140-141,152,155-156,160-163,166-168,171-202,210-214,217-220,225-226,229-237,240,244,257,272-361,363,368-386,390-406,408,411,417-429,434,436-437,441-445,458,463,477,508-510,515,519,523-525,529,531,544,562-590,605-611,614-620,623-635,639,642,654,661-677,682-711,722,736,738-739,742,744-745,761-771,776-779,781-800,814,817,827,836-885,891,912-916,918,924,929-931,935-939,941-959,983-984,986,990,992-993,1000,1008-1010,1023-1024,1035-1037,1050-1051,1056-1191,1199-1200,1208,1219
+frontend-pre/src/types/index.ts
+  h_42175f19913982 111-124,143-146,155-157,162-164,171,176-178,184-186
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "2d0cb0ec34fd1c7949764aaac0a337f892024411",
+  "prompts": {},
+  "humans": {
+    "h_42175f19913982": {
+      "author": "Èric Zapater <ericzm@ext.inditex.com>"
+    }
+  }
+}
