@@ -669,7 +669,7 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-black mb-1">Enllaç Google Maps</label>
                   <input
-                    type="url"
+                    type="text"
                     value={googleMapsUrl}
                     onChange={e => setGoogleMapsUrl(e.target.value)}
                     placeholder="https://maps.google.com/..."

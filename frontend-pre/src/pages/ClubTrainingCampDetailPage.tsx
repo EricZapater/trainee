@@ -112,11 +112,31 @@ export const ClubTrainingCampDetailPage: React.FC = () => {
   const camp = detail?.camp
   const questions = detail?.form_questions || []
   const isInternMode = isAuthenticated && (!isPublicRoute || Boolean(detail?.meva_inscripcio?.tipus === 'intern'))
+  const isCampObert = Boolean(camp && (camp.estat === 'oberta' || camp.estat === 'obert'))
 
   const handleSubmitInscripcio = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!camp) return
     setFormMsg(null)
+
+    if (!isAuthenticated || isPublicRoute) {
+      if (!nom.trim()) {
+        setFormMsg({ type: 'err', text: 'Cal indicar el teu nom per fer la inscripció.' })
+        return
+      }
+      if (!email.trim() || !email.includes('@')) {
+        setFormMsg({ type: 'err', text: 'Cal indicar un correu electrònic vàlid.' })
+        return
+      }
+      if (!telefon.trim()) {
+        setFormMsg({ type: 'err', text: 'Cal indicar un telèfon de contacte.' })
+        return
+      }
+      if (!poblacio.trim()) {
+        setFormMsg({ type: 'err', text: 'Cal indicar la teva població d’origen.' })
+        return
+      }
+    }
 
     // Validar preguntes obligatòries del formulari del camp
     for (const q of questions) {
@@ -552,7 +572,30 @@ export const ClubTrainingCampDetailPage: React.FC = () => {
                 </div>
               )}
 
-              <form onSubmit={handleSubmitInscripcio} className="space-y-4">
+              {!isCampObert && !detail.meva_inscripcio ? (
+                <div
+                  className={`p-4 rounded-2xl border text-xs font-bold space-y-3 ${
+                    camp.estat === 'esborrany'
+                      ? 'bg-amber-50 border-amber-200 text-amber-900'
+                      : 'bg-slate-100 border-slate-200 text-slate-700'
+                  }`}
+                >
+                  <p>
+                    {camp.estat === 'esborrany'
+                      ? 'Aquest Training Camp està en estat «Esborrany» — les inscripcions encara no estan obertes. Canvia l’estat a «Obert» des de Gestió de Training Camps per obrir les inscripcions.'
+                      : 'Les inscripcions per a aquest Training Camp estan tancades.'}
+                  </p>
+                  {camp.estat === 'esborrany' && (isEntrenador || isAdmin) && (
+                    <Link
+                      to="/club/camps/gestio"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-black transition"
+                    >
+                      Obrir Gestió Training Camps
+                    </Link>
+                  )}
+                </div>
+              ) : (
+              <form onSubmit={handleSubmitInscripcio} noValidate className="space-y-4">
                 {camp.nivells && camp.nivells.length > 0 && (
                   <div className="space-y-1.5">
                     <label className="block text-xs font-black text-text-primary">
@@ -672,10 +715,26 @@ export const ClubTrainingCampDetailPage: React.FC = () => {
 
                     {questions.map(q => {
                       const val = respostes[q.id] || ''
-                      const opts = (q.opcions || '')
-                        .split(',')
-                        .map(s => s.trim())
-                        .filter(Boolean)
+                      let opts: string[] = []
+                      if (q.opcions) {
+                        const raw = q.opcions.trim()
+                        if (raw.startsWith('[')) {
+                          try {
+                            const parsed = JSON.parse(raw)
+                            if (Array.isArray(parsed)) {
+                              opts = parsed.map(x => String(x).trim()).filter(Boolean)
+                            }
+                          } catch {
+                            opts = []
+                          }
+                        }
+                        if (opts.length === 0) {
+                          opts = raw
+                            .split(',')
+                            .map(s => s.trim())
+                            .filter(Boolean)
+                        }
+                      }
 
                       return (
                         <div key={q.id} className="space-y-1">
@@ -698,6 +757,25 @@ export const ClubTrainingCampDetailPage: React.FC = () => {
                                 </option>
                               ))}
                             </select>
+                          ) : q.tipus === 'boolean' ? (
+                            <div className="flex items-center gap-2 pt-0.5">
+                              {['SI', 'NO'].map(opt => (
+                                <button
+                                  key={opt}
+                                  type="button"
+                                  onClick={() =>
+                                    setRespostes(prev => ({ ...prev, [q.id]: opt }))
+                                  }
+                                  className={`px-4 py-1.5 rounded-xl text-xs font-bold border transition ${
+                                    val === opt
+                                      ? 'bg-indigo-600 border-indigo-600 text-white'
+                                      : 'bg-bg-surface border-border text-text-secondary hover:bg-bg-hover'
+                                  }`}
+                                >
+                                  {opt === 'SI' ? 'Sí' : 'No'}
+                                </button>
+                              ))}
+                            </div>
                           ) : q.tipus === 'textarea' ? (
                             <textarea
                               rows={2}
@@ -726,9 +804,21 @@ export const ClubTrainingCampDetailPage: React.FC = () => {
                 )}
 
                 <div className="pt-2 flex flex-col gap-2">
+                  {formMsg && (
+                    <div
+                      className={`p-3 rounded-xl text-xs font-bold border ${
+                        formMsg.type === 'ok'
+                          ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                          : 'bg-rose-50 border-rose-200 text-rose-700'
+                      }`}
+                    >
+                      {formMsg.text}
+                    </div>
+                  )}
+
                   <button
                     type="submit"
-                    disabled={submitting || (camp.estat !== 'oberta' && !detail.meva_inscripcio)}
+                    disabled={submitting}
                     className="w-full py-3 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-black shadow-sm transition inline-flex items-center justify-center gap-2"
                   >
                     {submitting ? (
@@ -755,6 +845,7 @@ export const ClubTrainingCampDetailPage: React.FC = () => {
                   )}
                 </div>
               </form>
+              )}
             </div>
           </div>
         </div>
