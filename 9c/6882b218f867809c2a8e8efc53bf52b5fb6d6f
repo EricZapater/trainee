@@ -1,0 +1,24 @@
+frontend-pre/src/components/BankReconciliationTab.tsx
+  h_42175f19913982 2,1053-1054,1068-1076,1079-1101
+frontend-pre/src/components/RowActionsMenu.tsx
+  h_42175f19913982 1-160
+frontend-pre/src/pages/AdminDashboardPage.tsx
+  h_42175f19913982 4,245-252,258,262-263,267,270,273,295,317,335,342-343,348,355-366
+frontend-pre/src/pages/AthletesManagerPage.tsx
+  h_42175f19913982 2,612-613,615,617,620,623-648
+frontend-pre/src/pages/FinanceAdminPage.tsx
+  h_42175f19913982 5,2658,2661-2668,2674,2689-2730,2733,2738,2740-2741,2744,2754,2764,2766,2770-2771,2773,2776-2780,2783-2785,2787,2816,2833-2834,2844,2851-2857,2862,2864,2872,3025,3028-3033,3039,3043-3083,3085-3109,3116-3155,3319,3322-3329,3335,3339-3374,3376-3393,3395-3401,3408-3447
+frontend-pre/src/pages/WeeksManagerPage.tsx
+  h_42175f19913982 3,356-358,360,362,367,369,371,377-391
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "9c6882b218f867809c2a8e8efc53bf52b5fb6d6f",
+  "prompts": {},
+  "humans": {
+    "h_42175f19913982": {
+      "author": "Èric Zapater <ericzm@ext.inditex.com>"
+    }
+  }
+}
