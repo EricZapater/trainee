@@ -33,6 +33,7 @@ import {
   RotateCcw
 } from 'lucide-react'
 import { getEntrenadorsList } from '../api/entrenador'
+import { listClubCamps, type ClubTrainingCamp } from '../api/clubTrainingCamps'
 import {
   getFinConfiguracio,
   updateFinConfiguracio,
@@ -254,6 +255,7 @@ export const FinanceAdminPage: React.FC = () => {
     unitat_negoci_id: '',
     entrenador_id: '',
     article_id: '',
+    training_camp_id: '',
     concepte: '',
     descripcio_detall: '',
     base_imposable: 0,
@@ -271,6 +273,7 @@ export const FinanceAdminPage: React.FC = () => {
   const [abonamentMotiu, setAbonamentMotiu] = useState('')
 
   const [entrenadorsList, setEntrenadorsList] = useState<{ id: string; nom: string }[]>([])
+  const [campsList, setCampsList] = useState<ClubTrainingCamp[]>([])
 
   // Filtres avançats Vendes, Compres i Despeses
   const [graellaFilter, setGraellaFilter] = useState<'all' | 'pendent' | 'emesa' | 'pausat'>('all')
@@ -369,6 +372,7 @@ export const FinanceAdminPage: React.FC = () => {
     unitat_negoci_id: '',
     entrenador_id: '',
     article_id: '',
+    training_camp_id: '',
     concepte: '',
     base_imposable: 0,
     preu_amb_iva: 0,
@@ -391,6 +395,7 @@ export const FinanceAdminPage: React.FC = () => {
     concepte: '',
     unitat_negoci_id: '',
     entrenador_id: '',
+    training_camp_id: '',
     import_total: 0,
     es_recurrent: false,
     dia_mes_generacio: 1,
@@ -682,7 +687,7 @@ export const FinanceAdminPage: React.FC = () => {
 
   const loadInitialData = async () => {
     try {
-      const [cfg, impList, serList, un, cl, pr, artList, coaches, comList] = await Promise.all([
+      const [cfg, impList, serList, un, cl, pr, artList, coaches, comList, campsRes] = await Promise.all([
         getFinConfiguracio(),
         listFinImpostos(),
         listFinSeries(),
@@ -691,7 +696,8 @@ export const FinanceAdminPage: React.FC = () => {
         listFinProveidors(),
         listFinArticles(),
         getEntrenadorsList().catch(() => []),
-        listFinEntrenadorComissions().catch(() => [])
+        listFinEntrenadorComissions().catch(() => []),
+        listClubCamps().catch(() => [])
       ])
       setConfig(cfg)
       setImpostos(impList || [])
@@ -702,6 +708,7 @@ export const FinanceAdminPage: React.FC = () => {
       setArticles(artList || [])
       setEntrenadorsList(coaches || [])
       setComissionsEntrenadors(comList || [])
+      setCampsList(campsRes || [])
 
       if (un && un.length > 0) {
         setNewFactura(prev => ({ ...prev, unitat_negoci_id: un[0].id }))
@@ -815,11 +822,13 @@ export const FinanceAdminPage: React.FC = () => {
     const ym = today.slice(0, 7)
     const vencDefault = `${ym}-${String(diaLimit).padStart(2, '0')}`
 
+    const matchedCamp = defaultArt ? campsList.find(cp => cp.article_id === defaultArt.id) : undefined
     setNewFactura({
       client_id: clients[0]?.id || '',
       unitat_negoci_id: defaultArt?.unitat_negoci_id || unitats[0]?.id || '',
       entrenador_id: '',
       article_id: defaultArt?.id || '',
+      training_camp_id: matchedCamp?.id || '',
       concepte: defaultArt?.nom || '',
       descripcio_detall: defaultArt?.descripcio || '',
       base_imposable: base,
@@ -838,14 +847,16 @@ export const FinanceAdminPage: React.FC = () => {
   const handleSelectFacturaArticle = (articleId: string) => {
     const art = articles.find(a => a.id === articleId)
     if (!art) {
-      setNewFactura(prev => ({ ...prev, article_id: articleId }))
+      setNewFactura(prev => ({ ...prev, article_id: articleId, training_camp_id: '' }))
       return
     }
     const pvp = art.preu_final || Number((art.preu_base * (1 + art.iva_percentatge / 100)).toFixed(2))
     const { base } = calcReverseVat(pvp, art.iva_percentatge, art.irpf_percentatge || 0)
+    const matchedCamp = campsList.find(cp => cp.article_id === art.id)
     setNewFactura(prev => ({
       ...prev,
       article_id: art.id,
+      training_camp_id: matchedCamp?.id || '',
       unitat_negoci_id: art.unitat_negoci_id || prev.unitat_negoci_id,
       concepte: art.nom,
       descripcio_detall: art.descripcio || prev.descripcio_detall,
@@ -869,7 +880,8 @@ export const FinanceAdminPage: React.FC = () => {
         base_imposable: base,
         total_pvp: newFactura.total_pvp,
         entrenador_id: newFactura.entrenador_id || null,
-        article_id: newFactura.article_id
+        article_id: newFactura.article_id,
+        training_camp_id: newFactura.training_camp_id || null
       })
       showNotify('success', newFactura.emetre_directe ? 'Factura emesa correctament!' : 'Esborrany de factura creat!')
       setShowFacturaModal(false)
@@ -1053,6 +1065,7 @@ export const FinanceAdminPage: React.FC = () => {
       unitat_negoci_id: unitats[0]?.id || '',
       entrenador_id: '',
       article_id: '',
+      training_camp_id: '',
       concepte: '',
       base_imposable: 0,
       preu_amb_iva: 0,
@@ -1078,6 +1091,7 @@ export const FinanceAdminPage: React.FC = () => {
       unitat_negoci_id: c.unitat_negoci_id || '',
       entrenador_id: c.entrenador_id || '',
       article_id: c.article_id || '',
+      training_camp_id: c.training_camp_id || '',
       concepte: c.concepte,
       base_imposable: c.base_imposable,
       preu_amb_iva: pvpAmbIva,
@@ -1102,9 +1116,11 @@ export const FinanceAdminPage: React.FC = () => {
     }
     const pvp = art.preu_final || Number((art.preu_base * (1 + art.iva_percentatge / 100)).toFixed(2))
     const { base } = calcReverseVat(pvp, art.iva_percentatge, art.irpf_percentatge || 0)
+    const matchedCamp = campsList.find(cp => cp.article_id === art.id)
     setNewCompra(prev => ({
       ...prev,
       article_id: art.id,
+      training_camp_id: matchedCamp?.id || prev.training_camp_id,
       unitat_negoci_id: art.unitat_negoci_id || prev.unitat_negoci_id,
       concepte: prev.concepte || art.nom,
       preu_amb_iva: pvp,
@@ -1124,7 +1140,8 @@ export const FinanceAdminPage: React.FC = () => {
         preu_amb_iva: newCompra.preu_amb_iva > 0 ? newCompra.preu_amb_iva : undefined,
         unitat_negoci_id: newCompra.unitat_negoci_id || null,
         entrenador_id: newCompra.entrenador_id || null,
-        article_id: newCompra.article_id || null
+        article_id: newCompra.article_id || null,
+        training_camp_id: newCompra.training_camp_id || null
       }
       if (editingCompraId) {
         await updateFinCompra(editingCompraId, payload)
@@ -1187,6 +1204,7 @@ export const FinanceAdminPage: React.FC = () => {
       concepte: '',
       unitat_negoci_id: unitats[0]?.id || '',
       entrenador_id: '',
+      training_camp_id: '',
       import_total: 0,
       es_recurrent: false,
       dia_mes_generacio: 1,
@@ -1209,6 +1227,7 @@ export const FinanceAdminPage: React.FC = () => {
       concepte: d.concepte,
       unitat_negoci_id: d.unitat_negoci_id || '',
       entrenador_id: d.entrenador_id || '',
+      training_camp_id: d.training_camp_id || '',
       import_total: d.import_total,
       es_recurrent: !!d.es_recurrent,
       dia_mes_generacio: d.dia_mes_generacio || 1,
@@ -1230,6 +1249,7 @@ export const FinanceAdminPage: React.FC = () => {
         ...newDespesa,
         unitat_negoci_id: newDespesa.unitat_negoci_id || null,
         entrenador_id: newDespesa.entrenador_id || null,
+        training_camp_id: newDespesa.training_camp_id || null,
         dia_mes_generacio: newDespesa.es_recurrent ? (newDespesa.dia_mes_generacio || 1) : 1
       }
       if (editingDespesaId) {
@@ -2742,7 +2762,14 @@ export const FinanceAdminPage: React.FC = () => {
                             <div className="text-[10px] text-slate-400">{f.client_nif || 'Sense NIF'}</div>
                           </td>
                           <td className="py-2.5 px-2.5">
-                            {isLiquidada ? (
+                            {f.training_camp_id ? (
+                              <span
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-indigo-50 text-indigo-800 border border-indigo-200 text-[10px] font-bold max-w-[140px] truncate"
+                                title={`Projecte Training Camp (${f.training_camp_titol || 'Training Camp'}): el repartiment entre entrenadors segueix els % del projecte`}
+                              >
+                                Projecte: {f.training_camp_titol || 'Training Camp'}
+                              </span>
+                            ) : isLiquidada ? (
                               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-bold" title="Factura ja liquidada: l'entrenador no es pot modificar">
                                 <Lock className="w-3 h-3 text-indigo-600" />
                                 {f.entrenador_nom || 'Sense entrenador'}
@@ -3084,11 +3111,18 @@ export const FinanceAdminPage: React.FC = () => {
                             </span>
                           </td>
                           <td className="py-2.5 px-2.5 text-slate-700 max-w-[230px]">
-                            {c.article_nom && (
-                              <span className="inline-block mb-0.5 px-1.5 py-0.2 rounded bg-rose-50 text-rose-800 border border-rose-200 text-[10px] font-bold max-w-full truncate">
-                                {c.article_nom}
-                              </span>
-                            )}
+                            <div className="flex flex-wrap items-center gap-1 mb-0.5">
+                              {c.article_nom && (
+                                <span className="inline-block px-1.5 py-0.2 rounded bg-rose-50 text-rose-800 border border-rose-200 text-[10px] font-bold max-w-full truncate">
+                                  {c.article_nom}
+                                </span>
+                              )}
+                              {c.training_camp_titol && (
+                                <span className="inline-block px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-800 border border-indigo-200 text-[10px] font-bold max-w-full truncate">
+                                  Projecte: {c.training_camp_titol}
+                                </span>
+                              )}
+                            </div>
                             <div className="font-semibold text-slate-800 truncate" title={c.concepte}>{c.concepte}</div>
                             <div className="text-[10px] text-slate-400 truncate">
                               Em. {c.data_emissio} · Vc. {c.data_venciment}{c.entrenador_nom ? ` · ${c.entrenador_nom}` : ''}
@@ -3386,6 +3420,11 @@ export const FinanceAdminPage: React.FC = () => {
                           <td className="py-2.5 px-2.5 font-bold text-slate-900 max-w-[150px] truncate" title={d.beneficiari_nom}>{d.beneficiari_nom}</td>
                           <td className="py-2.5 px-2.5 text-slate-700 max-w-[200px]">
                             <div className="truncate" title={d.concepte}>{d.concepte}</div>
+                            {d.training_camp_titol && (
+                              <span className="inline-block mt-0.5 px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-800 border border-indigo-200 text-[10px] font-bold max-w-full truncate">
+                                Projecte: {d.training_camp_titol}
+                              </span>
+                            )}
                             {d.entrenador_nom && <div className="text-[10px] text-indigo-600 font-semibold truncate">Coach: {d.entrenador_nom}</div>}
                           </td>
                           <td className="py-2.5 px-2.5 whitespace-nowrap">
@@ -3915,7 +3954,9 @@ export const FinanceAdminPage: React.FC = () => {
                                           <td className="py-2.5 px-4 font-bold text-slate-800">{ag.article_nom}</td>
                                           <td className="py-2.5 px-3 text-center">
                                             <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold uppercase ${
-                                              ag.tipus === 'venda'
+                                              ag.tipus === 'projecte'
+                                                ? 'bg-indigo-100 text-indigo-800 border border-indigo-200'
+                                                : ag.tipus === 'venda'
                                                 ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                                                 : ag.tipus === 'compra'
                                                 ? 'bg-rose-50 text-rose-700 border border-rose-200'
@@ -3925,7 +3966,11 @@ export const FinanceAdminPage: React.FC = () => {
                                             </span>
                                           </td>
                                           <td className="py-2.5 px-3 text-center">
-                                            {ag.tipus === 'venda' ? (
+                                            {ag.tipus === 'projecte' ? (
+                                              <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 whitespace-nowrap" title="Liquidat segons els % configurats al Training Camp (sense comissions extra)">
+                                                Repartiment %
+                                              </span>
+                                            ) : ag.tipus === 'venda' ? (
                                               ag.comissionable ? (
                                                 <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-purple-50 text-purple-700 border border-purple-200">
                                                   ⚡ Sí
@@ -5247,14 +5292,66 @@ export const FinanceAdminPage: React.FC = () => {
                   <label className="font-bold text-slate-700">Entrenador (autodetectat si buit)</label>
                   <select
                     value={newFactura.entrenador_id}
+                    disabled={!!newFactura.training_camp_id}
                     onChange={e => setNewFactura({ ...newFactura, entrenador_id: e.target.value })}
-                    className="w-full mt-1 p-2 border rounded-xl"
+                    className="w-full mt-1 p-2 border rounded-xl disabled:bg-slate-100 disabled:text-slate-400"
                   >
-                    <option value="">Automàtic segons atleta</option>
+                    <option value="">{newFactura.training_camp_id ? 'Regit pels % del Projecte' : 'Automàtic segons atleta'}</option>
                     {entrenadorsList.map(en => <option key={en.id} value={en.id}>{en.nom}</option>)}
                   </select>
                 </div>
               </div>
+
+              {campsList.length > 0 && (
+                <div>
+                  <label className="font-bold text-indigo-800">Projecte / Training Camp (opcional)</label>
+                  <select
+                    value={newFactura.training_camp_id}
+                    onChange={e => {
+                      const cid = e.target.value
+                      const cp = campsList.find(item => item.id === cid)
+                      if (cp) {
+                        const matchedArt = cp.article_id ? articles.find(a => a.id === cp.article_id) : undefined
+                        if (matchedArt) {
+                          const pvp = matchedArt.preu_final || Number((matchedArt.preu_base * (1 + matchedArt.iva_percentatge / 100)).toFixed(2))
+                          const { base } = calcReverseVat(pvp, matchedArt.iva_percentatge, matchedArt.irpf_percentatge || 0)
+                          setNewFactura(prev => ({
+                            ...prev,
+                            training_camp_id: cid,
+                            entrenador_id: '',
+                            article_id: matchedArt.id,
+                            unitat_negoci_id: matchedArt.unitat_negoci_id || cp.unitat_negoci_id || prev.unitat_negoci_id,
+                            concepte: matchedArt.nom,
+                            total_pvp: pvp,
+                            base_imposable: base,
+                            iva_percentatge: matchedArt.iva_percentatge
+                          }))
+                          return
+                        }
+                        setNewFactura(prev => ({
+                          ...prev,
+                          training_camp_id: cid,
+                          entrenador_id: '',
+                          unitat_negoci_id: cp.unitat_negoci_id || prev.unitat_negoci_id
+                        }))
+                      } else {
+                        setNewFactura(prev => ({ ...prev, training_camp_id: '' }))
+                      }
+                    }}
+                    className="w-full mt-1 p-2 border border-indigo-200 bg-indigo-50/40 rounded-xl font-bold text-indigo-950"
+                  >
+                    <option value="">Venda normal (sense projecte Training Camp)</option>
+                    {campsList.map(cp => (
+                      <option key={cp.id} value={cp.id}>{cp.titol} ({cp.data_inici})</option>
+                    ))}
+                  </select>
+                  {newFactura.training_camp_id && (
+                    <p className="text-[10px] text-indigo-700 font-semibold mt-1">
+                      Els imports d'aquesta factura es repartiran a la liquidació segons els % d'entrenadors configurats al Training Camp.
+                    </p>
+                  )}
+                </div>
+              )}
 
               <div>
                 <label className="font-bold text-slate-700">Concepte Principal *</label>
@@ -5516,16 +5613,42 @@ export const FinanceAdminPage: React.FC = () => {
                   <label className="font-bold text-slate-700">Entrenador Vinculat (Opcional)</label>
                   <select
                     value={newCompra.entrenador_id}
+                    disabled={!!newCompra.training_camp_id}
                     onChange={e => setNewCompra({ ...newCompra, entrenador_id: e.target.value })}
-                    className="w-full mt-1 p-2 border rounded-xl"
+                    className="w-full mt-1 p-2 border rounded-xl disabled:bg-slate-100 disabled:text-slate-400"
                   >
-                    <option value="">Sense entrenador vinculat</option>
+                    <option value="">{newCompra.training_camp_id ? 'Regit pels % del Projecte' : 'Sense entrenador vinculat'}</option>
                     {entrenadorsList.map(en => (
                       <option key={en.id} value={en.id}>{en.nom}</option>
                     ))}
                   </select>
                 </div>
               </div>
+
+              {campsList.length > 0 && (
+                <div>
+                  <label className="font-bold text-indigo-800">Projecte / Training Camp (opcional)</label>
+                  <select
+                    value={newCompra.training_camp_id}
+                    onChange={e => {
+                      const cid = e.target.value
+                      const cp = campsList.find(item => item.id === cid)
+                      setNewCompra(prev => ({
+                        ...prev,
+                        training_camp_id: cid,
+                        entrenador_id: cid ? '' : prev.entrenador_id,
+                        unitat_negoci_id: cp?.unitat_negoci_id || prev.unitat_negoci_id
+                      }))
+                    }}
+                    className="w-full mt-1 p-2 border border-indigo-200 bg-indigo-50/40 rounded-xl font-bold text-indigo-950"
+                  >
+                    <option value="">Compra general (sense projecte Training Camp)</option>
+                    {campsList.map(cp => (
+                      <option key={cp.id} value={cp.id}>{cp.titol} ({cp.data_inici})</option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               <div className="grid grid-cols-3 gap-2">
                 <div>
@@ -5773,16 +5896,42 @@ export const FinanceAdminPage: React.FC = () => {
                   <label className="font-bold text-slate-700">Entrenador Vinculat (Opcional)</label>
                   <select
                     value={newDespesa.entrenador_id}
+                    disabled={!!newDespesa.training_camp_id}
                     onChange={e => setNewDespesa({ ...newDespesa, entrenador_id: e.target.value })}
-                    className="w-full mt-1 p-2 border rounded-xl"
+                    className="w-full mt-1 p-2 border rounded-xl disabled:bg-slate-100 disabled:text-slate-400"
                   >
-                    <option value="">Sense entrenador vinculat</option>
+                    <option value="">{newDespesa.training_camp_id ? 'Regit pels % del Projecte' : 'Sense entrenador vinculat'}</option>
                     {entrenadorsList.map(en => (
                       <option key={en.id} value={en.id}>{en.nom}</option>
                     ))}
                   </select>
                 </div>
               </div>
+
+              {campsList.length > 0 && (
+                <div>
+                  <label className="font-bold text-indigo-800">Projecte / Training Camp (opcional)</label>
+                  <select
+                    value={newDespesa.training_camp_id}
+                    onChange={e => {
+                      const cid = e.target.value
+                      const cp = campsList.find(item => item.id === cid)
+                      setNewDespesa(prev => ({
+                        ...prev,
+                        training_camp_id: cid,
+                        entrenador_id: cid ? '' : prev.entrenador_id,
+                        unitat_negoci_id: cp?.unitat_negoci_id || prev.unitat_negoci_id
+                      }))
+                    }}
+                    className="w-full mt-1 p-2 border border-indigo-200 bg-indigo-50/40 rounded-xl font-bold text-indigo-950"
+                  >
+                    <option value="">Despesa general (sense projecte Training Camp)</option>
+                    {campsList.map(cp => (
+                      <option key={cp.id} value={cp.id}>{cp.titol} ({cp.data_inici})</option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               <div>
                 <label className="font-bold text-slate-700">Import Total (€) *</label>

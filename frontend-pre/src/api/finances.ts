@@ -221,6 +221,8 @@ export interface FinFacturaVenda {
   liquidacio_id?: string | null
   liquidada_at?: string | null
   emesa_at?: string
+  training_camp_id?: string | null
+  training_camp_titol?: string
 }
 
 export interface FinFacturaCobrament {
@@ -261,6 +263,8 @@ export interface FinCompra {
   data_conciliacio?: string | null
   fitxer_adjunt_path: string
   notes: string
+  training_camp_id?: string | null
+  training_camp_titol?: string
 }
 
 export interface FinDespesa {
@@ -283,6 +287,8 @@ export interface FinDespesa {
   data_conciliacio?: string | null
   fitxer_adjunt_path: string
   notes: string
+  training_camp_id?: string | null
+  training_camp_titol?: string
 }
 
 export interface FinRecurrentSortida {
@@ -663,7 +669,7 @@ export interface FinEntrenadorComissio {
 export interface FinLiquidacioArticleGroup {
   key: string
   article_nom: string
-  tipus: 'venda' | 'compra' | 'despesa'
+  tipus: 'venda' | 'compra' | 'despesa' | 'projecte'
   comissionable: boolean
   num_moviments: number
   venut: number

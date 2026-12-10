@@ -469,13 +469,24 @@ func (s *PostgresStore) GetFinLiquidacioEntrenadors(ctx context.Context, mes, mo
 		return g
 	}
 
-	// 0B. Carregar repartiments % de Training Camps per entrenador
+	// 0B. Carregar projectes Training Camp i els seus repartiments % per entrenador
 	type campSplitEntry struct {
 		entrenadorID  string
 		entrenadorNom string
 		campTitol     string
 		percentatge   float64
 	}
+	campTitles := map[string]string{}
+	if rowsCT, errCT := s.pool.Query(ctx, `SELECT id::text, titol FROM club_training_camps`); errCT == nil {
+		for rowsCT.Next() {
+			var cid, ctitle string
+			if rowsCT.Scan(&cid, &ctitle) == nil {
+				campTitles[cid] = ctitle
+			}
+		}
+		rowsCT.Close()
+	}
+
 	campSplits := map[string][]campSplitEntry{}
 	if rowsCS, errCS := s.pool.Query(ctx, `
 		SELECT ce.training_camp_id::text, ce.entrenador_id::text, en.nom, tc.titol, ce.percentatge::float8
@@ -492,6 +503,16 @@ func (s *PostgresStore) GetFinLiquidacioEntrenadors(ctx context.Context, mes, mo
 			}
 		}
 		rowsCS.Close()
+	}
+
+	getCampTitle := func(campID string) string {
+		if t := campTitles[campID]; t != "" {
+			return t
+		}
+		if splits := campSplits[campID]; len(splits) > 0 && splits[0].campTitol != "" {
+			return splits[0].campTitol
+		}
+		return "Training Camp"
 	}
 
 	// Accumulator per regla de comissió (sobre import cobrat i previsió sobre venut!)
@@ -517,7 +538,7 @@ func (s *PostgresStore) GetFinLiquidacioEntrenadors(ctx context.Context, mes, mo
 		       fv.estat_cobrament,
 		       COALESCE(fv.liquidada, FALSE),
 		       fv.base_imposable::float8, fv.total_factura::float8, fv.import_cobrat::float8, fv.import_pendent::float8,
-		       en.id::text, en.nom, fv.training_camp_id::text
+		       en.id::text, en.nom, COALESCE(fv.training_camp_id, tc_art.id)::text
 		FROM fin_factures_venda fv
 		JOIN fin_unitats_negoci un ON un.id = fv.unitat_negoci_id
 		LEFT JOIN fin_articles ar ON ar.id = fv.article_id
@@ -527,6 +548,11 @@ func (s *PostgresStore) GetFinLiquidacioEntrenadors(ctx context.Context, mes, mo
 			en.id = COALESCE(fv.entrenador_id, atl.entrenador_id)
 			OR en.usuari_id = COALESCE(fv.entrenador_id, atl.entrenador_id)
 		)
+		LEFT JOIN LATERAL (
+			SELECT id FROM club_training_camps
+			WHERE article_id = fv.article_id
+			ORDER BY created_at DESC LIMIT 1
+		) tc_art ON fv.training_camp_id IS NULL AND fv.article_id IS NOT NULL
 		WHERE fv.estat_document = 'emesa'
 		  AND (
 			  EXISTS (SELECT 1 FROM fin_liquidacions_entrenador fl WHERE fl.id = fv.liquidacio_id AND fl.mes = $1)
@@ -540,11 +566,24 @@ func (s *PostgresStore) GetFinLiquidacioEntrenadors(ctx context.Context, mes, mo
 						  AND fv.data_conciliacio IS NOT NULL
 						  AND TO_CHAR(fv.data_conciliacio, 'YYYY-MM') = $1
 						  AND TO_CHAR(fv.data_emissio, 'YYYY-MM') < $1
-						  AND en.id IS NOT NULL
-						  AND EXISTS (
-							  SELECT 1 FROM fin_liquidacions_entrenador fl_prev
-							  WHERE fl_prev.entrenador_id = en.id
-							    AND fl_prev.mes = TO_CHAR(fv.data_emissio, 'YYYY-MM')
+						  AND (
+							  (
+								  en.id IS NOT NULL
+								  AND EXISTS (
+									  SELECT 1 FROM fin_liquidacions_entrenador fl_prev
+									  WHERE fl_prev.entrenador_id = en.id
+									    AND fl_prev.mes = TO_CHAR(fv.data_emissio, 'YYYY-MM')
+								  )
+							  )
+							  OR (
+								  COALESCE(fv.training_camp_id, tc_art.id) IS NOT NULL
+								  AND EXISTS (
+									  SELECT 1 FROM club_training_camp_entrenadors ce
+									  JOIN fin_liquidacions_entrenador fl_prev ON fl_prev.entrenador_id = ce.entrenador_id
+									  WHERE ce.training_camp_id = COALESCE(fv.training_camp_id, tc_art.id)
+									    AND fl_prev.mes = TO_CHAR(fv.data_emissio, 'YYYY-MM')
+								  )
+							  )
 						  )
 					  )
 				  )
@@ -599,57 +638,84 @@ func (s *PostgresStore) GetFinLiquidacioEntrenadors(ctx context.Context, mes, mo
 			artKey = *artID
 		}
 
-		if campID != nil && *campID != "" && len(campSplits[*campID]) > 0 {
-			splits := campSplits[*campID]
-			var sumPct float64
-			for _, sp := range splits {
-				sumPct += sp.percentatge
-				ratio := sp.percentatge / 100.0
-				vShare := roundCurrency(venutVal * ratio)
-				cShare := roundCurrency(cobratVal * ratio)
-				pShare := roundCurrency(pendentVal * ratio)
-				sCID := sp.entrenadorID
-				sCNom := sp.entrenadorNom
-				acc := getAcc(&sCID, &sCNom)
+		if campID != nil && *campID != "" {
+			cid := *campID
+			campTitle := getCampTitle(cid)
+			splits := campSplits[cid]
+			if len(splits) > 0 {
+				var sumPct float64
+				for _, sp := range splits {
+					sumPct += sp.percentatge
+					ratio := sp.percentatge / 100.0
+					vShare := roundCurrency(venutVal * ratio)
+					cShare := roundCurrency(cobratVal * ratio)
+					pShare := roundCurrency(pendentVal * ratio)
+					sCID := sp.entrenadorID
+					sCNom := sp.entrenadorNom
+					acc := getAcc(&sCID, &sCNom)
+					acc.row.NumFacturesVenda++
+					if isLiq {
+						acc.row.NumFacturesLiquidades++
+					}
+					acc.row.Venut += vShare
+					acc.row.Cobrat += cShare
+					label := fmt.Sprintf("Projecte: %s (%.0f%%)", campTitle, sp.percentatge)
+					g := getArt(acc, "projecte:"+cid, label, "projecte", false)
+					g.NumMoviments++
+					g.Venut += vShare
+					g.Cobrat += cShare
+					if estatCob == "impagada" {
+						acc.row.Impagat += pShare
+						g.Impagat += pShare
+					} else if estatCob != "compensada" && estatCob != "pagada" {
+						acc.row.Pendent += pShare
+						g.Pendent += pShare
+					}
+				}
+				if remPct := 100.0 - sumPct; remPct > 0.01 {
+					ratio := remPct / 100.0
+					vShare := roundCurrency(venutVal * ratio)
+					cShare := roundCurrency(cobratVal * ratio)
+					pShare := roundCurrency(pendentVal * ratio)
+					acc := getAcc(nil, nil)
+					acc.row.NumFacturesVenda++
+					if isLiq {
+						acc.row.NumFacturesLiquidades++
+					}
+					acc.row.Venut += vShare
+					acc.row.Cobrat += cShare
+					label := fmt.Sprintf("Projecte: %s (Club %.0f%%)", campTitle, remPct)
+					g := getArt(acc, "projecte:"+cid, label, "projecte", false)
+					g.NumMoviments++
+					g.Venut += vShare
+					g.Cobrat += cShare
+					if estatCob == "impagada" {
+						acc.row.Impagat += pShare
+						g.Impagat += pShare
+					} else if estatCob != "compensada" && estatCob != "pagada" {
+						acc.row.Pendent += pShare
+						g.Pendent += pShare
+					}
+				}
+			} else {
+				acc := getAcc(nil, nil)
 				acc.row.NumFacturesVenda++
 				if isLiq {
 					acc.row.NumFacturesLiquidades++
 				}
-				acc.row.Venut += vShare
-				acc.row.Cobrat += cShare
-				label := fmt.Sprintf("Camp: %s (%.0f%%)", sp.campTitol, sp.percentatge)
-				g := getArt(acc, "camp:"+*campID, label, "venda", isComiss)
+				acc.row.Venut += venutVal
+				acc.row.Cobrat += cobratVal
+				label := fmt.Sprintf("Projecte: %s (Sense entrenadors)", campTitle)
+				g := getArt(acc, "projecte:"+cid, label, "projecte", false)
 				g.NumMoviments++
-				g.Venut += vShare
-				g.Cobrat += cShare
+				g.Venut += venutVal
+				g.Cobrat += cobratVal
 				if estatCob == "impagada" {
-					acc.row.Impagat += pShare
-					g.Impagat += pShare
+					acc.row.Impagat += pendentVal
+					g.Impagat += pendentVal
 				} else if estatCob != "compensada" && estatCob != "pagada" {
-					acc.row.Pendent += pShare
-					g.Pendent += pShare
-				}
-			}
-			if remPct := 100.0 - sumPct; remPct > 0.01 {
-				ratio := remPct / 100.0
-				vShare := roundCurrency(venutVal * ratio)
-				cShare := roundCurrency(cobratVal * ratio)
-				pShare := roundCurrency(pendentVal * ratio)
-				acc := getAcc(nil, nil)
-				acc.row.NumFacturesVenda++
-				acc.row.Venut += vShare
-				acc.row.Cobrat += cShare
-				label := fmt.Sprintf("Camp: %s (%.0f%%)", splits[0].campTitol, remPct)
-				g := getArt(acc, "camp:"+*campID, label, "venda", isComiss)
-				g.NumMoviments++
-				g.Venut += vShare
-				g.Cobrat += cShare
-				if estatCob == "impagada" {
-					acc.row.Impagat += pShare
-					g.Impagat += pShare
-				} else if estatCob != "compensada" && estatCob != "pagada" {
-					acc.row.Pendent += pShare
-					g.Pendent += pShare
+					acc.row.Pendent += pendentVal
+					g.Pendent += pendentVal
 				}
 			}
 			continue
@@ -702,15 +768,20 @@ func (s *PostgresStore) GetFinLiquidacioEntrenadors(ctx context.Context, mes, mo
 		}
 	}
 
-	// 2. Factures de Compra del mes, agrupades per article
+	// 2. Factures de Compra del mes, agrupades per article (o per Projecte Training Camp)
 	rowsC, err := s.pool.Query(ctx, `
 		SELECT COALESCE(c.article_id::text, '__compra_general__'),
 		       COALESCE(NULLIF(ar.nom, ''), 'Factures de Compra (General)'),
 		       c.base_imposable::float8, c.total_pagar::float8, c.entrenador_id, en.nom,
-		       c.training_camp_id::text
+		       COALESCE(c.training_camp_id, tc_art.id)::text
 		FROM fin_compres c
 		LEFT JOIN fin_articles ar ON ar.id = c.article_id
 		LEFT JOIN entrenadors en ON en.id = c.entrenador_id
+		LEFT JOIN LATERAL (
+			SELECT id FROM club_training_camps
+			WHERE article_id = c.article_id
+			ORDER BY created_at DESC LIMIT 1
+		) tc_art ON c.training_camp_id IS NULL AND c.article_id IS NOT NULL
 		WHERE TO_CHAR(c.data_emissio, 'YYYY-MM') = $1
 		ORDER BY ar.nom ASC NULLS LAST
 	`, mes)
@@ -730,31 +801,43 @@ func (s *PostgresStore) GetFinLiquidacioEntrenadors(ctx context.Context, mes, mo
 		if modeCalcul == "base" {
 			compraVal = baseC
 		}
-		if campID != nil && *campID != "" && len(campSplits[*campID]) > 0 {
-			splits := campSplits[*campID]
-			var sumPct float64
-			for _, sp := range splits {
-				sumPct += sp.percentatge
-				share := roundCurrency(compraVal * (sp.percentatge / 100.0))
-				sCID := sp.entrenadorID
-				sCNom := sp.entrenadorNom
-				acc := getAcc(&sCID, &sCNom)
-				acc.row.NumCompresDespeses++
-				acc.row.CompresFactures += share
-				label := fmt.Sprintf("Camp (Compra): %s (%.0f%%)", sp.campTitol, sp.percentatge)
-				g := getArt(acc, "camp_compra:"+*campID, label, "compra", false)
-				g.NumMoviments++
-				g.Comprat += share
-			}
-			if remPct := 100.0 - sumPct; remPct > 0.01 {
-				share := roundCurrency(compraVal * (remPct / 100.0))
+		if campID != nil && *campID != "" {
+			cid := *campID
+			campTitle := getCampTitle(cid)
+			splits := campSplits[cid]
+			if len(splits) > 0 {
+				var sumPct float64
+				for _, sp := range splits {
+					sumPct += sp.percentatge
+					share := roundCurrency(compraVal * (sp.percentatge / 100.0))
+					sCID := sp.entrenadorID
+					sCNom := sp.entrenadorNom
+					acc := getAcc(&sCID, &sCNom)
+					acc.row.NumCompresDespeses++
+					acc.row.CompresFactures += share
+					label := fmt.Sprintf("Projecte: %s (%.0f%%)", campTitle, sp.percentatge)
+					g := getArt(acc, "projecte:"+cid, label, "projecte", false)
+					g.NumMoviments++
+					g.Comprat += share
+				}
+				if remPct := 100.0 - sumPct; remPct > 0.01 {
+					share := roundCurrency(compraVal * (remPct / 100.0))
+					acc := getAcc(nil, nil)
+					acc.row.NumCompresDespeses++
+					acc.row.CompresFactures += share
+					label := fmt.Sprintf("Projecte: %s (Club %.0f%%)", campTitle, remPct)
+					g := getArt(acc, "projecte:"+cid, label, "projecte", false)
+					g.NumMoviments++
+					g.Comprat += share
+				}
+			} else {
 				acc := getAcc(nil, nil)
 				acc.row.NumCompresDespeses++
-				acc.row.CompresFactures += share
-				label := fmt.Sprintf("Camp (Compra): %s (%.0f%%)", splits[0].campTitol, remPct)
-				g := getArt(acc, "camp_compra:"+*campID, label, "compra", false)
+				acc.row.CompresFactures += compraVal
+				label := fmt.Sprintf("Projecte: %s (Sense entrenadors)", campTitle)
+				g := getArt(acc, "projecte:"+cid, label, "projecte", false)
 				g.NumMoviments++
-				g.Comprat += share
+				g.Comprat += compraVal
 			}
 			continue
 		}
@@ -767,9 +850,9 @@ func (s *PostgresStore) GetFinLiquidacioEntrenadors(ctx context.Context, mes, mo
 		g.Comprat += compraVal
 	}
 
-	// 3. Despeses Operatives del mes (no porten IVA deduïble -> mateix import), agrupades per categoria
+	// 3. Despeses Operatives del mes (no porten IVA deduïble -> mateix import), agrupades per categoria (o Projecte Training Camp)
 	rowsD, err := s.pool.Query(ctx, `
-		SELECT d.categoria, d.import_total::float8, d.entrenador_id, en.nom
+		SELECT d.categoria, d.import_total::float8, d.entrenador_id, en.nom, d.training_camp_id::text
 		FROM fin_despeses d
 		LEFT JOIN entrenadors en ON en.id = d.entrenador_id
 		WHERE TO_CHAR(d.data_devengo, 'YYYY-MM') = $1
@@ -792,9 +875,49 @@ func (s *PostgresStore) GetFinLiquidacioEntrenadors(ctx context.Context, mes, mo
 	for rowsD.Next() {
 		var cat string
 		var impTotal float64
-		var cID, cNom *string
-		if err := rowsD.Scan(&cat, &impTotal, &cID, &cNom); err != nil {
+		var cID, cNom, campID *string
+		if err := rowsD.Scan(&cat, &impTotal, &cID, &cNom, &campID); err != nil {
 			return nil, err
+		}
+		if campID != nil && *campID != "" {
+			cid := *campID
+			campTitle := getCampTitle(cid)
+			splits := campSplits[cid]
+			if len(splits) > 0 {
+				var sumPct float64
+				for _, sp := range splits {
+					sumPct += sp.percentatge
+					share := roundCurrency(impTotal * (sp.percentatge / 100.0))
+					sCID := sp.entrenadorID
+					sCNom := sp.entrenadorNom
+					acc := getAcc(&sCID, &sCNom)
+					acc.row.NumCompresDespeses++
+					acc.row.DespesesOperatives += share
+					label := fmt.Sprintf("Projecte: %s (%.0f%%)", campTitle, sp.percentatge)
+					g := getArt(acc, "projecte:"+cid, label, "projecte", false)
+					g.NumMoviments++
+					g.Comprat += share
+				}
+				if remPct := 100.0 - sumPct; remPct > 0.01 {
+					share := roundCurrency(impTotal * (remPct / 100.0))
+					acc := getAcc(nil, nil)
+					acc.row.NumCompresDespeses++
+					acc.row.DespesesOperatives += share
+					label := fmt.Sprintf("Projecte: %s (Club %.0f%%)", campTitle, remPct)
+					g := getArt(acc, "projecte:"+cid, label, "projecte", false)
+					g.NumMoviments++
+					g.Comprat += share
+				}
+			} else {
+				acc := getAcc(nil, nil)
+				acc.row.NumCompresDespeses++
+				acc.row.DespesesOperatives += impTotal
+				label := fmt.Sprintf("Projecte: %s (Sense entrenadors)", campTitle)
+				g := getArt(acc, "projecte:"+cid, label, "projecte", false)
+				g.NumMoviments++
+				g.Comprat += impTotal
+			}
+			continue
 		}
 		acc := getAcc(cID, cNom)
 		acc.row.NumCompresDespeses++
@@ -918,7 +1041,8 @@ func (s *PostgresStore) GetFinLiquidacioEntrenadors(ctx context.Context, mes, mo
 
 	// 4B. Esborranys pendents d'emetre d'aquest mes (per avisar si alguna factura d'algun entrenador encara no s'ha emès)
 	rowsDraft, errDraft := s.pool.Query(ctx, `
-		SELECT fv.base_imposable::float8, fv.total_factura::float8, en.id::text, en.nom
+		SELECT fv.base_imposable::float8, fv.total_factura::float8, en.id::text, en.nom,
+		       COALESCE(fv.training_camp_id, tc_art.id)::text
 		FROM fin_factures_venda fv
 		LEFT JOIN fin_clients fc ON fc.id = fv.client_id
 		LEFT JOIN atletes atl ON atl.usuari_id = fc.usuari_id
@@ -926,6 +1050,11 @@ func (s *PostgresStore) GetFinLiquidacioEntrenadors(ctx context.Context, mes, mo
 			en.id = COALESCE(fv.entrenador_id, atl.entrenador_id)
 			OR en.usuari_id = COALESCE(fv.entrenador_id, atl.entrenador_id)
 		)
+		LEFT JOIN LATERAL (
+			SELECT id FROM club_training_camps
+			WHERE article_id = fv.article_id
+			ORDER BY created_at DESC LIMIT 1
+		) tc_art ON fv.training_camp_id IS NULL AND fv.article_id IS NOT NULL
 		WHERE fv.estat_document = 'esborrany'
 		  AND TO_CHAR(fv.data_emissio, 'YYYY-MM') = $1
 	`, mes)
@@ -933,16 +1062,40 @@ func (s *PostgresStore) GetFinLiquidacioEntrenadors(ctx context.Context, mes, mo
 		defer rowsDraft.Close()
 		for rowsDraft.Next() {
 			var bD, tD float64
-			var cID, cNom *string
-			if err := rowsDraft.Scan(&bD, &tD, &cID, &cNom); err == nil {
-				acc := getAcc(cID, cNom)
-				acc.row.NumEsborranys++
+			var cID, cNom, campID *string
+			if err := rowsDraft.Scan(&bD, &tD, &cID, &cNom, &campID); err == nil {
+				draftVal := tD
 				if modeCalcul == "base" {
-					acc.row.ImportEsborranys += bD
-				} else {
-					acc.row.ImportEsborranys += tD
+					draftVal = bD
 				}
 				resp.NumEsborranysMes++
+				if campID != nil && *campID != "" {
+					splits := campSplits[*campID]
+					if len(splits) > 0 {
+						var sumPct float64
+						for _, sp := range splits {
+							sumPct += sp.percentatge
+							sCID := sp.entrenadorID
+							sCNom := sp.entrenadorNom
+							acc := getAcc(&sCID, &sCNom)
+							acc.row.NumEsborranys++
+							acc.row.ImportEsborranys += roundCurrency(draftVal * (sp.percentatge / 100.0))
+						}
+						if remPct := 100.0 - sumPct; remPct > 0.01 {
+							acc := getAcc(nil, nil)
+							acc.row.NumEsborranys++
+							acc.row.ImportEsborranys += roundCurrency(draftVal * (remPct / 100.0))
+						}
+					} else {
+						acc := getAcc(nil, nil)
+						acc.row.NumEsborranys++
+						acc.row.ImportEsborranys += draftVal
+					}
+					continue
+				}
+				acc := getAcc(cID, cNom)
+				acc.row.NumEsborranys++
+				acc.row.ImportEsborranys += draftVal
 			}
 		}
 	}
@@ -1158,7 +1311,7 @@ func (s *PostgresStore) TancarFinLiquidacioEntrenador(ctx context.Context, req m
 			return nil, err
 		}
 
-		// Marcar com a liquidada = TRUE totes les factures emeses i cobrades d'aquest entrenador incloses en aquest mes
+		// Marcar com a liquidada = TRUE totes les factures emeses i cobrades d'aquest entrenador incloses en aquest mes (excloent projectes Training Camp)
 		tagV, err := tx.Exec(ctx, `
 			UPDATE fin_factures_venda
 			SET liquidada = TRUE,
@@ -1176,6 +1329,7 @@ func (s *PostgresStore) TancarFinLiquidacioEntrenador(ctx context.Context, req m
 					OR en.usuari_id = COALESCE(fv2.entrenador_id, atl.entrenador_id)
 				)
 				WHERE COALESCE(fv2.liquidada, FALSE) = FALSE
+				  AND fv2.training_camp_id IS NULL
 				  AND fv2.estat_document = 'emesa'
 				  AND fv2.estat_cobrament = 'pagada'
 				  AND en.id = $2::uuid
@@ -1191,6 +1345,45 @@ func (s *PostgresStore) TancarFinLiquidacioEntrenador(ctx context.Context, req m
 		}
 
 		numMarked := int(tagV.RowsAffected())
+
+		// Per a factures de Training Camps: marcar liquidada = TRUE (sense sobreescriure entrenador_id) només quan TOTS els entrenadors del camp hagin tancat aquest mes
+		tagCampV, errCampV := tx.Exec(ctx, `
+			UPDATE fin_factures_venda
+			SET liquidada = TRUE,
+			    liquidacio_id = $1,
+			    liquidada_at = now(),
+			    updated_at = now()
+			WHERE id IN (
+				SELECT fv2.id
+				FROM fin_factures_venda fv2
+				WHERE COALESCE(fv2.liquidada, FALSE) = FALSE
+				  AND fv2.training_camp_id IS NOT NULL
+				  AND fv2.estat_document = 'emesa'
+				  AND fv2.estat_cobrament = 'pagada'
+				  AND (
+					  TO_CHAR(fv2.data_emissio, 'YYYY-MM') = $2
+					  OR (fv2.data_conciliacio IS NOT NULL AND TO_CHAR(fv2.data_conciliacio, 'YYYY-MM') = $2 AND TO_CHAR(fv2.data_emissio, 'YYYY-MM') < $2)
+				  )
+				  AND EXISTS (
+					  SELECT 1 FROM club_training_camp_entrenadors ce_me
+					  WHERE ce_me.training_camp_id = fv2.training_camp_id
+					    AND ce_me.entrenador_id = $3::uuid
+				  )
+				  AND NOT EXISTS (
+					  SELECT 1 FROM club_training_camp_entrenadors ce
+					  WHERE ce.training_camp_id = fv2.training_camp_id
+					    AND NOT EXISTS (
+						    SELECT 1 FROM fin_liquidacions_entrenador fl
+						    WHERE fl.entrenador_id = ce.entrenador_id
+						      AND fl.mes = $2
+					    )
+				  )
+			)
+		`, liqID, req.Mes, r.EntrenadorID)
+		if errCampV == nil {
+			numMarked += int(tagCampV.RowsAffected())
+		}
+
 		r.NumFacturesLiquidades += numMarked
 		r.Liquidada = true
 		r.LiquidacioID = &liqID
@@ -1208,9 +1401,32 @@ func (s *PostgresStore) TancarFinLiquidacioEntrenador(ctx context.Context, req m
 			UPDATE fin_compres
 			SET liquidada = TRUE, liquidacio_id = $1, updated_at = now()
 			WHERE COALESCE(liquidada, FALSE) = FALSE
+			  AND training_camp_id IS NULL
 			  AND entrenador_id = $2::uuid
 			  AND TO_CHAR(data_emissio, 'YYYY-MM') = $3
 		`, liqID, r.EntrenadorID, req.Mes)
+
+		_, _ = tx.Exec(ctx, `
+			UPDATE fin_compres c
+			SET liquidada = TRUE, liquidacio_id = $1, updated_at = now()
+			WHERE COALESCE(c.liquidada, FALSE) = FALSE
+			  AND c.training_camp_id IS NOT NULL
+			  AND TO_CHAR(c.data_emissio, 'YYYY-MM') = $2
+			  AND EXISTS (
+				  SELECT 1 FROM club_training_camp_entrenadors ce_me
+				  WHERE ce_me.training_camp_id = c.training_camp_id
+				    AND ce_me.entrenador_id = $3::uuid
+			  )
+			  AND NOT EXISTS (
+				  SELECT 1 FROM club_training_camp_entrenadors ce
+				  WHERE ce.training_camp_id = c.training_camp_id
+				    AND NOT EXISTS (
+					    SELECT 1 FROM fin_liquidacions_entrenador fl
+					    WHERE fl.entrenador_id = ce.entrenador_id
+					      AND fl.mes = $2
+				    )
+			  )
+		`, liqID, req.Mes, r.EntrenadorID)
 
 		if err := tx.Commit(ctx); err != nil {
 			return nil, err

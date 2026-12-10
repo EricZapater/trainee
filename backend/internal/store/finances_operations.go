@@ -104,7 +104,9 @@ const selectFacturaVendaSQL = `
 	       fv.motiu_impagament, fv.notes_tresoreria,
 	       COALESCE(fv.liquidada, FALSE), fv.liquidacio_id, fv.liquidada_at,
 	       fv.emesa_at,
-	       fv.verifactu_estat, fv.verifactu_hash, fv.verifactu_qr_data, fv.created_at
+	       fv.verifactu_estat, fv.verifactu_hash, fv.verifactu_qr_data,
+	       COALESCE(fv.training_camp_id, tc_art.id)::text, COALESCE(tc.titol, ''),
+	       fv.created_at
 	FROM fin_factures_venda fv
 	JOIN fin_clients cl ON cl.id = fv.client_id
 	JOIN fin_unitats_negoci un ON un.id = fv.unitat_negoci_id
@@ -112,6 +114,12 @@ const selectFacturaVendaSQL = `
 	LEFT JOIN entrenadors en ON en.id = fv.entrenador_id
 	LEFT JOIN fin_articles ar ON ar.id = fv.article_id
 	LEFT JOIN fin_factures_venda orig ON orig.id = fv.factura_origen_id
+	LEFT JOIN LATERAL (
+		SELECT id FROM club_training_camps
+		WHERE article_id = fv.article_id
+		ORDER BY created_at DESC LIMIT 1
+	) tc_art ON fv.training_camp_id IS NULL AND fv.article_id IS NOT NULL
+	LEFT JOIN club_training_camps tc ON tc.id = COALESCE(fv.training_camp_id, tc_art.id)
 `
 
 func scanFacturaVenda(scanner interface {
@@ -135,7 +143,9 @@ func scanFacturaVenda(scanner interface {
 		&f.MotiuImpagament, &f.NotesTresoreria,
 		&f.Liquidada, &f.LiquidacioID, &f.LiquidadaAt,
 		&f.EmesaAt,
-		&f.VerifactuEstat, &f.VerifactuHash, &f.VerifactuQRData, &f.CreatedAt,
+		&f.VerifactuEstat, &f.VerifactuHash, &f.VerifactuQRData,
+		&f.TrainingCampID, &f.TrainingCampTitol,
+		&f.CreatedAt,
 	)
 	if len(emissorBytes) > 0 {
 		f.EmissorSnapshot = json.RawMessage(emissorBytes)
@@ -245,12 +255,30 @@ func computeVendaAmounts(req models.UpsertFinFacturaVendaRequest) (base, ivaPct,
 	return
 }
 
+func (s *PostgresStore) resolveTrainingCampID(ctx context.Context, explicitCampID, articleID *string) *string {
+	if explicitCampID != nil && *explicitCampID != "" {
+		return explicitCampID
+	}
+	if articleID != nil && *articleID != "" {
+		var foundID string
+		if err := s.pool.QueryRow(ctx, `
+			SELECT id::text FROM club_training_camps
+			WHERE article_id = $1::uuid
+			ORDER BY created_at DESC LIMIT 1
+		`, *articleID).Scan(&foundID); err == nil && foundID != "" {
+			return &foundID
+		}
+	}
+	return nil
+}
+
 func (s *PostgresStore) CreateFinFacturaVenda(ctx context.Context, req models.UpsertFinFacturaVendaRequest) (*models.FinFacturaVenda, error) {
 	artID := nullableUUID(req.ArticleID)
 	if artID == nil {
 		return nil, fmt.Errorf("cal seleccionar un article vinculat per a la factura")
 	}
 	base, ivaPct, ivaImp, irpfPct, irpfImp, total, pendent := computeVendaAmounts(req)
+	campID := s.resolveTrainingCampID(ctx, nullableUUID(req.TrainingCampID), artID)
 
 	serieID := nullableUUID(req.SerieID)
 	if serieID == nil {
@@ -260,7 +288,7 @@ func (s *PostgresStore) CreateFinFacturaVenda(ctx context.Context, req models.Up
 	}
 
 	coachID := nullableUUID(req.EntrenadorID)
-	if coachID == nil {
+	if coachID == nil && campID == nil {
 		var deducedCoach string
 		errCoach := s.pool.QueryRow(ctx, `
 			SELECT a.entrenador_id::text
@@ -288,7 +316,7 @@ func (s *PostgresStore) CreateFinFacturaVenda(ctx context.Context, req models.Up
 	`,
 		serieID, req.ClientID, req.UnitatNegociID, coachID, artID,
 		req.Concepte, req.DescripcioDetall, base, ivaPct, req.CausaExempcio, ivaImp,
-		irpfPct, irpfImp, total, pendent, req.DataEmissio, req.DataVenciment, req.PeriodeInici, req.PeriodeFi, req.NotesTresoreria, nullableUUID(req.TrainingCampID),
+		irpfPct, irpfImp, total, pendent, req.DataEmissio, req.DataVenciment, req.PeriodeInici, req.PeriodeFi, req.NotesTresoreria, campID,
 	).Scan(&id)
 	if err != nil {
 		return nil, err
@@ -319,6 +347,7 @@ func (s *PostgresStore) UpdateFinFacturaVenda(ctx context.Context, id string, re
 		return nil, fmt.Errorf("cal seleccionar un article vinculat per a la factura")
 	}
 	base, ivaPct, ivaImp, irpfPct, irpfImp, total, pendent := computeVendaAmounts(req)
+	campID := s.resolveTrainingCampID(ctx, nullableUUID(req.TrainingCampID), artID)
 
 	_, err = s.pool.Exec(ctx, `
 		UPDATE fin_factures_venda
@@ -327,13 +356,13 @@ func (s *PostgresStore) UpdateFinFacturaVenda(ctx context.Context, id string, re
 		    base_imposable = $8, iva_percentatge = $9, causa_exempcio = $10, iva_import = $11,
 		    irpf_percentatge = $12, irpf_import = $13, total_factura = $14, import_pendent = $15,
 		    data_emissio = $16::date, data_venciment = $17::date, periode_inici = $18::date, periode_fi = $19::date,
-		    notes_tresoreria = $20, updated_at = now()
-		WHERE id = $21 AND estat_document = 'esborrany'
+		    notes_tresoreria = $20, training_camp_id = $21, updated_at = now()
+		WHERE id = $22 AND estat_document = 'esborrany'
 	`,
 		nullableUUID(req.SerieID), req.ClientID, req.UnitatNegociID, nullableUUID(req.EntrenadorID), artID,
 		req.Concepte, req.DescripcioDetall, base, ivaPct, req.CausaExempcio, ivaImp,
 		irpfPct, irpfImp, total, pendent, req.DataEmissio, req.DataVenciment, req.PeriodeInici, req.PeriodeFi,
-		req.NotesTresoreria, id,
+		req.NotesTresoreria, campID, id,
 	)
 	if err != nil {
 		return nil, err
@@ -693,12 +722,20 @@ func (s *PostgresStore) ListFinCompres(ctx context.Context, estatPag, unitatID, 
 		       TO_CHAR(c.periode_inici, 'YYYY-MM-DD'), TO_CHAR(c.periode_fi, 'YYYY-MM-DD'),
 		       c.estat_pagament,
 		       CASE WHEN c.data_conciliacio IS NOT NULL THEN TO_CHAR(c.data_conciliacio, 'YYYY-MM-DD') ELSE NULL END,
-		       c.fitxer_adjunt_path, c.notes, c.created_at
+		       c.fitxer_adjunt_path, c.notes,
+		       COALESCE(c.training_camp_id, tc_art.id)::text, COALESCE(tc.titol, ''),
+		       c.created_at
 		FROM fin_compres c
 		JOIN fin_proveidors p ON p.id = c.proveidor_id
 		LEFT JOIN fin_unitats_negoci un ON un.id = c.unitat_negoci_id
 		LEFT JOIN entrenadors en ON en.id = c.entrenador_id
 		LEFT JOIN fin_articles ar ON ar.id = c.article_id
+		LEFT JOIN LATERAL (
+			SELECT id FROM club_training_camps
+			WHERE article_id = c.article_id
+			ORDER BY created_at DESC LIMIT 1
+		) tc_art ON c.training_camp_id IS NULL AND c.article_id IS NOT NULL
+		LEFT JOIN club_training_camps tc ON tc.id = COALESCE(c.training_camp_id, tc_art.id)
 		WHERE 1=1
 	`
 	args := []any{}
@@ -738,7 +775,9 @@ func (s *PostgresStore) ListFinCompres(ctx context.Context, estatPag, unitatID, 
 			&c.BaseImposable, &c.IvaPercentatge, &c.IvaImport,
 			&c.IrpfPercentatge, &c.IrpfImport, &c.TotalPagar,
 			&c.DataEmissio, &c.DataVenciment, &c.PeriodeInici, &c.PeriodeFi,
-			&c.EstatPagament, &c.DataConciliacio, &c.FitxerAdjuntPath, &c.Notes, &c.CreatedAt,
+			&c.EstatPagament, &c.DataConciliacio, &c.FitxerAdjuntPath, &c.Notes,
+			&c.TrainingCampID, &c.TrainingCampTitol,
+			&c.CreatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -749,6 +788,7 @@ func (s *PostgresStore) ListFinCompres(ctx context.Context, estatPag, unitatID, 
 
 func (s *PostgresStore) CreateFinCompra(ctx context.Context, req models.UpsertFinCompraRequest) (*models.FinCompra, error) {
 	base, ivaPct, ivaImp, irpfPct, irpfImp, total := computeCompraAmounts(req)
+	campID := s.resolveTrainingCampID(ctx, nullableUUID(req.TrainingCampID), nullableUUID(req.ArticleID))
 
 	estat := req.EstatPagament
 	if estat == "" {
@@ -772,7 +812,7 @@ func (s *PostgresStore) CreateFinCompra(ctx context.Context, req models.UpsertFi
 		req.ProveidorID, req.NumFacturaProveidor, nullableUUID(req.UnitatNegociID), nullableUUID(req.EntrenadorID), nullableUUID(req.ArticleID), req.Concepte,
 		base, ivaPct, ivaImp, irpfPct, irpfImp, total,
 		req.DataEmissio, req.DataVenciment, req.PeriodeInici, req.PeriodeFi,
-		estat, dataConc, req.FitxerAdjuntPath, req.Notes, nullableUUID(req.TrainingCampID),
+		estat, dataConc, req.FitxerAdjuntPath, req.Notes, campID,
 	).Scan(&id)
 	if err != nil {
 		return nil, err
@@ -792,6 +832,7 @@ func (s *PostgresStore) CreateFinCompra(ctx context.Context, req models.UpsertFi
 
 func (s *PostgresStore) UpdateFinCompra(ctx context.Context, id string, req models.UpsertFinCompraRequest) (*models.FinCompra, error) {
 	base, ivaPct, ivaImp, irpfPct, irpfImp, total := computeCompraAmounts(req)
+	campID := s.resolveTrainingCampID(ctx, nullableUUID(req.TrainingCampID), nullableUUID(req.ArticleID))
 
 	estat := req.EstatPagament
 	if estat == "" {
@@ -809,13 +850,13 @@ func (s *PostgresStore) UpdateFinCompra(ctx context.Context, id string, req mode
 		    data_emissio = $13::date, data_venciment = $14::date, periode_inici = $15::date, periode_fi = $16::date,
 		    estat_pagament = $17, data_conciliacio = $18::date,
 		    fitxer_adjunt_path = CASE WHEN $19 <> '' THEN $19 ELSE fitxer_adjunt_path END,
-		    notes = $20, updated_at = now()
-		WHERE id = $21
+		    notes = $20, training_camp_id = $21, updated_at = now()
+		WHERE id = $22
 	`,
 		req.ProveidorID, req.NumFacturaProveidor, nullableUUID(req.UnitatNegociID), nullableUUID(req.EntrenadorID), nullableUUID(req.ArticleID), req.Concepte,
 		base, ivaPct, ivaImp, irpfPct, irpfImp, total,
 		req.DataEmissio, req.DataVenciment, req.PeriodeInici, req.PeriodeFi,
-		estat, dataConc, req.FitxerAdjuntPath, req.Notes, id,
+		estat, dataConc, req.FitxerAdjuntPath, req.Notes, campID, id,
 	)
 	if err != nil {
 		return nil, err
@@ -853,10 +894,13 @@ func (s *PostgresStore) ListFinDespeses(ctx context.Context, estatPag, unitatID,
 		       TO_CHAR(d.periode_inici, 'YYYY-MM-DD'), TO_CHAR(d.periode_fi, 'YYYY-MM-DD'),
 		       d.estat_pagament,
 		       CASE WHEN d.data_conciliacio IS NOT NULL THEN TO_CHAR(d.data_conciliacio, 'YYYY-MM-DD') ELSE NULL END,
-		       d.fitxer_adjunt_path, d.notes, d.created_at
+		       d.fitxer_adjunt_path, d.notes,
+		       d.training_camp_id::text, COALESCE(tc.titol, ''),
+		       d.created_at
 		FROM fin_despeses d
 		LEFT JOIN fin_unitats_negoci un ON un.id = d.unitat_negoci_id
 		LEFT JOIN entrenadors en ON en.id = d.entrenador_id
+		LEFT JOIN club_training_camps tc ON tc.id = d.training_camp_id
 		WHERE 1=1
 	`
 	args := []any{}
@@ -894,7 +938,9 @@ func (s *PostgresStore) ListFinDespeses(ctx context.Context, estatPag, unitatID,
 			&d.UnitatNegociID, &d.UnitatNegociNom, &d.EntrenadorID, &d.EntrenadorNom,
 			&d.ImportTotal, &d.EsRecurrent, &d.DiaMesGeneracio,
 			&d.DataDevengo, &d.DataVenciment, &d.PeriodeInici, &d.PeriodeFi,
-			&d.EstatPagament, &d.DataConciliacio, &d.FitxerAdjuntPath, &d.Notes, &d.CreatedAt,
+			&d.EstatPagament, &d.DataConciliacio, &d.FitxerAdjuntPath, &d.Notes,
+			&d.TrainingCampID, &d.TrainingCampTitol,
+			&d.CreatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -922,13 +968,13 @@ func (s *PostgresStore) CreateFinDespesa(ctx context.Context, req models.UpsertF
 		INSERT INTO fin_despeses (
 			categoria, beneficiari_nom, concepte, unitat_negoci_id, entrenador_id,
 			import_total, es_recurrent, dia_mes_generacio, data_devengo, data_venciment, periode_inici, periode_fi,
-			estat_pagament, data_conciliacio, fitxer_adjunt_path, notes
-		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::date,$10::date,$11::date,$12::date,$13,$14::date,$15,$16)
+			estat_pagament, data_conciliacio, fitxer_adjunt_path, notes, training_camp_id
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::date,$10::date,$11::date,$12::date,$13,$14::date,$15,$16,$17)
 		RETURNING id
 	`,
 		req.Categoria, req.BeneficiariNom, req.Concepte, nullableUUID(req.UnitatNegociID), nullableUUID(req.EntrenadorID),
 		roundCurrency(req.ImportTotal), req.EsRecurrent, diaGen, req.DataDevengo, req.DataVenciment, req.PeriodeInici, req.PeriodeFi,
-		estat, dataConc, req.FitxerAdjuntPath, req.Notes,
+		estat, dataConc, req.FitxerAdjuntPath, req.Notes, nullableUUID(req.TrainingCampID),
 	).Scan(&id)
 	if err != nil {
 		return nil, err
@@ -964,12 +1010,12 @@ func (s *PostgresStore) UpdateFinDespesa(ctx context.Context, id string, req mod
 		    data_devengo = $9::date, data_venciment = $10::date, periode_inici = $11::date, periode_fi = $12::date,
 		    estat_pagament = $13, data_conciliacio = $14::date,
 		    fitxer_adjunt_path = CASE WHEN $15 <> '' THEN $15 ELSE fitxer_adjunt_path END,
-		    notes = $16, updated_at = now()
-		WHERE id = $17
+		    notes = $16, training_camp_id = $17, updated_at = now()
+		WHERE id = $18
 	`,
 		req.Categoria, req.BeneficiariNom, req.Concepte, nullableUUID(req.UnitatNegociID), nullableUUID(req.EntrenadorID),
 		roundCurrency(req.ImportTotal), req.EsRecurrent, diaGen, req.DataDevengo, req.DataVenciment, req.PeriodeInici, req.PeriodeFi,
-		estat, dataConc, req.FitxerAdjuntPath, req.Notes, id,
+		estat, dataConc, req.FitxerAdjuntPath, req.Notes, nullableUUID(req.TrainingCampID), id,
 	)
 	if err != nil {
 		return nil, err

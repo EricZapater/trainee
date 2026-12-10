@@ -1455,7 +1455,7 @@ func (s *PostgresStore) GetClubTrainingCampEstudi(ctx context.Context, campID st
 		}
 	}
 
-	// 2. Totes les factures de venda vinculades al camp
+	// 2. Totes les factures de venda vinculades al camp (o al seu article si encara no tenia camp explícit)
 	rowsV, err := s.pool.Query(ctx, `
 		SELECT fv.id::text, COALESCE(fv.numero_complet, '(Esborrany)'), COALESCE(fc.nom_fiscal, ''),
 		       fv.concepte, fv.base_imposable::float8, fv.total_factura::float8,
@@ -1464,8 +1464,9 @@ func (s *PostgresStore) GetClubTrainingCampEstudi(ctx context.Context, campID st
 		FROM fin_factures_venda fv
 		LEFT JOIN fin_clients fc ON fc.id = fv.client_id
 		WHERE fv.training_camp_id = $1::uuid
+		   OR (fv.training_camp_id IS NULL AND $2::uuid IS NOT NULL AND fv.article_id = $2::uuid)
 		ORDER BY fv.data_emissio DESC, fv.created_at DESC
-	`, campID)
+	`, campID, nullableUUID(camp.ArticleID))
 	if err != nil {
 		return nil, err
 	}
@@ -1491,7 +1492,7 @@ func (s *PostgresStore) GetClubTrainingCampEstudi(ctx context.Context, campID st
 	}
 	rowsV.Close()
 
-	// 3. Totes les factures de compra vinculades al camp
+	// 3. Totes les factures de compra vinculades al camp (o al seu article)
 	rowsC, err := s.pool.Query(ctx, `
 		SELECT c.id::text, c.num_factura_proveidor, COALESCE(pr.nom_fiscal, ''),
 		       c.concepte, c.base_imposable::float8, c.total_pagar::float8,
@@ -1499,8 +1500,9 @@ func (s *PostgresStore) GetClubTrainingCampEstudi(ctx context.Context, campID st
 		FROM fin_compres c
 		LEFT JOIN fin_proveidors pr ON pr.id = c.proveidor_id
 		WHERE c.training_camp_id = $1::uuid
+		   OR (c.training_camp_id IS NULL AND $2::uuid IS NOT NULL AND c.article_id = $2::uuid)
 		ORDER BY c.data_emissio DESC, c.created_at DESC
-	`, campID)
+	`, campID, nullableUUID(camp.ArticleID))
 	if err != nil {
 		return nil, err
 	}
@@ -1519,6 +1521,30 @@ func (s *PostgresStore) GetClubTrainingCampEstudi(ctx context.Context, campID st
 		out.Resum.TotalCompresTotal += cp.TotalPagar
 	}
 	rowsC.Close()
+
+	// 3B. Despeses operatives vinculades directament al Training Camp
+	rowsD, errD := s.pool.Query(ctx, `
+		SELECT d.id::text, COALESCE(NULLIF(d.beneficiari_nom, ''), d.categoria),
+		       d.concepte, d.import_total::float8, d.estat_pagament, TO_CHAR(d.data_devengo, 'YYYY-MM-DD')
+		FROM fin_despeses d
+		WHERE d.training_camp_id = $1::uuid
+		ORDER BY d.data_devengo DESC, d.created_at DESC
+	`, campID)
+	if errD == nil {
+		for rowsD.Next() {
+			var cp models.ClubCampFacturaCompraItem
+			var imp float64
+			if err := rowsD.Scan(&cp.ID, &cp.ProveidorNom, &cp.Concepte, &imp, &cp.EstatPagament, &cp.DataEmissio); err == nil {
+				cp.NumFacturaProveidor = "DESPESA"
+				cp.BaseImposable = imp
+				cp.TotalPagar = imp
+				out.Compres = append(out.Compres, cp)
+				out.Resum.TotalCompresBase += imp
+				out.Resum.TotalCompresTotal += imp
+			}
+		}
+		rowsD.Close()
+	}
 
 	out.Resum.TotalVendesBase = roundCurrency(out.Resum.TotalVendesBase)
 	out.Resum.TotalVendesTotal = roundCurrency(out.Resum.TotalVendesTotal)

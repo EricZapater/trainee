@@ -368,6 +368,8 @@ type FinFacturaVenda struct {
 	VerifactuEstat     string          `json:"verifactu_estat"`
 	VerifactuHash      string          `json:"verifactu_hash"`
 	VerifactuQRData    string          `json:"verifactu_qr_data"`
+	TrainingCampID     *string         `json:"training_camp_id,omitempty"`
+	TrainingCampTitol  string          `json:"training_camp_titol,omitempty"`
 	CreatedAt          time.Time       `json:"created_at"`
 }
 
@@ -462,6 +464,8 @@ type FinCompra struct {
 	DataConciliacio     *string   `json:"data_conciliacio"`
 	FitxerAdjuntPath    string    `json:"fitxer_adjunt_path"`
 	Notes               string    `json:"notes"`
+	TrainingCampID      *string   `json:"training_camp_id,omitempty"`
+	TrainingCampTitol   string    `json:"training_camp_titol,omitempty"`
 	CreatedAt           time.Time `json:"created_at"`
 }
 
@@ -505,9 +509,11 @@ type FinDespesa struct {
 	PeriodeFi        string    `json:"periode_fi"`
 	EstatPagament    string    `json:"estat_pagament"` // pendent, pagada
 	DataConciliacio  *string   `json:"data_conciliacio"`
-	FitxerAdjuntPath string    `json:"fitxer_adjunt_path"`
-	Notes            string    `json:"notes"`
-	CreatedAt        time.Time `json:"created_at"`
+	FitxerAdjuntPath  string    `json:"fitxer_adjunt_path"`
+	Notes             string    `json:"notes"`
+	TrainingCampID    *string   `json:"training_camp_id,omitempty"`
+	TrainingCampTitol string    `json:"training_camp_titol,omitempty"`
+	CreatedAt         time.Time `json:"created_at"`
 }
 
 type UpsertFinDespesaRequest struct {
@@ -527,6 +533,7 @@ type UpsertFinDespesaRequest struct {
 	DataConciliacio  *string `json:"data_conciliacio"`
 	FitxerAdjuntPath string  `json:"fitxer_adjunt_path"`
 	Notes            string  `json:"notes"`
+	TrainingCampID   *string `json:"training_camp_id,omitempty"`
 }
 
 type FinRecurrentSortida struct {
@@ -822,7 +829,7 @@ type UpsertFinEntrenadorComissioRequest struct {
 type FinLiquidacioArticleGroup struct {
 	Key            string  `json:"key"`
 	ArticleNom     string  `json:"article_nom"`
-	Tipus          string  `json:"tipus"` // "venda" | "compra" | "despesa"
+	Tipus          string  `json:"tipus"` // "venda" | "compra" | "despesa" | "projecte"
 	Comissionable  bool    `json:"comissionable"`
 	NumMoviments   int     `json:"num_moviments"`
 	Venut          float64 `json:"venut"`
