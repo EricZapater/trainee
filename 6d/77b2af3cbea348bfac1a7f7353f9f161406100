@@ -1,0 +1,16 @@
+frontend-pre/src/pages/ClubTrainingCampDetailPage.tsx
+  h_42175f19913982 115,122-140,575-598,718-737,760-778,807-818,821,848
+frontend-pre/src/pages/ClubTrainingCampsManagerPage.tsx
+  h_42175f19913982 672
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "6d77b2af3cbea348bfac1a7f7353f9f161406100",
+  "prompts": {},
+  "humans": {
+    "h_42175f19913982": {
+      "author": "Èric Zapater <ericzm@ext.inditex.com>"
+    }
+  }
+}
