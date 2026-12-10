@@ -200,12 +200,18 @@ export const ClubTrainingCampsListPage: React.FC = () => {
                   )}
                 </div>
 
-                {c.preu_base > 0 && (
-                  <div className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-white/95 text-slate-900 text-[11px] font-black inline-flex items-center gap-1 shadow-sm">
-                    <Euro className="w-3 h-3 text-emerald-600" />
-                    {c.preu_base.toFixed(0)} €
-                  </div>
-                )}
+                {(() => {
+                  const pvp = c.preu_final && c.preu_final > 0
+                    ? c.preu_final
+                    : Number((c.preu_base * (1 + (c.iva_percentatge ?? 21) / 100)).toFixed(2))
+                  if (pvp <= 0) return null
+                  return (
+                    <div className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-white/95 text-slate-900 text-[11px] font-black inline-flex items-center gap-1 shadow-sm">
+                      <Euro className="w-3 h-3 text-emerald-600" />
+                      {pvp % 1 === 0 ? pvp.toFixed(0) : pvp.toFixed(2)} €
+                    </div>
+                  )
+                })()}
 
                 <div className="absolute bottom-3 left-3 right-3 text-white">
                   <div className="text-[11px] font-bold opacity-90 flex items-center gap-1.5">

@@ -64,6 +64,25 @@ const EMPTY_NIVELL = (ordre = 1): UpsertClubCampNivellInput => ({
 
 const formatEur = (v: number) => `${(v || 0).toFixed(2)} €`
 
+const calcReverseVat = (pvpInput: number, ivaPct: number, irpfPct = 0) => {
+  const pvp = Math.round((Number(pvpInput) || 0) * 100) / 100
+  const base = Math.round((pvp / (1 + (Number(ivaPct) || 0) / 100)) * 100) / 100
+  const iva = Math.round((pvp - base) * 100) / 100
+  const irpf = Math.round((base * ((Number(irpfPct) || 0) / 100)) * 100) / 100
+  const total = Math.round((pvp - irpf) * 100) / 100
+  return { pvp, base, iva, irpf, total }
+}
+
+const getArticlePvp = (a: FinArticle) =>
+  a.preu_final && a.preu_final > 0
+    ? a.preu_final
+    : Number((a.preu_base * (1 + (a.iva_percentatge ?? 21) / 100)).toFixed(2))
+
+const getCampPvp = (c: ClubTrainingCamp) =>
+  c.preu_final && c.preu_final > 0
+    ? c.preu_final
+    : Number((c.preu_base * (1 + (c.iva_percentatge ?? 21) / 100)).toFixed(2))
+
 const formatCampEstatLabel = (estat: string) => {
   switch (estat) {
     case 'oberta':
@@ -115,7 +134,8 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
   const [portadaUrl, setPortadaUrl] = useState('')
   const [articleId, setArticleId] = useState('')
   const [unitatNegociId, setUnitatNegociId] = useState('')
-  const [preuBase, setPreuBase] = useState('0')
+  const [preuFinal, setPreuFinal] = useState('0')
+  const [ivaPercentatge, setIvaPercentatge] = useState('21')
   const [nivells, setNivells] = useState<UpsertClubCampNivellInput[]>([EMPTY_NIVELL(1)])
   const [entrenadors, setEntrenadors] = useState<UpsertClubCampEntrenadorInput[]>([])
 
@@ -132,7 +152,7 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
   const [compraProveidorId, setCompraProveidorId] = useState('')
   const [compraNumFac, setCompraNumFac] = useState('')
   const [compraConcepte, setCompraConcepte] = useState('')
-  const [compraBase, setCompraBase] = useState('')
+  const [compraImportAmbIva, setCompraImportAmbIva] = useState('')
   const [compraIva, setCompraIva] = useState('21')
   const [compraIrpf, setCompraIrpf] = useState('0')
   const [compraDataEmissio, setCompraDataEmissio] = useState(new Date().toISOString().slice(0, 10))
@@ -185,7 +205,8 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
     setPortadaUrl('')
     setArticleId('')
     setUnitatNegociId(defaultUnit?.id || '')
-    setPreuBase('0')
+    setPreuFinal('0')
+    setIvaPercentatge('21')
     setNivells([EMPTY_NIVELL(1), { ...EMPTY_NIVELL(2), nom: 'Nivell Mitjà / Llarg', distancia_km: 28, desnivell_positiu: 1400 }])
     setEntrenadors([])
     setEditorError('')
@@ -207,7 +228,8 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
     setPortadaUrl(c.portada_url || '')
     setArticleId(c.article_id || '')
     setUnitatNegociId(c.unitat_negoci_id || '')
-    setPreuBase(String(c.preu_base || 0))
+    setPreuFinal(String(getCampPvp(c) || 0))
+    setIvaPercentatge(String(c.iva_percentatge ?? 21))
     setNivells(
       (c.nivells || []).length > 0
         ? c.nivells.map((n, idx) => ({
@@ -290,6 +312,9 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
       .filter(e => e.entrenador_id && Number(e.percentatge) > 0)
       .map(e => ({ entrenador_id: e.entrenador_id, percentatge: Number(e.percentatge) }))
 
+    const ivaPctNum = Math.max(0, Number(ivaPercentatge) || 0)
+    const { base: calcBase, pvp: calcPvp } = calcReverseVat(Number(preuFinal) || 0, ivaPctNum)
+
     const payload = {
       titol: titol.trim(),
       descripcio,
@@ -304,7 +329,9 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
       portada_url: portadaUrl,
       article_id: articleId || null,
       unitat_negoci_id: unitatNegociId || null,
-      preu_base: Number(preuBase) || 0,
+      preu_base: calcBase,
+      preu_final: calcPvp,
+      iva_percentatge: ivaPctNum,
       nivells: cleanNivells,
       entrenadors: cleanCoaches
     }
@@ -368,21 +395,25 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
     e.preventDefault()
     if (!estudi) return
     setSavingCompra(true)
+    const ivaNum = Number(compraIva) || 0
+    const irpfNum = Number(compraIrpf) || 0
+    const { base, pvp } = calcReverseVat(Number(compraImportAmbIva) || 0, ivaNum, irpfNum)
     try {
       await createClubCampCompra(estudi.camp.id, {
         proveidor_id: compraProveidorId,
         num_factura_proveidor: compraNumFac.trim(),
         concepte: compraConcepte.trim(),
-        base_imposable: Number(compraBase) || 0,
-        iva_percentatge: Number(compraIva) || 0,
-        irpf_percentatge: Number(compraIrpf) || 0,
+        base_imposable: base,
+        import_amb_iva: pvp,
+        iva_percentatge: ivaNum,
+        irpf_percentatge: irpfNum,
         data_emissio: compraDataEmissio,
         estat_pagament: compraEstatPagament
       })
       setShowNewCompra(false)
       setCompraNumFac('')
       setCompraConcepte('')
-      setCompraBase('')
+      setCompraImportAmbIva('')
       const updated = await getClubCampEstudi(estudi.camp.id)
       setEstudi(updated)
     } catch (err: any) {
@@ -478,9 +509,9 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                   <h2 className="text-base sm:text-lg font-black text-text-primary truncate">
                     {c.titol}
                   </h2>
-                  {c.preu_base > 0 && (
+                  {getCampPvp(c) > 0 && (
                     <span className="px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-black">
-                      {formatEur(c.preu_base)} base
+                      {formatEur(getCampPvp(c))} (IVA incl.)
                     </span>
                   )}
                 </div>
@@ -701,10 +732,10 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
               {/* Vinculació Econòmica & Article */}
               <div className="p-4 rounded-2xl bg-slate-50/70 border border-slate-200 space-y-3">
                 <h3 className="text-xs font-black uppercase tracking-wider text-indigo-700">
-                  Facturació i Unitat de Negoci
+                  Facturació i Unitat de Negoci (Preus IVA inclòs)
                 </h3>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div>
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                  <div className="sm:col-span-2">
                     <label className="block text-[11px] font-bold mb-1">Article de venda (opcional)</label>
                     <select
                       value={articleId}
@@ -713,8 +744,10 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                         setArticleId(val)
                         const found = articles.find(a => a.id === val)
                         if (found) {
-                          if (Number(preuBase) === 0 && found.preu_base > 0) {
-                            setPreuBase(String(found.preu_base))
+                          const artPvp = getArticlePvp(found)
+                          if (Number(preuFinal) === 0 && artPvp > 0) {
+                            setPreuFinal(String(artPvp))
+                            setIvaPercentatge(String(found.iva_percentatge ?? 21))
                           }
                           if (!unitatNegociId && found.unitat_negoci_id) {
                             setUnitatNegociId(found.unitat_negoci_id)
@@ -726,12 +759,12 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                       <option value="">Creació automàtica d'article per camp</option>
                       {articles.map(a => (
                         <option key={a.id} value={a.id}>
-                          {a.nom} ({a.preu_base}€)
+                          {a.nom} ({getArticlePvp(a).toFixed(2)} € IVA incl.)
                         </option>
                       ))}
                     </select>
                   </div>
-                  <div>
+                  <div className="sm:col-span-2">
                     <label className="block text-[11px] font-bold mb-1">Unitat de Negoci</label>
                     <select
                       value={unitatNegociId}
@@ -746,18 +779,45 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                       ))}
                     </select>
                   </div>
-                  <div>
-                    <label className="block text-[11px] font-bold mb-1">Preu Base inscripció (€ sense IVA)</label>
+                  <div className="sm:col-span-2">
+                    <label className="block text-[11px] font-bold text-emerald-800 mb-1">Preu inscripció (€ IVA inclòs)</label>
                     <input
                       type="number"
                       step="0.01"
                       min="0"
-                      value={preuBase}
-                      onChange={e => setPreuBase(e.target.value)}
+                      value={preuFinal}
+                      onChange={e => setPreuFinal(e.target.value)}
+                      className="w-full bg-white border border-emerald-300 rounded-xl px-3 py-2 text-xs font-black text-emerald-900"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-[11px] font-bold mb-1">IVA aplicat (%)</label>
+                    <input
+                      type="number"
+                      step="0.5"
+                      min="0"
+                      value={ivaPercentatge}
+                      onChange={e => setIvaPercentatge(e.target.value)}
                       className="w-full bg-white border border-border rounded-xl px-3 py-2 text-xs font-bold"
                     />
                   </div>
                 </div>
+                {(() => {
+                  const { base, iva, pvp } = calcReverseVat(Number(preuFinal) || 0, Number(ivaPercentatge) || 0)
+                  return (
+                    <div className="px-3 py-2 rounded-xl bg-emerald-50/80 border border-emerald-200 text-[11px] flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-slate-600">
+                        Base imposable calculada: <strong className="text-slate-900">{formatEur(base)}</strong>
+                      </span>
+                      <span className="text-slate-600">
+                        IVA ({Number(ivaPercentatge) || 0}%): <strong className="text-slate-900">{formatEur(iva)}</strong>
+                      </span>
+                      <span className="font-black text-emerald-800">
+                        PVP final: {formatEur(pvp)}
+                      </span>
+                    </div>
+                  )
+                })()}
               </div>
 
               {/* Repartiment Entrenadors (%) */}
@@ -983,7 +1043,7 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                 </h2>
                 {estudi && (
                   <p className="text-xs text-text-secondary">
-                    {estudi.camp.data_inici} → {estudi.camp.data_fi} · Preu base: {formatEur(estudi.camp.preu_base)}
+                    {estudi.camp.data_inici} → {estudi.camp.data_fi} · PVP: {formatEur(getCampPvp(estudi.camp))} (IVA incl. · Base {formatEur(estudi.camp.preu_base)})
                   </p>
                 )}
               </div>
@@ -1266,14 +1326,15 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                           />
                         </div>
                         <div>
-                          <label className="block text-[11px] font-bold mb-1">Base imposable (€) *</label>
+                          <label className="block text-[11px] font-bold text-rose-800 mb-1">Import amb IVA (€) *</label>
                           <input
                             type="number"
                             step="0.01"
+                            min="0"
                             required
-                            value={compraBase}
-                            onChange={e => setCompraBase(e.target.value)}
-                            className="w-full bg-white border border-border rounded-xl px-3 py-2 text-xs font-bold"
+                            value={compraImportAmbIva}
+                            onChange={e => setCompraImportAmbIva(e.target.value)}
+                            className="w-full bg-white border border-rose-300 rounded-xl px-3 py-2 text-xs font-black text-rose-900"
                           />
                         </div>
                         <div>
@@ -1315,6 +1376,21 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                             </select>
                           </div>
                         </div>
+                        {Number(compraImportAmbIva) > 0 && (() => {
+                          const { base, iva, irpf, total } = calcReverseVat(
+                            Number(compraImportAmbIva) || 0,
+                            Number(compraIva) || 0,
+                            Number(compraIrpf) || 0
+                          )
+                          return (
+                            <div className="sm:col-span-3 px-3 py-2 rounded-xl bg-rose-50/80 border border-rose-200 text-[11px] flex flex-wrap items-center justify-between gap-2">
+                              <span>Base: <strong>{formatEur(base)}</strong></span>
+                              <span>IVA: <strong>{formatEur(iva)}</strong></span>
+                              {irpf > 0 && <span>IRPF: <strong>-{formatEur(irpf)}</strong></span>}
+                              <span className="font-black text-rose-800">Total a pagar: {formatEur(total)}</span>
+                            </div>
+                          )
+                        })()}
                         <div className="sm:col-span-3 flex justify-end gap-2">
                           <button
                             type="button"

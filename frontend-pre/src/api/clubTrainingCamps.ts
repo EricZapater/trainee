@@ -46,6 +46,8 @@ export interface ClubTrainingCamp {
   unitat_negoci_id: string | null
   unitat_negoci_nom?: string
   preu_base: number
+  preu_final?: number
+  iva_percentatge?: number
   form_id: string | null
   creat_per?: string | null
   nivells: ClubTrainingCampNivell[]
@@ -148,6 +150,8 @@ export interface UpsertClubTrainingCampPayload {
   article_id: string | null
   unitat_negoci_id: string | null
   preu_base: number
+  preu_final: number
+  iva_percentatge?: number
   nivells: UpsertClubCampNivellInput[]
   entrenadors: UpsertClubCampEntrenadorInput[]
 }
@@ -263,6 +267,7 @@ export interface CreateClubCampCompraPayload {
   num_factura_proveidor: string
   concepte: string
   base_imposable: number
+  import_amb_iva?: number
   iva_percentatge: number
   irpf_percentatge: number
   data_emissio: string
@@ -327,7 +332,7 @@ export const getClubCampEstudi = (campId: string) =>
 export const facturarClubCampInscripcio = (
   campId: string,
   inscripcioId: string,
-  payload: { emetre_directe: boolean; base_imposable?: number }
+  payload: { emetre_directe: boolean; base_imposable?: number; import_total?: number }
 ) =>
   api
     .post(`/club/gestio/camps/${campId}/inscripcions/${inscripcioId}/facturar`, payload)

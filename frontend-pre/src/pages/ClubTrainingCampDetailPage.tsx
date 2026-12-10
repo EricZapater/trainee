@@ -315,11 +315,17 @@ export const ClubTrainingCampDetailPage: React.FC = () => {
                   {camp.esport}
                 </span>
               )}
-              {camp.preu_base > 0 && (
-                <span className="px-3 py-1 rounded-full bg-emerald-500 text-white text-[11px] font-black inline-flex items-center gap-1">
-                  <Euro className="w-3.5 h-3.5" /> {camp.preu_base.toFixed(2)} € + IVA
-                </span>
-              )}
+              {(() => {
+                const pvp = camp.preu_final && camp.preu_final > 0
+                  ? camp.preu_final
+                  : Number((camp.preu_base * (1 + (camp.iva_percentatge ?? 21) / 100)).toFixed(2))
+                if (pvp <= 0) return null
+                return (
+                  <span className="px-3 py-1 rounded-full bg-emerald-500 text-white text-[11px] font-black inline-flex items-center gap-1">
+                    <Euro className="w-3.5 h-3.5" /> {pvp.toFixed(2)} € (IVA inclòs)
+                  </span>
+                )
+              })()}
               {detail.meva_inscripcio && (
                 <span className="px-3 py-1 rounded-full bg-teal-400 text-slate-950 text-[11px] font-black inline-flex items-center gap-1">
                   <CheckCircle2 className="w-3.5 h-3.5" /> Estàs inscrit/a

@@ -44,6 +44,8 @@ type ClubTrainingCamp struct {
 	UnitatNegociID     *string                      `json:"unitat_negoci_id"`
 	UnitatNegociNom    string                       `json:"unitat_negoci_nom,omitempty"`
 	PreuBase           float64                      `json:"preu_base"`
+	PreuFinal          float64                      `json:"preu_final"`
+	IvaPercentatge     float64                      `json:"iva_percentatge"`
 	FormID             *string                      `json:"form_id"`
 	CreatPer           *string                      `json:"creat_per,omitempty"`
 	Nivells            []ClubTrainingCampNivell     `json:"nivells"`
@@ -150,6 +152,8 @@ type UpsertClubTrainingCampRequest struct {
 	ArticleID      *string                         `json:"article_id"`
 	UnitatNegociID *string                         `json:"unitat_negoci_id"`
 	PreuBase       float64                         `json:"preu_base"`
+	PreuFinal      float64                         `json:"preu_final"`
+	IvaPercentatge *float64                        `json:"iva_percentatge"`
 	Nivells        []UpsertClubCampNivellInput     `json:"nivells"`
 	Entrenadors    []UpsertClubCampEntrenadorInput `json:"entrenadors"`
 }
@@ -179,14 +183,16 @@ type CancelCampExternRequest struct {
 type FacturarCampInscripcioRequest struct {
 	EmetreDirecte bool     `json:"emetre_directe"`
 	BaseImposable *float64 `json:"base_imposable"`
+	ImportTotal   *float64 `json:"import_total"`
 }
 
 type CreateCampCompraRequest struct {
-	ProveidorID         string  `json:"proveidor_id" binding:"required"`
-	NumFacturaProveidor string  `json:"num_factura_proveidor" binding:"required"`
-	Concepte            string  `json:"concepte" binding:"required"`
-	BaseImposable       float64 `json:"base_imposable"`
-	IvaPercentatge      float64 `json:"iva_percentatge"`
+	ProveidorID         string   `json:"proveidor_id" binding:"required"`
+	NumFacturaProveidor string   `json:"num_factura_proveidor" binding:"required"`
+	Concepte            string   `json:"concepte" binding:"required"`
+	BaseImposable       float64  `json:"base_imposable"`
+	ImportAmbIva        *float64 `json:"import_amb_iva"`
+	IvaPercentatge      float64  `json:"iva_percentatge"`
 	IrpfPercentatge     float64 `json:"irpf_percentatge"`
 	DataEmissio         string  `json:"data_emissio" binding:"required"`
 	DataVenciment       string  `json:"data_venciment"`

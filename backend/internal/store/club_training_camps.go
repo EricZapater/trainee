@@ -156,7 +156,10 @@ func (s *PostgresStore) ListClubTrainingCamps(ctx context.Context, includeDrafts
 		       c.public_token, c.portada_r2_key, c.portada_url,
 		       c.article_id::text, COALESCE(ar.nom, ''),
 		       c.unitat_negoci_id::text, COALESCE(un.nom, ''),
-		       c.preu_base::float8, c.form_id::text, c.creat_per::text,
+		       c.preu_base::float8,
+		       CASE WHEN COALESCE(c.preu_final, 0) <> 0 THEN c.preu_final::float8 ELSE ROUND((c.preu_base * (1.0 + COALESCE(c.iva_percentatge, 21.00) / 100.0))::numeric, 2)::float8 END,
+		       COALESCE(c.iva_percentatge, 21.00)::float8,
+		       c.form_id::text, c.creat_per::text,
 		       c.created_at, c.updated_at,
 		       (SELECT COUNT(*) FROM club_training_camp_inscripcions i WHERE i.training_camp_id = c.id AND i.estat = 'confirmat') AS total_inscrits,
 		       (SELECT COUNT(*) FROM club_training_camp_inscripcions i WHERE i.training_camp_id = c.id AND i.estat = 'confirmat' AND i.tipus = 'intern') AS inscrits_interns,
@@ -196,7 +199,7 @@ func (s *PostgresStore) ListClubTrainingCamps(ctx context.Context, includeDrafts
 			&it.Ubicacio, &it.GoogleMapsURL, &it.LimitPlaces, &it.Estat,
 			&it.PublicToken, &it.PortadaR2Key, &it.PortadaURL,
 			&it.ArticleID, &it.ArticleNom, &it.UnitatNegociID, &it.UnitatNegociNom,
-			&it.PreuBase, &it.FormID, &it.CreatPer,
+			&it.PreuBase, &it.PreuFinal, &it.IvaPercentatge, &it.FormID, &it.CreatPer,
 			&it.CreatedAt, &it.UpdatedAt,
 			&it.TotalInscrits, &it.InscritsInterns, &it.InscritsExterns,
 			&it.TotalFotos, &it.PlacesCotxeLliures, &it.PendentsCotxeCount,
@@ -240,7 +243,10 @@ func (s *PostgresStore) getClubTrainingCampHeader(ctx context.Context, whereSQL 
 		       c.public_token, c.portada_r2_key, c.portada_url,
 		       c.article_id::text, COALESCE(ar.nom, ''),
 		       c.unitat_negoci_id::text, COALESCE(un.nom, ''),
-		       c.preu_base::float8, c.form_id::text, c.creat_per::text,
+		       c.preu_base::float8,
+		       CASE WHEN COALESCE(c.preu_final, 0) <> 0 THEN c.preu_final::float8 ELSE ROUND((c.preu_base * (1.0 + COALESCE(c.iva_percentatge, 21.00) / 100.0))::numeric, 2)::float8 END,
+		       COALESCE(c.iva_percentatge, 21.00)::float8,
+		       c.form_id::text, c.creat_per::text,
 		       c.created_at, c.updated_at,
 		       (SELECT COUNT(*) FROM club_training_camp_inscripcions i WHERE i.training_camp_id = c.id AND i.estat = 'confirmat') AS total_inscrits,
 		       (SELECT COUNT(*) FROM club_training_camp_inscripcions i WHERE i.training_camp_id = c.id AND i.estat = 'confirmat' AND i.tipus = 'intern') AS inscrits_interns,
@@ -270,7 +276,7 @@ func (s *PostgresStore) getClubTrainingCampHeader(ctx context.Context, whereSQL 
 		&it.Ubicacio, &it.GoogleMapsURL, &it.LimitPlaces, &it.Estat,
 		&it.PublicToken, &it.PortadaR2Key, &it.PortadaURL,
 		&it.ArticleID, &it.ArticleNom, &it.UnitatNegociID, &it.UnitatNegociNom,
-		&it.PreuBase, &it.FormID, &it.CreatPer,
+		&it.PreuBase, &it.PreuFinal, &it.IvaPercentatge, &it.FormID, &it.CreatPer,
 		&it.CreatedAt, &it.UpdatedAt,
 		&it.TotalInscrits, &it.InscritsInterns, &it.InscritsExterns,
 		&it.TotalFotos, &it.PlacesCotxeLliures, &it.PendentsCotxeCount,
@@ -585,20 +591,47 @@ func (s *PostgresStore) resolveDefaultCampUnitatID(ctx context.Context, q interf
 }
 
 func (s *PostgresStore) resolveCampFinanceDefaults(ctx context.Context, req *models.UpsertClubTrainingCampRequest) {
+	ivaPct := 21.0
+	if req.IvaPercentatge != nil && *req.IvaPercentatge >= 0 {
+		ivaPct = roundCurrency(*req.IvaPercentatge)
+	}
 	if req.ArticleID != nil && strings.TrimSpace(*req.ArticleID) != "" {
 		var artUN string
-		var artPreu float64
+		var artPreuBase, artPreuFinal, artIva float64
 		if err := s.pool.QueryRow(ctx, `
-			SELECT unitat_negoci_id::text, preu_base::float8 FROM fin_articles WHERE id = $1::uuid
-		`, strings.TrimSpace(*req.ArticleID)).Scan(&artUN, &artPreu); err == nil {
+			SELECT unitat_negoci_id::text, preu_base::float8,
+			       CASE WHEN preu_final <> 0 THEN preu_final::float8 ELSE ROUND((preu_base * (1.0 + iva_percentatge / 100.0))::numeric, 2)::float8 END,
+			       iva_percentatge::float8
+			FROM fin_articles WHERE id = $1::uuid
+		`, strings.TrimSpace(*req.ArticleID)).Scan(&artUN, &artPreuBase, &artPreuFinal, &artIva); err == nil {
 			if req.UnitatNegociID == nil || strings.TrimSpace(*req.UnitatNegociID) == "" {
 				req.UnitatNegociID = &artUN
 			}
-			if req.PreuBase <= 0 && artPreu > 0 {
-				req.PreuBase = artPreu
+			if req.IvaPercentatge == nil {
+				ivaPct = roundCurrency(artIva)
+			}
+			if req.PreuFinal <= 0 && req.PreuBase <= 0 && artPreuFinal > 0 {
+				req.PreuFinal = artPreuFinal
+				req.PreuBase = artPreuBase
 			}
 		}
 	}
+	if req.PreuFinal > 0 || req.PreuBase == 0 {
+		pvp := roundCurrency(req.PreuFinal)
+		if pvp < 0 {
+			pvp = 0
+		}
+		req.PreuFinal = pvp
+		req.PreuBase = roundCurrency(pvp / (1.0 + ivaPct/100.0))
+	} else {
+		if req.PreuBase < 0 {
+			req.PreuBase = 0
+		}
+		req.PreuBase = roundCurrency(req.PreuBase)
+		req.PreuFinal = roundCurrency(req.PreuBase * (1.0 + ivaPct/100.0))
+	}
+	req.IvaPercentatge = &ivaPct
+
 	if req.UnitatNegociID == nil || strings.TrimSpace(*req.UnitatNegociID) == "" {
 		if unID := s.resolveDefaultCampUnitatID(ctx, s.pool); unID != "" {
 			req.UnitatNegociID = &unID
@@ -608,7 +641,7 @@ func (s *PostgresStore) resolveCampFinanceDefaults(ctx context.Context, req *mod
 
 func (s *PostgresStore) createTrainingCampArticleQ(ctx context.Context, q interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
-}, titol string, unitatNegociID *string, preuBase float64) (string, error) {
+}, titol string, unitatNegociID *string, preuFinal float64, ivaPct float64) (string, error) {
 	unitatID := ""
 	if unitatNegociID != nil {
 		unitatID = strings.TrimSpace(*unitatNegociID)
@@ -629,12 +662,15 @@ func (s *PostgresStore) createTrainingCampArticleQ(ctx context.Context, q interf
 	}
 	codi := strings.ToUpper(generateClubToken("CAMP-", 3))
 
-	if preuBase < 0 {
-		preuBase = 0
+	if preuFinal < 0 {
+		preuFinal = 0
 	}
-	base := roundCurrency(preuBase)
-	ivaPct := 21.0
-	preuFinal := roundCurrency(base * (1.0 + ivaPct/100.0))
+	if ivaPct < 0 {
+		ivaPct = 21.0
+	}
+	iva := roundCurrency(ivaPct)
+	pvp := roundCurrency(preuFinal)
+	base := roundCurrency(pvp / (1.0 + iva/100.0))
 
 	var articleID string
 	err := q.QueryRow(ctx, `
@@ -648,7 +684,7 @@ func (s *PostgresStore) createTrainingCampArticleQ(ctx context.Context, q interf
 			'', TRUE, TRUE
 		)
 		RETURNING id::text
-	`, codi, nom, descripcio, unitatID, base, preuFinal, ivaPct).Scan(&articleID)
+	`, codi, nom, descripcio, unitatID, base, pvp, iva).Scan(&articleID)
 	if err != nil {
 		return "", err
 	}
@@ -692,7 +728,7 @@ func (s *PostgresStore) CreateClubTrainingCamp(ctx context.Context, req models.U
 	}
 
 	if req.ArticleID == nil || strings.TrimSpace(*req.ArticleID) == "" {
-		artID, err := s.createTrainingCampArticleQ(ctx, tx, req.Titol, req.UnitatNegociID, req.PreuBase)
+		artID, err := s.createTrainingCampArticleQ(ctx, tx, req.Titol, req.UnitatNegociID, req.PreuFinal, *req.IvaPercentatge)
 		if err != nil {
 			return nil, fmt.Errorf("error creant article automàtic del camp: %w", err)
 		}
@@ -704,17 +740,17 @@ func (s *PostgresStore) CreateClubTrainingCamp(ctx context.Context, req models.U
 		INSERT INTO club_training_camps (
 			titol, descripcio, esport, data_inici, data_fi, ubicacio, google_maps_url,
 			limit_places, estat, public_token, portada_r2_key, portada_url,
-			article_id, unitat_negoci_id, preu_base, form_id, creat_per
+			article_id, unitat_negoci_id, preu_base, preu_final, iva_percentatge, form_id, creat_per
 		) VALUES (
 			$1, $2, $3, $4::date, $5::date, $6, $7,
 			$8, $9, $10, $11, $12,
-			$13, $14, $15, $16::uuid, $17
+			$13, $14, $15, $16, $17, $18::uuid, $19
 		)
 		RETURNING id
 	`, strings.TrimSpace(req.Titol), req.Descripcio, esport, req.DataInici, req.DataFi,
 		strings.TrimSpace(req.Ubicacio), strings.TrimSpace(req.GoogleMapsURL),
 		req.LimitPlaces, req.Estat, token, strings.TrimSpace(req.PortadaR2Key), strings.TrimSpace(req.PortadaURL),
-		nullableUUID(req.ArticleID), nullableUUID(req.UnitatNegociID), req.PreuBase, formID, nullableUUID(creatPer),
+		nullableUUID(req.ArticleID), nullableUUID(req.UnitatNegociID), req.PreuBase, req.PreuFinal, *req.IvaPercentatge, formID, nullableUUID(creatPer),
 	).Scan(&campID)
 	if err != nil {
 		return nil, err
@@ -763,7 +799,7 @@ func (s *PostgresStore) UpdateClubTrainingCamp(ctx context.Context, id string, r
 	}
 
 	if req.ArticleID == nil || strings.TrimSpace(*req.ArticleID) == "" {
-		artID, err := s.createTrainingCampArticleQ(ctx, tx, req.Titol, req.UnitatNegociID, req.PreuBase)
+		artID, err := s.createTrainingCampArticleQ(ctx, tx, req.Titol, req.UnitatNegociID, req.PreuFinal, *req.IvaPercentatge)
 		if err != nil {
 			return nil, nil, fmt.Errorf("error creant article automàtic del camp: %w", err)
 		}
@@ -775,12 +811,12 @@ func (s *PostgresStore) UpdateClubTrainingCamp(ctx context.Context, id string, r
 		SET titol = $1, descripcio = $2, esport = $3, data_inici = $4::date, data_fi = $5::date,
 		    ubicacio = $6, google_maps_url = $7, limit_places = $8, estat = $9,
 		    portada_r2_key = $10, portada_url = $11,
-		    article_id = $12, unitat_negoci_id = $13, preu_base = $14, updated_at = NOW()
-		WHERE id = $15
+		    article_id = $12, unitat_negoci_id = $13, preu_base = $14, preu_final = $15, iva_percentatge = $16, updated_at = NOW()
+		WHERE id = $17
 	`, strings.TrimSpace(req.Titol), req.Descripcio, esport, req.DataInici, req.DataFi,
 		strings.TrimSpace(req.Ubicacio), strings.TrimSpace(req.GoogleMapsURL), req.LimitPlaces, req.Estat,
 		strings.TrimSpace(req.PortadaR2Key), strings.TrimSpace(req.PortadaURL),
-		nullableUUID(req.ArticleID), nullableUUID(req.UnitatNegociID), req.PreuBase, id)
+		nullableUUID(req.ArticleID), nullableUUID(req.UnitatNegociID), req.PreuBase, req.PreuFinal, *req.IvaPercentatge, id)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -1569,13 +1605,16 @@ func (s *PostgresStore) FacturarClubCampInscripcio(ctx context.Context, campID, 
 	}
 
 	articleID := ""
-	var ivaPct float64 = 21.0
+	var ivaPct float64 = camp.IvaPercentatge
+	if ivaPct <= 0 {
+		ivaPct = 21.0
+	}
 	var causaExemp string
 	var irpfPct float64
 	if camp.ArticleID != nil && strings.TrimSpace(*camp.ArticleID) != "" {
 		articleID = strings.TrimSpace(*camp.ArticleID)
 	} else {
-		createdArtID, errArt := s.createTrainingCampArticleQ(ctx, s.pool, camp.Titol, &unitatID, camp.PreuBase)
+		createdArtID, errArt := s.createTrainingCampArticleQ(ctx, s.pool, camp.Titol, &unitatID, camp.PreuFinal, ivaPct)
 		if errArt != nil {
 			return nil, fmt.Errorf("error creant article del training camp: %w", errArt)
 		}
@@ -1583,24 +1622,37 @@ func (s *PostgresStore) FacturarClubCampInscripcio(ctx context.Context, campID, 
 		_, _ = s.pool.Exec(ctx, `UPDATE club_training_camps SET article_id = $1::uuid, updated_at = NOW() WHERE id = $2::uuid`, articleID, campID)
 	}
 
-	baseImp := camp.PreuBase
+	var artPreuBase, artPreuFinal float64
 	if articleID != "" {
-		var aPreu, aIva, aIrpf float64
+		var aPreu, aPvp, aIva, aIrpf float64
 		var aExemp string
 		if errA := s.pool.QueryRow(ctx, `
-			SELECT preu_base::float8, iva_percentatge::float8, irpf_percentatge::float8, causa_exempcio
+			SELECT preu_base::float8,
+			       CASE WHEN preu_final <> 0 THEN preu_final::float8 ELSE ROUND((preu_base * (1.0 + iva_percentatge / 100.0))::numeric, 2)::float8 END,
+			       iva_percentatge::float8, irpf_percentatge::float8, causa_exempcio
 			FROM fin_articles WHERE id = $1::uuid
-		`, articleID).Scan(&aPreu, &aIva, &aIrpf, &aExemp); errA == nil {
-			if baseImp <= 0 {
-				baseImp = aPreu
-			}
+		`, articleID).Scan(&aPreu, &aPvp, &aIva, &aIrpf, &aExemp); errA == nil {
+			artPreuBase = aPreu
+			artPreuFinal = aPvp
 			ivaPct = aIva
 			irpfPct = aIrpf
 			causaExemp = aExemp
 		}
 	}
-	if req.BaseImposable != nil && *req.BaseImposable >= 0 {
-		baseImp = *req.BaseImposable
+
+	var baseImp float64
+	if req.ImportTotal != nil && *req.ImportTotal >= 0 {
+		baseImp = roundCurrency(*req.ImportTotal / (1.0 + ivaPct/100.0))
+	} else if req.BaseImposable != nil && *req.BaseImposable >= 0 {
+		baseImp = roundCurrency(*req.BaseImposable)
+	} else if camp.PreuFinal > 0 {
+		baseImp = roundCurrency(camp.PreuFinal / (1.0 + ivaPct/100.0))
+	} else if camp.PreuBase > 0 {
+		baseImp = roundCurrency(camp.PreuBase)
+	} else if artPreuFinal > 0 {
+		baseImp = roundCurrency(artPreuFinal / (1.0 + ivaPct/100.0))
+	} else {
+		baseImp = roundCurrency(artPreuBase)
 	}
 
 	var firstCoachID *string
@@ -1665,6 +1717,10 @@ func (s *PostgresStore) CreateClubCampCompra(ctx context.Context, campID string,
 		cid := camp.Entrenadors[0].EntrenadorID
 		firstCoachID = &cid
 	}
+	baseImp := req.BaseImposable
+	if req.ImportAmbIva != nil && *req.ImportAmbIva > 0 {
+		baseImp = roundCurrency(*req.ImportAmbIva / (1.0 + req.IvaPercentatge/100.0))
+	}
 	campPtr := &campID
 	return s.CreateFinCompra(ctx, models.UpsertFinCompraRequest{
 		ProveidorID:         req.ProveidorID,
@@ -1673,7 +1729,7 @@ func (s *PostgresStore) CreateClubCampCompra(ctx context.Context, campID string,
 		EntrenadorID:        firstCoachID,
 		ArticleID:           camp.ArticleID,
 		Concepte:            req.Concepte,
-		BaseImposable:       req.BaseImposable,
+		BaseImposable:       baseImp,
 		IvaPercentatge:      req.IvaPercentatge,
 		IrpfPercentatge:     req.IrpfPercentatge,
 		DataEmissio:         req.DataEmissio,
