@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react'
+import { RowActionsMenu, type RowActionItem } from './RowActionsMenu'
 import {
   Upload,
   RefreshCw,
@@ -1049,8 +1050,8 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
                             Reactivar
                           </button>
                         ) : (
-                          <div className="inline-flex items-center gap-1.5 justify-end flex-wrap">
-                            {isDirectConfirmable && (
+                          <div className="inline-flex items-center gap-1.5 justify-end">
+                            {isDirectConfirmable ? (
                               <button
                                 type="button"
                                 onClick={() => handleQuickConfirmTopCandidate(m)}
@@ -1064,25 +1065,40 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
                                 <CheckCircle2 className="w-3.5 h-3.5" />
                                 <span>Confirmar</span>
                               </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => openResolutionModal(m)}
+                                className="px-2.5 py-1.5 bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 rounded-lg text-[11px] font-bold transition-colors inline-flex items-center gap-1"
+                              >
+                                <Plus className="w-3.5 h-3.5 text-emerald-600" />
+                                <span>{top ? 'Crear i Conciliar' : 'Resoldre / Crear'}</span>
+                              </button>
                             )}
 
-                            <button
-                              type="button"
-                              onClick={() => openResolutionModal(m)}
-                              className="px-2.5 py-1.5 bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 rounded-lg text-[11px] font-bold transition-colors inline-flex items-center gap-1"
-                            >
-                              <Plus className="w-3.5 h-3.5 text-emerald-600" />
-                              <span>{top && !isDirectConfirmable ? 'Crear i Conciliar' : 'Resoldre / Crear'}</span>
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => handleToggleIgnorar(m)}
-                              className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors"
-                              title="Ignorar apunt bancari"
-                            >
-                              <EyeOff className="w-3.5 h-3.5" />
-                            </button>
+                            <RowActionsMenu
+                              ariaLabel="Accions apunt bancari"
+                              items={[
+                                ...(isDirectConfirmable
+                                  ? [
+                                      {
+                                        key: 'resolve',
+                                        label: 'Resoldre / Crear manualment',
+                                        icon: <Plus className="w-3.5 h-3.5 text-emerald-600" />,
+                                        onClick: () => openResolutionModal(m)
+                                      }
+                                    ]
+                                  : []),
+                                {
+                                  key: 'ignore',
+                                  label: 'Ignorar apunt bancari',
+                                  icon: <EyeOff className="w-3.5 h-3.5" />,
+                                  tone: 'amber',
+                                  dividerBefore: isDirectConfirmable,
+                                  onClick: () => handleToggleIgnorar(m)
+                                }
+                              ] satisfies RowActionItem[]}
+                            />
                           </div>
                         )}
                       </td>

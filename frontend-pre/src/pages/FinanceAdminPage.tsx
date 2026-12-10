@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { ConfirmModal } from '../components/ConfirmModal'
 import { BankReconciliationTab } from '../components/BankReconciliationTab'
+import { RowActionsMenu, type RowActionItem } from '../components/RowActionsMenu'
 import { 
   Building2, 
   RefreshCw, 
@@ -2654,24 +2655,23 @@ export const FinanceAdminPage: React.FC = () => {
 
             <div className="glass-card overflow-hidden">
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs min-w-[1040px]">
+                <table className="w-full text-left text-xs">
                   <thead>
                     <tr className="border-b border-border-light text-slate-400 uppercase text-[10px] font-bold bg-slate-50/50">
-                      <th className="py-2.5 px-4">Núm. Factura</th>
-                      <th className="py-2.5 px-4">Client</th>
-                      <th className="py-2.5 px-3">Entrenador</th>
-                      <th className="py-2.5 px-4">Article & Concepte</th>
-                      <th className="py-2.5 px-3 text-right">Import Total</th>
-                      <th className="py-2.5 px-3 text-right">Pendent</th>
-                      <th className="py-2.5 px-3">Dates</th>
-                      <th className="py-2.5 px-3">Estat & Liquidació</th>
-                      <th className="py-2.5 px-4 text-right">Accions</th>
+                      <th className="py-2.5 px-2.5">Núm. Factura</th>
+                      <th className="py-2.5 px-2.5">Client</th>
+                      <th className="py-2.5 px-2.5">Entrenador</th>
+                      <th className="py-2.5 px-2.5">Article & Concepte</th>
+                      <th className="py-2.5 px-2.5 text-right">Import</th>
+                      <th className="py-2.5 px-2.5">Dates</th>
+                      <th className="py-2.5 px-2.5">Estat & Liquidació</th>
+                      <th className="py-2.5 px-2.5 text-right">Accions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border-light font-medium">
                     {filteredFactures.length === 0 ? (
                       <tr>
-                        <td colSpan={9} className="py-10 text-center text-slate-400">
+                        <td colSpan={8} className="py-10 text-center text-slate-400">
                           Cap factura coincideix amb els filtres seleccionats.
                         </td>
                       </tr>
@@ -2686,20 +2686,62 @@ export const FinanceAdminPage: React.FC = () => {
                       const cobrat = f.import_cobrat ?? (isPagada ? f.total_factura : 0)
                       const pendent = f.import_pendent ?? (isPagada || isCompensada ? 0 : f.total_factura)
 
+                      const menuItems: RowActionItem[] = []
+                      if (!isEmesa) {
+                        menuItems.push({
+                          key: 'delete',
+                          label: 'Eliminar esborrany',
+                          icon: <Trash2 className="w-3.5 h-3.5" />,
+                          tone: 'danger',
+                          onClick: () => handleDeleteFactura(f.id, f.numero_complet || f.concepte)
+                        })
+                      }
+                      if (isEmesa && !isPagada && !isCompensada) {
+                        menuItems.push({
+                          key: 'conciliar',
+                          label: 'Conciliar 100%',
+                          icon: <CheckCircle2 className="w-3.5 h-3.5" />,
+                          tone: 'emerald',
+                          onClick: () => handleConciliarFactura(f.id, f.numero_complet || f.concepte)
+                        })
+                        if (!isImpagada) {
+                          menuItems.push({
+                            key: 'impagat',
+                            label: 'Marcar impagada',
+                            icon: <AlertCircle className="w-3.5 h-3.5" />,
+                            tone: 'amber',
+                            onClick: () => handleMarcarImpagada(f.id, f.numero_complet || f.concepte)
+                          })
+                        }
+                      }
+                      if (isEmesa && f.tipus_factura !== 'R1') {
+                        menuItems.push({
+                          key: 'abonament',
+                          label: 'Fer abonament (R1)',
+                          icon: <RotateCcw className="w-3.5 h-3.5" />,
+                          tone: 'danger',
+                          dividerBefore: menuItems.length > 0,
+                          onClick: () => {
+                            setShowAbonamentModal(f.id)
+                            setAbonamentMotiu(`Anul·lació o devolució de la factura ${f.numero_complet || f.id.slice(0, 8)}`)
+                          }
+                        })
+                      }
+
                       return (
                         <tr key={f.id} className={`hover:bg-slate-50/60 ${isLiquidada ? 'bg-indigo-50/20' : ''}`}>
-                          <td className="py-3 px-4">
+                          <td className="py-2.5 px-2.5 whitespace-nowrap">
                             <div className="font-bold text-slate-900 flex items-center gap-1">
                               {f.tipus_factura === 'R1' && <span className="text-[10px] bg-red-100 text-red-800 px-1.5 py-0.5 rounded font-black">R</span>}
                               {numDisplay}
                             </div>
-                            <div className="text-[10px] text-slate-400">{f.unitat_negoci_nom}</div>
+                            <div className="text-[10px] text-slate-400 truncate max-w-[120px]">{f.unitat_negoci_nom}</div>
                           </td>
-                          <td className="py-3 px-4">
-                            <div className="font-bold text-slate-800">{f.client_nom}</div>
+                          <td className="py-2.5 px-2.5">
+                            <div className="font-bold text-slate-800 max-w-[160px] truncate" title={f.client_nom}>{f.client_nom}</div>
                             <div className="text-[10px] text-slate-400">{f.client_nif || 'Sense NIF'}</div>
                           </td>
-                          <td className="py-3 px-3">
+                          <td className="py-2.5 px-2.5">
                             {isLiquidada ? (
                               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-bold" title="Factura ja liquidada: l'entrenador no es pot modificar">
                                 <Lock className="w-3 h-3 text-indigo-600" />
@@ -2709,7 +2751,7 @@ export const FinanceAdminPage: React.FC = () => {
                               <select
                                 value={f.entrenador_id || ''}
                                 onChange={e => handleChangeFacturaEntrenador(f.id, e.target.value)}
-                                className="p-1.5 rounded-lg border border-slate-200 bg-white text-[11px] font-bold text-slate-800 max-w-[140px]"
+                                className="p-1.5 rounded-lg border border-slate-200 bg-white text-[11px] font-bold text-slate-800 max-w-[120px]"
                                 title="Assignar o canviar entrenador d'aquesta factura"
                               >
                                 <option value="">Sense entrenador</option>
@@ -2719,32 +2761,30 @@ export const FinanceAdminPage: React.FC = () => {
                               </select>
                             )}
                           </td>
-                          <td className="py-3 px-4 text-slate-700 max-w-xs">
+                          <td className="py-2.5 px-2.5 text-slate-700 max-w-[200px]">
                             {f.article_nom && (
-                              <span className="inline-block mb-0.5 px-1.5 py-0.2 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-bold">
+                              <span className="inline-block mb-0.5 px-1.5 py-0.2 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-bold max-w-full truncate">
                                 {f.article_nom}
                               </span>
                             )}
-                            <div className="font-semibold text-slate-800 truncate">{f.concepte}</div>
-                            {f.descripcio_detall && <div className="text-[10px] text-slate-400 truncate">{f.descripcio_detall}</div>}
+                            <div className="font-semibold text-slate-800 truncate" title={f.concepte}>{f.concepte}</div>
+                            {f.descripcio_detall && <div className="text-[10px] text-slate-400 truncate" title={f.descripcio_detall}>{f.descripcio_detall}</div>}
                           </td>
-                          <td className="py-3 px-3 text-right font-mono">
+                          <td className="py-2.5 px-2.5 text-right font-mono whitespace-nowrap">
                             <div className="font-black text-slate-900">{f.total_factura.toFixed(2)} €</div>
                             <div className="text-[10px] text-slate-400">Base: {f.base_imposable.toFixed(2)} €</div>
-                          </td>
-                          <td className="py-3 px-3 text-right font-mono">
-                            <div className={`font-black ${pendent > 0 ? 'text-amber-700' : 'text-emerald-700'}`}>
-                              {pendent.toFixed(2)} €
-                            </div>
-                            {cobrat > 0 && pendent > 0 && (
-                              <div className="text-[10px] text-indigo-700 font-bold">Cobrat: {cobrat.toFixed(2)} €</div>
+                            {pendent > 0.005 && (
+                              <div className="text-[10px] font-bold text-amber-700">Pend: {pendent.toFixed(2)} €</div>
+                            )}
+                            {cobrat > 0.005 && pendent > 0.005 && (
+                              <div className="text-[10px] font-bold text-indigo-700">Cob: {cobrat.toFixed(2)} €</div>
                             )}
                           </td>
-                          <td className="py-3 px-3 text-[11px] text-slate-500 whitespace-nowrap">
-                            <div>Emissió: {f.data_emissio}</div>
-                            <div>Venc: {f.data_venciment}</div>
+                          <td className="py-2.5 px-2.5 text-[11px] text-slate-500 whitespace-nowrap">
+                            <div>Em. {f.data_emissio}</div>
+                            <div>Vc. {f.data_venciment}</div>
                           </td>
-                          <td className="py-3 px-3">
+                          <td className="py-2.5 px-2.5">
                             <div className="flex flex-col gap-1 items-start">
                               {!isEmesa ? (
                                 <span className="bg-amber-100 text-amber-800 text-[10px] font-bold px-2 py-0.5 rounded-full">Esborrany</span>
@@ -2773,7 +2813,7 @@ export const FinanceAdminPage: React.FC = () => {
                                   type="button"
                                   onClick={() => handleToggleFacturaLiquidada(f)}
                                   title={isLiquidada ? 'Factura marcada com a liquidada (clic per desmarcar)' : 'Marcar factura com a liquidada manualment'}
-                                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold border inline-flex items-center gap-1 transition-colors ${
+                                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold border inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
                                     isLiquidada
                                       ? 'bg-indigo-100 text-indigo-900 border-indigo-300 hover:bg-indigo-200'
                                       : 'bg-slate-50 text-slate-500 border-slate-200 hover:bg-slate-100'
@@ -2790,8 +2830,8 @@ export const FinanceAdminPage: React.FC = () => {
                               )}
                             </div>
                           </td>
-                          <td className="py-3 px-4 text-right">
-                            <div className="flex items-center justify-end gap-1.5">
+                          <td className="py-2.5 px-2.5 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center justify-end gap-1.5">
                               <button
                                 type="button"
                                 onClick={async () => {
@@ -2801,34 +2841,27 @@ export const FinanceAdminPage: React.FC = () => {
                                     showNotify('error', 'Error obrint el document de la factura')
                                   }
                                 }}
-                                className="p-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700"
+                                className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700"
                                 title="Veure Factura / Imprimir"
                               >
                                 <Eye className="w-3.5 h-3.5" />
                               </button>
 
                               {!isEmesa && (
-                                <>
-                                  <button
-                                    onClick={() => handleEmetreFactura(f.id, f.numero_complet || f.concepte)}
-                                    className="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[11px] font-bold"
-                                  >
-                                    Emetre
-                                  </button>
-                                  <button
-                                    onClick={() => handleDeleteFactura(f.id, f.numero_complet || f.concepte)}
-                                    className="p-1 text-slate-400 hover:text-rose-600"
-                                    title="Eliminar esborrany"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  </button>
-                                </>
+                                <button
+                                  type="button"
+                                  onClick={() => handleEmetreFactura(f.id, f.numero_complet || f.concepte)}
+                                  className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[11px] font-bold"
+                                >
+                                  Emetre
+                                </button>
                               )}
 
                               {isEmesa && f.tipus_factura !== 'R1' && !isCompensada && (
                                 <button
+                                  type="button"
                                   onClick={() => openCobramentsModal(f)}
-                                  className="px-2 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 rounded-lg text-[11px] font-bold flex items-center gap-1"
+                                  className="px-2 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 rounded-lg text-[11px] font-bold inline-flex items-center gap-1"
                                   title="Registrar pagaments parcials o veure historial de cobraments"
                                 >
                                   <CreditCard className="w-3 h-3" />
@@ -2836,38 +2869,7 @@ export const FinanceAdminPage: React.FC = () => {
                                 </button>
                               )}
 
-                              {isEmesa && !isPagada && !isCompensada && (
-                                <>
-                                  <button
-                                    onClick={() => handleConciliarFactura(f.id, f.numero_complet || f.concepte)}
-                                    className="px-2 py-1 bg-slate-100 hover:bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-lg text-[11px] font-bold"
-                                    title="Conciliar el 100% del saldo pendent"
-                                  >
-                                    Conciliar
-                                  </button>
-                                  {!isImpagada && (
-                                    <button
-                                      onClick={() => handleMarcarImpagada(f.id, f.numero_complet || f.concepte)}
-                                      className="px-2 py-1 bg-slate-100 hover:bg-rose-50 text-rose-700 border border-rose-200 rounded-lg text-[11px] font-bold"
-                                    >
-                                      Impagat
-                                    </button>
-                                  )}
-                                </>
-                              )}
-
-                              {isEmesa && f.tipus_factura !== 'R1' && (
-                                <button
-                                  onClick={() => {
-                                    setShowAbonamentModal(f.id)
-                                    setAbonamentMotiu(`Anul·lació o devolució de la factura ${f.numero_complet || f.id.slice(0, 8)}`)
-                                  }}
-                                  className="px-2 py-1 bg-slate-100 hover:bg-red-50 text-red-700 border border-red-200 rounded-lg text-[11px] font-bold"
-                                  title="Crear Factura Rectificativa"
-                                >
-                                  Abonament
-                                </button>
-                              )}
+                              <RowActionsMenu items={menuItems} ariaLabel={`Accions factura ${numDisplay}`} />
                             </div>
                           </td>
                         </tr>
@@ -3020,108 +3022,137 @@ export const FinanceAdminPage: React.FC = () => {
 
             <div className="glass-card overflow-hidden">
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs min-w-[850px]">
+                <table className="w-full text-left text-xs">
                   <thead>
                     <tr className="border-b border-border-light text-slate-400 uppercase text-[10px] font-bold bg-slate-50/50">
-                      <th className="py-2.5 px-4">Proveïdor</th>
-                      <th className="py-2.5 px-4">Núm. Factura</th>
-                      <th className="py-2.5 px-4">Article & Concepte</th>
-                      <th className="py-2.5 px-4">Unitat de Negoci</th>
-                      <th className="py-2.5 px-4 text-right">Base</th>
-                      <th className="py-2.5 px-4 text-right">IVA</th>
-                      <th className="py-2.5 px-4 text-right">IRPF Retingut</th>
-                      <th className="py-2.5 px-4 text-right">Total a Pagar</th>
-                      <th className="py-2.5 px-4">Estat</th>
-                      <th className="py-2.5 px-4 text-right">Accions</th>
+                      <th className="py-2.5 px-2.5">Proveïdor</th>
+                      <th className="py-2.5 px-2.5">Factura & Unitat</th>
+                      <th className="py-2.5 px-2.5">Article & Concepte</th>
+                      <th className="py-2.5 px-2.5 text-right">Import</th>
+                      <th className="py-2.5 px-2.5">Estat</th>
+                      <th className="py-2.5 px-2.5 text-right">Accions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border-light font-medium">
                     {filteredCompres.length === 0 ? (
                       <tr>
-                        <td colSpan={10} className="py-10 text-center text-slate-400">
+                        <td colSpan={6} className="py-10 text-center text-slate-400">
                           No hi ha cap factura de compra per al filtre seleccionat.
                         </td>
                       </tr>
-                    ) : filteredCompres.map(c => (
-                      <tr key={c.id} className="hover:bg-slate-50/60 transition-colors">
-                        <td className="py-3 px-4 font-bold text-slate-900">
-                          <div>{c.proveidor_nom}</div>
-                          <div className="text-[10px] text-slate-400 font-mono font-normal">{c.proveidor_nif}</div>
-                        </td>
-                        <td className="py-3 px-4 text-slate-600 font-mono">{c.num_factura_proveidor}</td>
-                        <td className="py-3 px-4 text-slate-700">
-                          {c.article_nom && (
-                            <span className="inline-block mb-0.5 px-1.5 py-0.2 rounded bg-rose-50 text-rose-800 border border-rose-200 text-[10px] font-bold">
-                              {c.article_nom}
+                    ) : filteredCompres.map(c => {
+                      const isPagada = c.estat_pagament === 'pagada'
+                      const menuItems: RowActionItem[] = [
+                        ...(isPagada
+                          ? [
+                              {
+                                key: 'pendent',
+                                label: 'Passar a pendent',
+                                icon: <RotateCcw className="w-3.5 h-3.5" />,
+                                tone: 'amber' as const,
+                                onClick: () => handleTogglePagamentCompra(c)
+                              }
+                            ]
+                          : [
+                              {
+                                key: 'edit',
+                                label: 'Editar factura',
+                                icon: <Pencil className="w-3.5 h-3.5" />,
+                                onClick: () => openEditCompra(c)
+                              }
+                            ]),
+                        {
+                          key: 'delete',
+                          label: 'Eliminar compra',
+                          icon: <Trash2 className="w-3.5 h-3.5" />,
+                          tone: 'danger',
+                          dividerBefore: true,
+                          onClick: () => handleDeleteCompra(c.id)
+                        }
+                      ]
+
+                      return (
+                        <tr key={c.id} className="hover:bg-slate-50/60 transition-colors">
+                          <td className="py-2.5 px-2.5 font-bold text-slate-900">
+                            <div className="max-w-[165px] truncate" title={c.proveidor_nom}>{c.proveidor_nom}</div>
+                            <div className="text-[10px] text-slate-400 font-mono font-normal">{c.proveidor_nif || 'Sense NIF'}</div>
+                          </td>
+                          <td className="py-2.5 px-2.5 whitespace-nowrap">
+                            <div className="text-slate-800 font-mono font-bold">{c.num_factura_proveidor}</div>
+                            <span className="inline-block mt-0.5 bg-slate-100 text-slate-700 text-[10px] font-bold px-2 py-0.5 rounded-full border border-slate-200">
+                              {c.unitat_negoci_nom || 'General'}
                             </span>
-                          )}
-                          <div>{c.concepte}</div>
-                          <div className="text-[10px] text-slate-400">Emissió: {c.data_emissio} · Venc: {c.data_venciment}{c.entrenador_nom ? ` · Coach: ${c.entrenador_nom}` : ''}</div>
-                        </td>
-                        <td className="py-3 px-4">
-                          <span className="bg-slate-100 text-slate-700 text-[10px] font-bold px-2 py-0.5 rounded-full border border-slate-200">
-                            {c.unitat_negoci_nom || 'General'}
-                          </span>
-                        </td>
-                        <td className="py-3 px-4 text-right font-medium">{c.base_imposable.toFixed(2)} €</td>
-                        <td className="py-3 px-4 text-right text-emerald-700">+{c.iva_import.toFixed(2)} €</td>
-                        <td className="py-3 px-4 text-right text-rose-700">-{c.irpf_import.toFixed(2)} €</td>
-                        <td className="py-3 px-4 text-right font-black text-slate-900">{c.total_pagar.toFixed(2)} €</td>
-                        <td className="py-3 px-4">
-                          <div className="flex items-center gap-1.5">
-                            {c.estat_pagament === 'pagada' ? (
-                              <span className="bg-emerald-100 text-emerald-800 text-[10px] font-bold px-2 py-0.5 rounded-full">
-                                Pagada
+                          </td>
+                          <td className="py-2.5 px-2.5 text-slate-700 max-w-[230px]">
+                            {c.article_nom && (
+                              <span className="inline-block mb-0.5 px-1.5 py-0.2 rounded bg-rose-50 text-rose-800 border border-rose-200 text-[10px] font-bold max-w-full truncate">
+                                {c.article_nom}
+                              </span>
+                            )}
+                            <div className="font-semibold text-slate-800 truncate" title={c.concepte}>{c.concepte}</div>
+                            <div className="text-[10px] text-slate-400 truncate">
+                              Em. {c.data_emissio} · Vc. {c.data_venciment}{c.entrenador_nom ? ` · ${c.entrenador_nom}` : ''}
+                            </div>
+                          </td>
+                          <td className="py-2.5 px-2.5 text-right font-mono whitespace-nowrap">
+                            <div className="font-black text-slate-900">{c.total_pagar.toFixed(2)} €</div>
+                            <div className="text-[10px] text-slate-400">
+                              Base {c.base_imposable.toFixed(2)} € · IVA <span className="text-emerald-700">+{c.iva_import.toFixed(2)} €</span>
+                            </div>
+                            {c.irpf_import > 0 && (
+                              <div className="text-[10px] text-rose-700 font-semibold">IRPF -{c.irpf_import.toFixed(2)} €</div>
+                            )}
+                          </td>
+                          <td className="py-2.5 px-2.5 whitespace-nowrap">
+                            {isPagada ? (
+                              <span className="bg-emerald-100 text-emerald-800 text-[10px] font-bold px-2 py-0.5 rounded-full inline-flex items-center gap-1">
+                                <CheckCircle2 className="w-3 h-3" /> Pagada
                               </span>
                             ) : (
                               <span className="bg-amber-100 text-amber-800 text-[10px] font-bold px-2 py-0.5 rounded-full">
                                 Pendent
                               </span>
                             )}
-                            <button
-                              onClick={() => handleTogglePagamentCompra(c)}
-                              title={c.estat_pagament === 'pagada' ? "Passar a Pendent" : "Marcar com a Pagada"}
-                              className={`text-[10px] font-bold px-2 py-0.5 rounded-md border transition-colors ${
-                                c.estat_pagament === 'pagada'
-                                  ? 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
-                                  : 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
-                              }`}
-                            >
-                              {c.estat_pagament === 'pagada' ? '↩️ Pendent' : '✓ Pagada'}
-                            </button>
-                          </div>
-                        </td>
-                        <td className="py-3 px-4 text-right">
-                          <div className="flex items-center justify-end gap-1">
-                            <button
-                              onClick={() => openEditCompra(c)}
-                              title="Editar factura de compra"
-                              className="p-1.5 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
-                            >
-                              <Pencil className="w-3.5 h-3.5" />
-                            </button>
-                            {c.fitxer_adjunt_path && (
-                              <a
-                                href={c.fitxer_adjunt_path}
-                                target="_blank"
-                                rel="noreferrer"
-                                title="Veure document adjunt"
-                                className="p-1.5 text-slate-500 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors"
-                              >
-                                <Eye className="w-3.5 h-3.5" />
-                              </a>
-                            )}
-                            <button
-                              onClick={() => handleDeleteCompra(c.id)}
-                              title="Eliminar factura de compra"
-                              className="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
+                          </td>
+                          <td className="py-2.5 px-2.5 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center justify-end gap-1.5">
+                              {c.fitxer_adjunt_path && (
+                                <a
+                                  href={c.fitxer_adjunt_path}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  title="Veure document adjunt"
+                                  className="p-1.5 rounded-lg bg-slate-100 hover:bg-emerald-50 text-slate-600 hover:text-emerald-700 transition-colors"
+                                >
+                                  <Eye className="w-3.5 h-3.5" />
+                                </a>
+                              )}
+                              {!isPagada ? (
+                                <button
+                                  type="button"
+                                  onClick={() => handleTogglePagamentCompra(c)}
+                                  className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition-colors"
+                                  title="Marcar com a Pagada"
+                                >
+                                  ✓ Pagada
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => openEditCompra(c)}
+                                  className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold transition-colors inline-flex items-center gap-1"
+                                  title="Editar factura de compra"
+                                >
+                                  <Pencil className="w-3 h-3" />
+                                  <span>Editar</span>
+                                </button>
+                              )}
+                              <RowActionsMenu items={menuItems} ariaLabel={`Accions compra ${c.num_factura_proveidor}`} />
+                            </div>
+                          </td>
+                        </tr>
+                      )
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -3285,112 +3316,135 @@ export const FinanceAdminPage: React.FC = () => {
 
             <div className="glass-card overflow-hidden">
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs min-w-[850px]">
+                <table className="w-full text-left text-xs">
                   <thead>
                     <tr className="border-b border-border-light text-slate-400 uppercase text-[10px] font-bold bg-slate-50/50">
-                      <th className="py-2.5 px-4">Categoria</th>
-                      <th className="py-2.5 px-4">Beneficiari</th>
-                      <th className="py-2.5 px-4">Concepte</th>
-                      <th className="py-2.5 px-4">Unitat de Negoci</th>
-                      <th className="py-2.5 px-4">Tipus Despesa</th>
-                      <th className="py-2.5 px-4 text-right">Import Total</th>
-                      <th className="py-2.5 px-4">Data Devengo</th>
-                      <th className="py-2.5 px-4">Estat</th>
-                      <th className="py-2.5 px-4 text-right">Accions</th>
+                      <th className="py-2.5 px-2.5">Categoria</th>
+                      <th className="py-2.5 px-2.5">Beneficiari</th>
+                      <th className="py-2.5 px-2.5">Concepte</th>
+                      <th className="py-2.5 px-2.5">Unitat de Negoci</th>
+                      <th className="py-2.5 px-2.5 text-right">Import Total</th>
+                      <th className="py-2.5 px-2.5">Data Devengo</th>
+                      <th className="py-2.5 px-2.5">Estat</th>
+                      <th className="py-2.5 px-2.5 text-right">Accions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border-light font-medium">
                     {filteredDespeses.length === 0 ? (
                       <tr>
-                        <td colSpan={9} className="py-10 text-center text-slate-400">
+                        <td colSpan={8} className="py-10 text-center text-slate-400">
                           No hi ha cap despesa per al filtre seleccionat.
                         </td>
                       </tr>
-                    ) : filteredDespeses.map(d => (
-                      <tr key={d.id} className="hover:bg-slate-50/60 transition-colors">
-                        <td className="py-3 px-4">
-                          <span className="bg-slate-100 text-slate-700 text-[10px] font-bold px-2 py-0.5 rounded-full capitalize">
-                            {d.categoria.replace('_', ' ')}
-                          </span>
-                        </td>
-                        <td className="py-3 px-4 font-bold text-slate-900">{d.beneficiari_nom}</td>
-                        <td className="py-3 px-4 text-slate-700">
-                          <div>{d.concepte}</div>
-                          {d.entrenador_nom && <div className="text-[10px] text-indigo-600 font-semibold">Coach: {d.entrenador_nom}</div>}
-                        </td>
-                        <td className="py-3 px-4">
-                          <span className="bg-slate-100 text-slate-700 text-[10px] font-bold px-2 py-0.5 rounded-full border border-slate-200">
-                            {d.unitat_negoci_nom || 'General'}
-                          </span>
-                        </td>
-                        <td className="py-3 px-4">
-                          {d.es_recurrent ? (
-                            <span className="bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1 w-fit">
-                              🔄 Recurrent (dia {d.dia_mes_generacio || 1})
+                    ) : filteredDespeses.map(d => {
+                      const isPagada = d.estat_pagament === 'pagada'
+                      const menuItems: RowActionItem[] = [
+                        ...(isPagada
+                          ? [
+                              {
+                                key: 'pendent',
+                                label: 'Passar a pendent',
+                                icon: <RotateCcw className="w-3.5 h-3.5" />,
+                                tone: 'amber' as const,
+                                onClick: () => handleTogglePagamentDespesa(d)
+                              }
+                            ]
+                          : [
+                              {
+                                key: 'edit',
+                                label: 'Editar despesa',
+                                icon: <Pencil className="w-3.5 h-3.5" />,
+                                onClick: () => openEditDespesa(d)
+                              }
+                            ]),
+                        {
+                          key: 'delete',
+                          label: 'Eliminar despesa',
+                          icon: <Trash2 className="w-3.5 h-3.5" />,
+                          tone: 'danger',
+                          dividerBefore: true,
+                          onClick: () => handleDeleteDespesa(d.id)
+                        }
+                      ]
+
+                      return (
+                        <tr key={d.id} className="hover:bg-slate-50/60 transition-colors">
+                          <td className="py-2.5 px-2.5">
+                            <span className="bg-slate-100 text-slate-700 text-[10px] font-bold px-2 py-0.5 rounded-full capitalize">
+                              {d.categoria.replace('_', ' ')}
                             </span>
-                          ) : (
-                            <span className="bg-slate-100 text-slate-600 text-[10px] font-bold px-2 py-0.5 rounded-full">
-                              Puntual
+                            <div className="mt-1">
+                              {d.es_recurrent ? (
+                                <span className="bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold px-1.5 py-0.5 rounded-full inline-block whitespace-nowrap">
+                                  🔄 Dia {d.dia_mes_generacio || 1}
+                                </span>
+                              ) : (
+                                <span className="text-[10px] text-slate-400 font-semibold">Puntual</span>
+                              )}
+                            </div>
+                          </td>
+                          <td className="py-2.5 px-2.5 font-bold text-slate-900 max-w-[150px] truncate" title={d.beneficiari_nom}>{d.beneficiari_nom}</td>
+                          <td className="py-2.5 px-2.5 text-slate-700 max-w-[200px]">
+                            <div className="truncate" title={d.concepte}>{d.concepte}</div>
+                            {d.entrenador_nom && <div className="text-[10px] text-indigo-600 font-semibold truncate">Coach: {d.entrenador_nom}</div>}
+                          </td>
+                          <td className="py-2.5 px-2.5 whitespace-nowrap">
+                            <span className="bg-slate-100 text-slate-700 text-[10px] font-bold px-2 py-0.5 rounded-full border border-slate-200">
+                              {d.unitat_negoci_nom || 'General'}
                             </span>
-                          )}
-                        </td>
-                        <td className="py-3 px-4 text-right font-black text-rose-700">{d.import_total.toFixed(2)} €</td>
-                        <td className="py-3 px-4 text-slate-500">{d.data_devengo}</td>
-                        <td className="py-3 px-4">
-                          <div className="flex items-center gap-1.5">
-                            {d.estat_pagament === 'pagada' ? (
-                              <span className="bg-emerald-100 text-emerald-800 text-[10px] font-bold px-2 py-0.5 rounded-full">
-                                Pagada
+                          </td>
+                          <td className="py-2.5 px-2.5 text-right font-black text-rose-700 whitespace-nowrap">{d.import_total.toFixed(2)} €</td>
+                          <td className="py-2.5 px-2.5 text-slate-500 whitespace-nowrap">{d.data_devengo}</td>
+                          <td className="py-2.5 px-2.5 whitespace-nowrap">
+                            {isPagada ? (
+                              <span className="bg-emerald-100 text-emerald-800 text-[10px] font-bold px-2 py-0.5 rounded-full inline-flex items-center gap-1">
+                                <CheckCircle2 className="w-3 h-3" /> Pagada
                               </span>
                             ) : (
                               <span className="bg-amber-100 text-amber-800 text-[10px] font-bold px-2 py-0.5 rounded-full">
                                 Pendent
                               </span>
                             )}
-                            <button
-                              onClick={() => handleTogglePagamentDespesa(d)}
-                              title={d.estat_pagament === 'pagada' ? "Passar a Pendent" : "Marcar com a Pagada"}
-                              className={`text-[10px] font-bold px-2 py-0.5 rounded-md border transition-colors ${
-                                d.estat_pagament === 'pagada'
-                                  ? 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
-                                  : 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
-                              }`}
-                            >
-                              {d.estat_pagament === 'pagada' ? '↩️ Pendent' : '✓ Pagada'}
-                            </button>
-                          </div>
-                        </td>
-                        <td className="py-3 px-4 text-right">
-                          <div className="flex items-center justify-end gap-1">
-                            <button
-                              onClick={() => openEditDespesa(d)}
-                              title="Editar despesa"
-                              className="p-1.5 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
-                            >
-                              <Pencil className="w-3.5 h-3.5" />
-                            </button>
-                            {d.fitxer_adjunt_path && (
-                              <a
-                                href={d.fitxer_adjunt_path}
-                                target="_blank"
-                                rel="noreferrer"
-                                title="Veure document adjunt"
-                                className="p-1.5 text-slate-500 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors"
-                              >
-                                <Eye className="w-3.5 h-3.5" />
-                              </a>
-                            )}
-                            <button
-                              onClick={() => handleDeleteDespesa(d.id)}
-                              title="Eliminar despesa"
-                              className="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
+                          </td>
+                          <td className="py-2.5 px-2.5 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center justify-end gap-1.5">
+                              {d.fitxer_adjunt_path && (
+                                <a
+                                  href={d.fitxer_adjunt_path}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  title="Veure document adjunt"
+                                  className="p-1.5 rounded-lg bg-slate-100 hover:bg-emerald-50 text-slate-600 hover:text-emerald-700 transition-colors"
+                                >
+                                  <Eye className="w-3.5 h-3.5" />
+                                </a>
+                              )}
+                              {!isPagada ? (
+                                <button
+                                  type="button"
+                                  onClick={() => handleTogglePagamentDespesa(d)}
+                                  className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition-colors"
+                                  title="Marcar com a Pagada"
+                                >
+                                  ✓ Pagada
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => openEditDespesa(d)}
+                                  className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold transition-colors inline-flex items-center gap-1"
+                                  title="Editar despesa"
+                                >
+                                  <Pencil className="w-3 h-3" />
+                                  <span>Editar</span>
+                                </button>
+                              )}
+                              <RowActionsMenu items={menuItems} ariaLabel={`Accions despesa ${d.concepte}`} />
+                            </div>
+                          </td>
+                        </tr>
+                      )
+                    })}
                   </tbody>
                 </table>
               </div>

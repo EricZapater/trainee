@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react'
 import { Link } from 'react-router-dom'
+import { RowActionsMenu } from '../components/RowActionsMenu'
 import { 
   Clock, 
   Plus, 
@@ -352,35 +353,42 @@ export const WeeksManagerPage: React.FC = () => {
                     <td className="py-3.5 px-4 text-center text-text-secondary font-semibold">
                       {w.submissions_count !== undefined ? `${w.submissions_count} atletes` : '-'}
                     </td>
-                    <td className="py-3.5 px-4 text-right">
-                      <div className="flex items-center justify-end gap-1.5">
-                        {w.estat !== 'oberta' && (
+                    <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center justify-end gap-1.5">
+                        {w.estat !== 'oberta' ? (
                           <button
+                            type="button"
                             onClick={() => handleUpdateStatus(w, 'oberta')}
-                            className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 text-xs font-bold flex items-center gap-1 transition-colors"
+                            className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 text-xs font-bold inline-flex items-center gap-1 transition-colors"
                             title="Obrir setmana perquè els atletes puguin omplir disponibilitat"
                           >
                             <Unlock className="w-3.5 h-3.5" /> Obrir
                           </button>
-                        )}
-                        {w.estat === 'oberta' && (
+                        ) : (
                           <button
+                            type="button"
                             onClick={() => handleUpdateStatus(w, 'tancada')}
-                            className="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-700 hover:bg-amber-100 border border-amber-200 text-xs font-bold flex items-center gap-1 transition-colors"
+                            className="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-700 hover:bg-amber-100 border border-amber-200 text-xs font-bold inline-flex items-center gap-1 transition-colors"
                             title="Tancar setmana"
                           >
                             <Lock className="w-3.5 h-3.5" /> Tancar
                           </button>
                         )}
-                        {w.estat !== 'traspassada' && (
-                          <button
-                            onClick={() => handleUpdateStatus(w, 'traspassada')}
-                            className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 text-xs font-bold flex items-center gap-1 transition-colors"
-                            title="Arxivar / Marcar com a traspassada"
-                          >
-                            <Archive className="w-3.5 h-3.5" /> Arxivar
-                          </button>
-                        )}
+                        <RowActionsMenu
+                          ariaLabel={`Accions setmana ${w.week_start}`}
+                          items={
+                            w.estat !== 'traspassada'
+                              ? [
+                                  {
+                                    key: 'archive',
+                                    label: 'Arxivar / Traspassada',
+                                    icon: <Archive className="w-3.5 h-3.5" />,
+                                    onClick: () => handleUpdateStatus(w, 'traspassada')
+                                  }
+                                ]
+                              : []
+                          }
+                        />
                       </div>
                     </td>
                   </tr>

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react'
+import { RowActionsMenu } from '../components/RowActionsMenu'
 import { 
   Users, 
   Search, 
@@ -608,37 +609,43 @@ export const AthletesManagerPage: React.FC = () => {
                           </span>
                         </div>
                       </td>
-                      <td className="py-3 px-4 text-right">
-                        <div className="flex items-center justify-end gap-1.5">
+                      <td className="py-3 px-4 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center justify-end gap-1.5">
                           <button
-                            onClick={() => openEditModal(atleta)}
-                            className="p-1.5 text-text-secondary hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
-                            title="Editar nom i cognoms"
-                          >
-                            <Edit3 className="w-4 h-4" />
-                          </button>
-                          <button
-                            onClick={() => openHistoryModal(atleta)}
-                            className="p-1.5 text-text-secondary hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors"
-                            title="Historial de canvis d'estat"
-                          >
-                            <History className="w-4 h-4" />
-                          </button>
-                          <button
-                            onClick={() => openReassignModal(atleta)}
-                            className="p-1.5 text-text-secondary hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-colors"
-                            title="Reassignar a un altre entrenador"
-                          >
-                            <ArrowLeftRight className="w-4 h-4" />
-                          </button>
-                          <button
+                            type="button"
                             onClick={() => openEconomicaModal(atleta)}
-                            className="p-1.5 text-emerald-700 hover:bg-emerald-50 rounded-lg transition-colors flex items-center gap-1 font-bold text-xs"
+                            className="px-2.5 py-1 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors inline-flex items-center gap-1 font-bold text-xs"
                             title="Quota i Facturació Recurrent"
                           >
-                            <CreditCard className="w-4 h-4 text-emerald-600" />
+                            <CreditCard className="w-3.5 h-3.5 text-emerald-600" />
                             <span>Quota</span>
                           </button>
+                          <RowActionsMenu
+                            ariaLabel={`Accions atleta ${atleta.nom}`}
+                            items={[
+                              {
+                                key: 'edit',
+                                label: 'Editar dades',
+                                icon: <Edit3 className="w-3.5 h-3.5" />,
+                                onClick: () => openEditModal(atleta)
+                              },
+                              {
+                                key: 'history',
+                                label: "Historial d'estats",
+                                icon: <History className="w-3.5 h-3.5" />,
+                                tone: 'indigo',
+                                onClick: () => openHistoryModal(atleta)
+                              },
+                              {
+                                key: 'reassign',
+                                label: 'Reassignar entrenador',
+                                icon: <ArrowLeftRight className="w-3.5 h-3.5" />,
+                                tone: 'amber',
+                                dividerBefore: true,
+                                onClick: () => openReassignModal(atleta)
+                              }
+                            ]}
+                          />
                         </div>
                       </td>
                     </tr>

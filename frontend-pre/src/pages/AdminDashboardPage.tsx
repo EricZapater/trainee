@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
+import { RowActionsMenu } from '../components/RowActionsMenu'
 import { 
   ShieldCheck, 
   Search, 
@@ -241,35 +242,35 @@ export const AdminDashboardPage: React.FC = () => {
             <table className="w-full text-left text-sm">
               <thead>
                 <tr className="border-b border-border-light text-text-muted font-bold uppercase text-[11px] bg-bg-surface/50">
-                  <th className="py-3 px-4">Usuari</th>
-                  <th className="py-3 px-4">Correu Electrònic</th>
-                  <th className="py-3 px-4">Rol</th>
-                  <th className="py-3 px-4">Administració</th>
-                  <th className="py-3 px-4">Editor Acadèmia</th>
-                  <th className="py-3 px-4">Compromís Wellness</th>
-                  <th className="py-3 px-4">Estat</th>
-                  <th className="py-3 px-4 text-right">Accions</th>
+                  <th className="py-3 px-3">Usuari</th>
+                  <th className="py-3 px-3">Correu Electrònic</th>
+                  <th className="py-3 px-3">Rol</th>
+                  <th className="py-3 px-3">Administració</th>
+                  <th className="py-3 px-3">Editor Acadèmia</th>
+                  <th className="py-3 px-3">Compromís Wellness</th>
+                  <th className="py-3 px-3">Estat</th>
+                  <th className="py-3 px-3 text-right">Accions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border-light">
                 {filteredUsers.map(u => (
                   <tr key={u.id} className="hover:bg-bg-hover/50 transition-colors">
-                    <td className="py-3.5 px-4 font-bold text-text-primary flex items-center gap-3">
+                    <td className="py-3 px-3 font-bold text-text-primary flex items-center gap-2.5">
                       <div className="w-8 h-8 rounded-full bg-purple-50 text-purple-700 font-bold text-xs flex items-center justify-center border border-purple-200 shrink-0">
                         {u.nom.charAt(0)}
                       </div>
-                      <div>
-                        <div>{u.nom} {u.cognoms}</div>
+                      <div className="min-w-0">
+                        <div className="truncate max-w-[160px]" title={`${u.nom} ${u.cognoms}`}>{u.nom} {u.cognoms}</div>
                         <div className="text-[11px] text-text-muted font-normal">ID: {u.id.substring(0, 8)}...</div>
                       </div>
                     </td>
-                    <td className="py-3.5 px-4 text-text-secondary text-xs">
+                    <td className="py-3 px-3 text-text-secondary text-xs max-w-[180px] truncate" title={u.email}>
                       {u.email}
                     </td>
-                    <td className="py-3.5 px-4">
+                    <td className="py-3 px-3 whitespace-nowrap">
                       {getRoleBadge(u.rol)}
                     </td>
-                    <td className="py-3.5 px-4">
+                    <td className="py-3 px-3 whitespace-nowrap">
                       {u.rol === 'admin' ? (
                         <span className="text-[11px] font-bold text-purple-700 bg-purple-50 border border-purple-200 px-2 py-0.5 rounded-full">
                           Accés Total (Admin)
@@ -291,7 +292,7 @@ export const AdminDashboardPage: React.FC = () => {
                         <span className="text-[11px] text-text-muted">-</span>
                       )}
                     </td>
-                    <td className="py-3.5 px-4">
+                    <td className="py-3 px-3 whitespace-nowrap">
                       {u.rol === 'admin' ? (
                         <span className="text-[11px] font-bold text-purple-700 bg-purple-50 border border-purple-200 px-2 py-0.5 rounded-full">
                           Accés Total (Admin)
@@ -313,7 +314,7 @@ export const AdminDashboardPage: React.FC = () => {
                         <span className="text-[11px] text-text-muted">-</span>
                       )}
                     </td>
-                    <td className="py-3.5 px-4">
+                    <td className="py-3 px-3 whitespace-nowrap">
                       {u.rol === 'atleta' ? (
                         <button
                           onClick={() => handleToggleCompromisWellness(u)}
@@ -331,33 +332,38 @@ export const AdminDashboardPage: React.FC = () => {
                         <span className="text-[11px] text-text-muted">-</span>
                       )}
                     </td>
-                    <td className="py-3.5 px-4">
+                    <td className="py-3 px-3 whitespace-nowrap">
                       <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
                         u.actiu ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'
                       }`}>
                         {u.actiu ? 'Actiu' : 'Inactiu'}
                       </span>
                     </td>
-                    <td className="py-3.5 px-4 text-right">
-                      <div className="flex items-center justify-end gap-2">
+                    <td className="py-3 px-3 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center justify-end gap-1.5">
                         {u.id !== user?.id && (
                           <button
                             onClick={() => handleImpersonate(u)}
                             disabled={impersonatingId === u.id}
-                            className="btn-primary text-xs py-1.5 px-3 flex items-center gap-1.5 shadow-sm bg-purple-600 hover:bg-purple-700"
+                            className="btn-primary text-xs py-1 px-2.5 inline-flex items-center gap-1.5 shadow-sm bg-purple-600 hover:bg-purple-700"
                             title="Entrar com a aquest usuari"
                           >
                             <UserCheck className="w-3.5 h-3.5" />
                             {impersonatingId === u.id ? 'Entrant...' : 'Impersonar'}
                           </button>
                         )}
-                        <button
-                          onClick={() => handleResetPassword(u)}
-                          className="p-1.5 rounded-lg bg-bg-surface hover:bg-white text-text-muted hover:text-amber-600 border border-border-light transition-colors"
-                          title="Restablir contrasenya"
-                        >
-                          <KeyRound className="w-4 h-4" />
-                        </button>
+                        <RowActionsMenu
+                          ariaLabel={`Accions usuari ${u.nom}`}
+                          items={[
+                            {
+                              key: 'reset_pwd',
+                              label: 'Restablir contrasenya',
+                              icon: <KeyRound className="w-3.5 h-3.5" />,
+                              tone: 'amber',
+                              onClick: () => handleResetPassword(u)
+                            }
+                          ]}
+                        />
                       </div>
                     </td>
                   </tr>
