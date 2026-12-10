@@ -568,6 +568,22 @@ func (s *PostgresStore) createTrainingCampFormTx(ctx context.Context, tx pgx.Tx,
 	return formID, nil
 }
 
+func (s *PostgresStore) resolveDefaultCampUnitatID(ctx context.Context, q interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}) string {
+	var unID string
+	if err := q.QueryRow(ctx, `SELECT id::text FROM fin_unitats_negoci WHERE codi = 'CAMP' LIMIT 1`).Scan(&unID); err == nil && unID != "" {
+		return unID
+	}
+	if err := q.QueryRow(ctx, `SELECT id::text FROM fin_unitats_negoci WHERE activa = TRUE ORDER BY ordre ASC LIMIT 1`).Scan(&unID); err == nil && unID != "" {
+		return unID
+	}
+	if err := q.QueryRow(ctx, `SELECT id::text FROM fin_unitats_negoci ORDER BY created_at ASC LIMIT 1`).Scan(&unID); err == nil && unID != "" {
+		return unID
+	}
+	return ""
+}
+
 func (s *PostgresStore) resolveCampFinanceDefaults(ctx context.Context, req *models.UpsertClubTrainingCampRequest) {
 	if req.ArticleID != nil && strings.TrimSpace(*req.ArticleID) != "" {
 		var artUN string
@@ -584,11 +600,59 @@ func (s *PostgresStore) resolveCampFinanceDefaults(ctx context.Context, req *mod
 		}
 	}
 	if req.UnitatNegociID == nil || strings.TrimSpace(*req.UnitatNegociID) == "" {
-		var campUN string
-		if err := s.pool.QueryRow(ctx, `SELECT id::text FROM fin_unitats_negoci WHERE codi = 'CAMP' LIMIT 1`).Scan(&campUN); err == nil && campUN != "" {
-			req.UnitatNegociID = &campUN
+		if unID := s.resolveDefaultCampUnitatID(ctx, s.pool); unID != "" {
+			req.UnitatNegociID = &unID
 		}
 	}
+}
+
+func (s *PostgresStore) createTrainingCampArticleQ(ctx context.Context, q interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}, titol string, unitatNegociID *string, preuBase float64) (string, error) {
+	unitatID := ""
+	if unitatNegociID != nil {
+		unitatID = strings.TrimSpace(*unitatNegociID)
+	}
+	if unitatID == "" {
+		unitatID = s.resolveDefaultCampUnitatID(ctx, q)
+	}
+	if unitatID == "" {
+		return "", fmt.Errorf("no hi ha cap unitat de negoci configurada a Finances per crear l'article del camp")
+	}
+
+	cleanTitle := strings.TrimSpace(titol)
+	nom := "Training Camp"
+	descripcio := "Inscripció a Training Camp del Club"
+	if cleanTitle != "" {
+		nom = "Training Camp · " + cleanTitle
+		descripcio = "Inscripció al Training Camp: " + cleanTitle
+	}
+	codi := strings.ToUpper(generateClubToken("CAMP-", 3))
+
+	if preuBase < 0 {
+		preuBase = 0
+	}
+	base := roundCurrency(preuBase)
+	ivaPct := 21.0
+	preuFinal := roundCurrency(base * (1.0 + ivaPct/100.0))
+
+	var articleID string
+	err := q.QueryRow(ctx, `
+		INSERT INTO fin_articles (
+			codi, nom, descripcio, tipus, categoria, es_recurrent, periodicitat_mesos,
+			unitat_negoci_id, preu_base, preu_final, iva_percentatge, irpf_percentatge,
+			causa_exempcio, comissionable, actiu
+		) VALUES (
+			$1, $2, $3, 'venda', 'training_camp', FALSE, NULL,
+			$4::uuid, $5, $6, $7, 0.00,
+			'', TRUE, TRUE
+		)
+		RETURNING id::text
+	`, codi, nom, descripcio, unitatID, base, preuFinal, ivaPct).Scan(&articleID)
+	if err != nil {
+		return "", err
+	}
+	return articleID, nil
 }
 
 func normalizeCampEstat(raw string) string {
@@ -625,6 +689,14 @@ func (s *PostgresStore) CreateClubTrainingCamp(ctx context.Context, req models.U
 	formID, err := s.createTrainingCampFormTx(ctx, tx, req.Titol)
 	if err != nil {
 		return nil, fmt.Errorf("error creant formulari automàtic del camp: %w", err)
+	}
+
+	if req.ArticleID == nil || strings.TrimSpace(*req.ArticleID) == "" {
+		artID, err := s.createTrainingCampArticleQ(ctx, tx, req.Titol, req.UnitatNegociID, req.PreuBase)
+		if err != nil {
+			return nil, fmt.Errorf("error creant article automàtic del camp: %w", err)
+		}
+		req.ArticleID = &artID
 	}
 
 	var campID string
@@ -688,6 +760,14 @@ func (s *PostgresStore) UpdateClubTrainingCamp(ctx context.Context, id string, r
 	var obsoleteKeys []string
 	if oldPortadaKey != "" && oldPortadaKey != strings.TrimSpace(req.PortadaR2Key) {
 		obsoleteKeys = append(obsoleteKeys, oldPortadaKey)
+	}
+
+	if req.ArticleID == nil || strings.TrimSpace(*req.ArticleID) == "" {
+		artID, err := s.createTrainingCampArticleQ(ctx, tx, req.Titol, req.UnitatNegociID, req.PreuBase)
+		if err != nil {
+			return nil, nil, fmt.Errorf("error creant article automàtic del camp: %w", err)
+		}
+		req.ArticleID = &artID
 	}
 
 	_, err = tx.Exec(ctx, `
@@ -1492,21 +1572,15 @@ func (s *PostgresStore) FacturarClubCampInscripcio(ctx context.Context, campID, 
 	var ivaPct float64 = 21.0
 	var causaExemp string
 	var irpfPct float64
-	if camp.ArticleID != nil && *camp.ArticleID != "" {
-		articleID = *camp.ArticleID
+	if camp.ArticleID != nil && strings.TrimSpace(*camp.ArticleID) != "" {
+		articleID = strings.TrimSpace(*camp.ArticleID)
 	} else {
-		_ = s.pool.QueryRow(ctx, `
-			SELECT id::text FROM fin_articles
-			WHERE categoria = 'training_camp' AND actiu = TRUE
-			ORDER BY created_at ASC LIMIT 1
-		`).Scan(&articleID)
-		if articleID == "" && unitatID != "" {
-			_ = s.pool.QueryRow(ctx, `
-				INSERT INTO fin_articles (codi, nom, descripcio, categoria, tipus, unitat_negoci_id, preu_base, iva_percentatge, comissionable, actiu)
-				VALUES ('CAMP-INSC', $1, 'Inscripció a Training Camp del Club', 'training_camp', 'venda', $2::uuid, $3, 21.00, TRUE, TRUE)
-				RETURNING id::text
-			`, "Training Camp · "+camp.Titol, unitatID, camp.PreuBase).Scan(&articleID)
+		createdArtID, errArt := s.createTrainingCampArticleQ(ctx, s.pool, camp.Titol, &unitatID, camp.PreuBase)
+		if errArt != nil {
+			return nil, fmt.Errorf("error creant article del training camp: %w", errArt)
 		}
+		articleID = createdArtID
+		_, _ = s.pool.Exec(ctx, `UPDATE club_training_camps SET article_id = $1::uuid, updated_at = NOW() WHERE id = $2::uuid`, articleID, campID)
 	}
 
 	baseImp := camp.PreuBase
