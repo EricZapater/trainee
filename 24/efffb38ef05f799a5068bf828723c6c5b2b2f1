@@ -1,0 +1,14 @@
+backend/internal/store/club_training_camps.go
+  h_42175f19913982 571-586,603-604,609-657,694-701,765-772,1575-1576,1578-1580,1582-1583
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "24efffb38ef05f799a5068bf828723c6c5b2b2f1",
+  "prompts": {},
+  "humans": {
+    "h_42175f19913982": {
+      "author": "Èric Zapater <ericzm@ext.inditex.com>"
+    }
+  }
+}
