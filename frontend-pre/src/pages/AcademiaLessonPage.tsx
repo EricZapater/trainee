@@ -17,6 +17,7 @@ import {
   getAcademiaLlico,
   listAcademiaLlicons,
   markAcademiaLlicoCompletada,
+  updateAcademiaChecklistProgress,
   recordAcademiaVideoProgres,
   getPublicMagicLlico,
   unlockPublicMagicLlico,
@@ -173,6 +174,19 @@ export const AcademiaLessonPage: React.FC<{ isPublicMagic?: boolean }> = ({ isPu
       alert(err.response?.data?.error || 'Error actualitzant l’estat de la lliçó.')
     } finally {
       setMarkingCompleted(false)
+    }
+  }
+
+  const handleToggleChecklist = async (nextIds: string[]) => {
+    if (!llico) return
+    setLlico(prev => (prev ? { ...prev, meu_checklist_completats: nextIds } : prev))
+    try {
+      const res = await updateAcademiaChecklistProgress(llico.id, nextIds)
+      setLlico(prev =>
+        prev ? { ...prev, meu_checklist_completats: res.checklist_completats } : prev
+      )
+    } catch (err: any) {
+      alert(err.response?.data?.error || 'Error desant el progrés del checklist.')
     }
   }
 
@@ -440,6 +454,7 @@ export const AcademiaLessonPage: React.FC<{ isPublicMagic?: boolean }> = ({ isPu
           nextLesson={nextLesson}
           markingCompleted={markingCompleted}
           onMarkCompleted={handleMarkCompleted}
+          onToggleChecklist={handleToggleChecklist}
           onVideoProgress={(videoId, currentTime, duration) =>
             recordAcademiaVideoProgres(llico.id, videoId, currentTime, duration)
           }

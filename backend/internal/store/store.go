@@ -321,6 +321,9 @@ type Store interface {
 	RecordAcademiaLlicoVisita(ctx context.Context, llicoID string, usuariID *string, visitantNom, visitantEmail, origen string) error
 	RecordAcademiaVideoProgres(ctx context.Context, llicoID, videoID string, usuariID *string, req models.AcademiaVideoProgressRequest) error
 	MarkAcademiaLlicoCompletada(ctx context.Context, llicoID, usuariID string, completada bool) error
+	UpdateAcademiaChecklistProgress(ctx context.Context, llicoID, usuariID string, completats []string) ([]string, error)
+	CheckAcademiaLlicoAllVideosDone(ctx context.Context, llicoID, usuariID string) (bool, error)
+	ClaimAcademiaCoachNotification(ctx context.Context, llicoID, usuariID string) (bool, error)
 	GetAcademiaLlicoAnalitica(ctx context.Context, llicoID string) (*models.AcademiaLlicoAnaliticaResponse, error)
 
 	// Mòdul Club · Sortides Mensuals

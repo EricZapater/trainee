@@ -35,6 +35,15 @@ type AcademiaDocumentItem struct {
 	URL       string `json:"url"`
 }
 
+type AcademiaChecklistItem struct {
+	ID   string `json:"id"`
+	Text string `json:"text"`
+}
+
+type UpdateAcademiaChecklistRequest struct {
+	Completats []string `json:"completats"`
+}
+
 type AcademiaVideo struct {
 	ID              string    `json:"id"`
 	LlicoID         string    `json:"llico_id"`
@@ -76,16 +85,18 @@ type AcademiaLlico struct {
 	MagicToken           string                 `json:"magic_token,omitempty"`
 	PortadaR2Key         string                 `json:"portada_r2_key"`
 	PortadaURL           string                 `json:"portada_url"`
-	Imatges              []AcademiaImatgeItem   `json:"imatges"`
-	Documents            []AcademiaDocumentItem `json:"documents"`
-	FormID               *string                `json:"form_id"`
-	FormTitol            *string                `json:"form_titol,omitempty"`
-	AutorID              *string                `json:"autor_id"`
-	AutorNom             *string                `json:"autor_nom,omitempty"`
-	Videos               []AcademiaVideo        `json:"videos"`
-	VideosCount          int                    `json:"videos_count"`
-	MeuVista             bool                   `json:"meu_vista"`
-	MeuCompletada        bool                   `json:"meu_completada"`
+	Imatges              []AcademiaImatgeItem    `json:"imatges"`
+	Documents            []AcademiaDocumentItem  `json:"documents"`
+	Checklist            []AcademiaChecklistItem `json:"checklist"`
+	FormID               *string                 `json:"form_id"`
+	FormTitol            *string                 `json:"form_titol,omitempty"`
+	AutorID              *string                 `json:"autor_id"`
+	AutorNom             *string                 `json:"autor_nom,omitempty"`
+	Videos               []AcademiaVideo         `json:"videos"`
+	VideosCount          int                     `json:"videos_count"`
+	MeuVista             bool                    `json:"meu_vista"`
+	MeuCompletada        bool                    `json:"meu_completada"`
+	MeuChecklistCompletats []string              `json:"meu_checklist_completats"`
 	MeuPercentatge       int                    `json:"meu_percentatge"`
 	TotalVisitesInternes int                    `json:"total_visites_internes"`
 	TotalVisitesExternes int                    `json:"total_visites_externes"`
@@ -106,6 +117,7 @@ type UpsertAcademiaLlicoRequest struct {
 	PortadaURL       string                     `json:"portada_url"`
 	Imatges          []AcademiaImatgeItem       `json:"imatges"`
 	Documents        []AcademiaDocumentItem     `json:"documents"`
+	Checklist        []AcademiaChecklistItem    `json:"checklist"`
 	FormID           *string                    `json:"form_id"`
 	Videos           []UpsertAcademiaVideoInput `json:"videos"`
 }
@@ -151,8 +163,9 @@ type AcademiaViewerAnalyticsRow struct {
 	NumObertures    int                              `json:"num_obertures"`
 	PrimeraVisitaAt time.Time                        `json:"primera_visita_at"`
 	UltimaVisitaAt  time.Time                        `json:"ultima_visita_at"`
-	ProgresPerVideo map[string]AcademiaVideoStatCell `json:"progres_per_video"`
-	MitjanaPct      int                              `json:"mitjana_pct"`
+	ProgresPerVideo     map[string]AcademiaVideoStatCell `json:"progres_per_video"`
+	ChecklistCompletats []string                         `json:"checklist_completats"`
+	MitjanaPct          int                              `json:"mitjana_pct"`
 }
 
 type AcademiaPendingTraineeRow struct {
@@ -163,15 +176,16 @@ type AcademiaPendingTraineeRow struct {
 }
 
 type AcademiaLlicoAnaliticaResponse struct {
-	LlicoID              string                       `json:"llico_id"`
-	Titol                string                       `json:"titol"`
-	TotalTraineesActius  int                          `json:"total_trainees_actius"`
-	TraineesVistos       int                          `json:"trainees_vistos"`
-	TraineesCompletats   int                          `json:"trainees_completats"`
-	TraineesPendents     int                          `json:"trainees_pendents"`
-	VisitantsMagicLink   int                          `json:"visitants_magic_link"`
-	Videos               []AcademiaVideo              `json:"videos"`
-	VistosInterns        []AcademiaViewerAnalyticsRow `json:"vistos_interns"`
+	LlicoID             string                       `json:"llico_id"`
+	Titol               string                       `json:"titol"`
+	TotalTraineesActius int                          `json:"total_trainees_actius"`
+	TraineesVistos      int                          `json:"trainees_vistos"`
+	TraineesCompletats  int                          `json:"trainees_completats"`
+	TraineesPendents    int                          `json:"trainees_pendents"`
+	VisitantsMagicLink  int                          `json:"visitants_magic_link"`
+	Videos              []AcademiaVideo              `json:"videos"`
+	Checklist           []AcademiaChecklistItem      `json:"checklist"`
+	VistosInterns       []AcademiaViewerAnalyticsRow `json:"vistos_interns"`
 	PendentsInterns      []AcademiaPendingTraineeRow  `json:"pendents_interns"`
 	VisitantsExterns     []AcademiaViewerAnalyticsRow `json:"visitants_externs"`
 }

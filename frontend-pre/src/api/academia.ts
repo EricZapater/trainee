@@ -24,6 +24,11 @@ export interface AcademiaDocumentItem {
   url: string
 }
 
+export interface AcademiaChecklistItem {
+  id: string
+  text: string
+}
+
 export interface AcademiaVideo {
   id: string
   llico_id: string
@@ -67,6 +72,7 @@ export interface AcademiaLlico {
   portada_url: string
   imatges: AcademiaImatgeItem[]
   documents: AcademiaDocumentItem[]
+  checklist?: AcademiaChecklistItem[]
   form_id?: string | null
   form_titol?: string | null
   autor_id?: string | null
@@ -75,6 +81,7 @@ export interface AcademiaLlico {
   videos_count: number
   meu_vista: boolean
   meu_completada?: boolean
+  meu_checklist_completats?: string[]
   meu_percentatge: number
   total_visites_internes: number
   total_visites_externes: number
@@ -95,6 +102,7 @@ export interface UpsertAcademiaLlicoPayload {
   portada_url: string
   imatges: AcademiaImatgeItem[]
   documents: AcademiaDocumentItem[]
+  checklist?: AcademiaChecklistItem[]
   form_id?: string | null
   videos: UpsertAcademiaVideoInput[]
 }
@@ -125,6 +133,7 @@ export interface AcademiaViewerAnalyticsRow {
   primera_visita_at: string
   ultima_visita_at: string
   progres_per_video: Record<string, AcademiaVideoStatCell>
+  checklist_completats?: string[]
   mitjana_pct: number
 }
 
@@ -144,6 +153,7 @@ export interface AcademiaLlicoAnaliticaResponse {
   trainees_pendents: number
   visitants_magic_link: number
   videos: AcademiaVideo[]
+  checklist?: AcademiaChecklistItem[]
   vistos_interns: AcademiaViewerAnalyticsRow[]
   pendents_interns: AcademiaPendingTraineeRow[]
   visitants_externs: AcademiaViewerAnalyticsRow[]
@@ -207,6 +217,11 @@ export const recordAcademiaVideoProgres = (
 export const markAcademiaLlicoCompletada = (llicoId: string, completada = true) =>
   api
     .post<{ completada: boolean }>(`/academia/llicons/${llicoId}/completar`, { completada })
+    .then(r => r.data)
+
+export const updateAcademiaChecklistProgress = (llicoId: string, completats: string[]) =>
+  api
+    .put<{ checklist_completats: string[] }>(`/academia/llicons/${llicoId}/checklist`, { completats })
     .then(r => r.data)
 
 // ============================================================

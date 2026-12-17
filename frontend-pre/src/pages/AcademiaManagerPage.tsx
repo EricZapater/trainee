@@ -28,6 +28,9 @@ import {
   Italic,
   Heading2,
   List,
+  ListChecks,
+  ChevronUp,
+  ChevronDown,
   Quote,
   ExternalLink
 } from 'lucide-react'
@@ -48,6 +51,7 @@ import {
   type AcademiaLlico,
   type AcademiaImatgeItem,
   type AcademiaDocumentItem,
+  type AcademiaChecklistItem,
   type UpsertAcademiaVideoInput,
   type AcademiaLlicoAnaliticaResponse
 } from '../api/academia'
@@ -97,6 +101,8 @@ export const AcademiaManagerPage: React.FC = () => {
   const [portadaUrl, setPortadaUrl] = useState('')
   const [imatges, setImatges] = useState<AcademiaImatgeItem[]>([])
   const [documents, setDocuments] = useState<AcademiaDocumentItem[]>([])
+  const [checklist, setChecklist] = useState<AcademiaChecklistItem[]>([])
+  const [newChecklistText, setNewChecklistText] = useState('')
   const [formId, setFormId] = useState<string>('')
   const [videos, setVideos] = useState<UpsertAcademiaVideoInput[]>([])
 
@@ -201,6 +207,8 @@ export const AcademiaManagerPage: React.FC = () => {
     setPortadaUrl('')
     setImatges([])
     setDocuments([])
+    setChecklist([])
+    setNewChecklistText('')
     setFormId('')
     setVideos([])
     setMdTab('WRITE')
@@ -228,6 +236,8 @@ export const AcademiaManagerPage: React.FC = () => {
       setPortadaUrl(full.portada_url || '')
       setImatges(full.imatges || [])
       setDocuments(full.documents || [])
+      setChecklist(full.checklist || [])
+      setNewChecklistText('')
       setFormId(full.form_id || '')
       setVideos(
         (full.videos || []).map((v, idx) => ({
@@ -391,6 +401,9 @@ export const AcademiaManagerPage: React.FC = () => {
         portada_url: portadaUrl,
         imatges,
         documents,
+        checklist: checklist
+          .map(item => ({ id: item.id, text: item.text.trim() }))
+          .filter(item => item.text !== ''),
         form_id: formId || null,
         videos: videos.map((v, idx) => ({ ...v, ordre: idx + 1 }))
       }
@@ -1074,6 +1087,120 @@ export const AcademiaManagerPage: React.FC = () => {
                 )}
               </div>
 
+              {/* Portada, Galeria d'Imatges i Documents PDF */}
+              <div className="p-4 sm:p-5 rounded-2xl border border-emerald-200 bg-emerald-50/30 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-xs sm:text-sm font-black text-text-primary flex items-center gap-1.5">
+                      <ListChecks className="w-4 h-4 text-emerald-600" />
+                      Checklist de la Lliçó ({checklist.length})
+                    </h3>
+                    <p className="text-[11px] text-text-muted">
+                      Opcional: afegeix tasques o punts de verificació perquè l&apos;atleta els vagi marcant en completar la lliçó.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={newChecklistText}
+                    onChange={e => setNewChecklistText(e.target.value)}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault()
+                        const txt = newChecklistText.trim()
+                        if (!txt) return
+                        setChecklist(prev => [...prev, { id: `chk_${crypto.randomUUID().slice(0, 8)}`, text: txt }])
+                        setNewChecklistText('')
+                      }
+                    }}
+                    placeholder="Ex: Fer 3 sèries de mobilitat de turmell..."
+                    className="flex-1 bg-white border border-border rounded-xl px-3.5 py-2 text-xs sm:text-sm font-semibold"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const txt = newChecklistText.trim()
+                      if (!txt) return
+                      setChecklist(prev => [...prev, { id: `chk_${crypto.randomUUID().slice(0, 8)}`, text: txt }])
+                      setNewChecklistText('')
+                    }}
+                    className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold inline-flex items-center gap-1.5 shrink-0 shadow-xs"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Afegir punt</span>
+                  </button>
+                </div>
+
+                {checklist.length > 0 && (
+                  <div className="space-y-2 pt-1">
+                    {checklist.map((item, idx) => (
+                      <div
+                        key={item.id}
+                        className="flex items-center gap-2 bg-white p-2.5 rounded-xl border border-border"
+                      >
+                        <span className="w-6 h-6 rounded-lg bg-emerald-100 text-emerald-800 text-xs font-black flex items-center justify-center shrink-0">
+                          {idx + 1}
+                        </span>
+                        <input
+                          type="text"
+                          value={item.text}
+                          onChange={e =>
+                            setChecklist(prev =>
+                              prev.map((x, i) => (i === idx ? { ...x, text: e.target.value } : x))
+                            )
+                          }
+                          className="flex-1 bg-slate-50 border border-border rounded-lg px-3 py-1.5 text-xs sm:text-sm font-semibold"
+                        />
+                        <div className="flex items-center gap-0.5 shrink-0">
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            onClick={() =>
+                              setChecklist(prev => {
+                                if (idx === 0) return prev
+                                const next = [...prev]
+                                ;[next[idx - 1], next[idx]] = [next[idx], next[idx - 1]]
+                                return next
+                              })
+                            }
+                            className="p-1 rounded-lg text-slate-500 hover:bg-slate-100 disabled:opacity-30"
+                            title="Pujar"
+                          >
+                            <ChevronUp className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === checklist.length - 1}
+                            onClick={() =>
+                              setChecklist(prev => {
+                                if (idx >= prev.length - 1) return prev
+                                const next = [...prev]
+                                ;[next[idx], next[idx + 1]] = [next[idx + 1], next[idx]]
+                                return next
+                              })
+                            }
+                            className="p-1 rounded-lg text-slate-500 hover:bg-slate-100 disabled:opacity-30"
+                            title="Baixar"
+                          >
+                            <ChevronDown className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setChecklist(prev => prev.filter((_, i) => i !== idx))}
+                            className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50"
+                            title="Eliminar punt"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
               {/* Portada, Galeria d'Imatges i Documents PDF a R2 */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 {/* Portada */}
@@ -1357,6 +1484,9 @@ export const AcademiaManagerPage: React.FC = () => {
                             </th>
                           ))}
                           {analyticsData.videos.length > 0 && <th className="px-3 py-2.5">Mitjana</th>}
+                          {analyticsTab === 'VISTOS' && (analyticsData.checklist?.length || 0) > 0 && (
+                            <th className="px-3 py-2.5 whitespace-nowrap">Checklist</th>
+                          )}
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-border">
@@ -1409,6 +1539,25 @@ export const AcademiaManagerPage: React.FC = () => {
                               {analyticsData.videos.length > 0 && (
                                 <td className="px-3 py-2.5 font-black text-indigo-700">{row.mitjana_pct}%</td>
                               )}
+                              {analyticsTab === 'VISTOS' && (analyticsData.checklist?.length || 0) > 0 && (() => {
+                                const totalChk = analyticsData.checklist?.length || 0
+                                const doneChk = row.checklist_completats?.length || 0
+                                return (
+                                  <td className="px-3 py-2.5 whitespace-nowrap">
+                                    <span
+                                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-extrabold ${
+                                        doneChk >= totalChk
+                                          ? 'bg-emerald-100 text-emerald-800'
+                                          : doneChk > 0
+                                          ? 'bg-amber-100 text-amber-800'
+                                          : 'bg-slate-100 text-slate-500'
+                                      }`}
+                                    >
+                                      {doneChk}/{totalChk}
+                                    </span>
+                                  </td>
+                                )
+                              })()}
                             </tr>
                           ))}
                       </tbody>

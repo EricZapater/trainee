@@ -12,6 +12,7 @@ import {
   Send,
   Loader2,
   ClipboardCheck,
+  ListChecks,
   Sparkles,
   RotateCcw,
   ArrowRight,
@@ -49,6 +50,7 @@ interface AcademiaLessonContentProps {
   nextLesson?: AcademiaLessonNavItem | null
   markingCompleted?: boolean
   onMarkCompleted?: (completada: boolean, goToNext?: boolean) => Promise<void> | void
+  onToggleChecklist?: (completats: string[]) => Promise<void> | void
   onVideoProgress?: (videoId: string, currentTime: number, duration: number) => Promise<void> | void
 }
 
@@ -59,9 +61,11 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
   nextLesson,
   markingCompleted = false,
   onMarkCompleted,
+  onToggleChecklist,
   onVideoProgress
 }) => {
   const [videosState, setVideosState] = useState<AcademiaVideo[]>(llico.videos || [])
+  const [checkedIds, setCheckedIds] = useState<string[]>(llico.meu_checklist_completats || [])
   const [activeVideoIdx, setActiveVideoIdx] = useState(0)
   const [videoEnded, setVideoEnded] = useState(false)
   const [resumedBanner, setResumedBanner] = useState<string | null>(null)
@@ -84,11 +88,16 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
 
   useEffect(() => {
     setVideosState(llico.videos || [])
+    setCheckedIds(llico.meu_checklist_completats || [])
     setActiveVideoIdx(0)
     setVideoEnded(false)
     appliedResumeForVideoRef.current = {}
     setResumedBanner(null)
   }, [llico.id])
+
+  useEffect(() => {
+    setCheckedIds(llico.meu_checklist_completats || [])
+  }, [llico.meu_checklist_completats])
 
   useEffect(() => {
     if (llico.meu_completada) {
@@ -626,6 +635,102 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
           </div>
         </div>
       )}
+
+      {/* Checklist de la Lliçó */}
+      {llico.checklist && llico.checklist.length > 0 && (() => {
+        const items = llico.checklist
+        const doneCount = items.filter(it => checkedIds.includes(it.id)).length
+        const pct = Math.round((doneCount / items.length) * 100)
+        const allChecked = doneCount === items.length
+
+        const handleToggleItem = (itemId: string) => {
+          const exists = checkedIds.includes(itemId)
+          const nextIds = exists
+            ? checkedIds.filter(x => x !== itemId)
+            : [...checkedIds, itemId]
+          setCheckedIds(nextIds)
+          void onToggleChecklist?.(nextIds)
+        }
+
+        return (
+          <div className="glass-card p-5 sm:p-7 border-2 border-emerald-200/80 bg-gradient-to-br from-white via-white to-emerald-50/30 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-emerald-100 text-emerald-700 border border-emerald-200 flex items-center justify-center shrink-0">
+                  <ListChecks className="w-5 h-5" />
+                </div>
+                <div>
+                  <span className="text-[11px] font-black uppercase tracking-wider text-emerald-700">
+                    Checklist de pràctica
+                  </span>
+                  <h2 className="text-base sm:text-lg font-black text-text-primary">
+                    Punts clau per completar la lliçó
+                  </h2>
+                </div>
+              </div>
+
+              <span
+                className={`px-3 py-1 rounded-full text-xs font-extrabold border ${
+                  allChecked
+                    ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                    : 'bg-slate-100 text-slate-700 border-slate-200'
+                }`}
+              >
+                {doneCount}/{items.length} completats ({pct}%)
+              </span>
+            </div>
+
+            <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+              <div
+                className="h-full bg-emerald-500 transition-all duration-300 rounded-full"
+                style={{ width: `${pct}%` }}
+              />
+            </div>
+
+            <div className="space-y-2">
+              {items.map(item => {
+                const isChecked = checkedIds.includes(item.id)
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => handleToggleItem(item.id)}
+                    className={`w-full text-left p-3 sm:p-3.5 rounded-2xl border transition flex items-start gap-3 ${
+                      isChecked
+                        ? 'bg-emerald-50/70 border-emerald-200'
+                        : 'bg-white border-border hover:border-emerald-300 hover:bg-bg-hover/40'
+                    }`}
+                  >
+                    <span
+                      className={`mt-0.5 w-5 h-5 rounded-md flex items-center justify-center border shrink-0 transition ${
+                        isChecked
+                          ? 'bg-emerald-600 border-emerald-600 text-white'
+                          : 'bg-white border-slate-300 text-transparent'
+                      }`}
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                    </span>
+                    <span
+                      className={`text-xs sm:text-sm font-semibold leading-snug ${
+                        isChecked ? 'text-emerald-900 line-through opacity-80' : 'text-text-primary'
+                      }`}
+                    >
+                      {item.text}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+
+            {allChecked && !isLessonCompleted && onMarkCompleted && (
+              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-800 flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>Has completat tots els punts del checklist! Ja pots marcar la lliçó com a feta a sota.</span>
+              </div>
+            )}
+          </div>
+        )
+      })()}
 
       {/* Formulari Dinàmic Vinculat */}
       {llico.form_id && (

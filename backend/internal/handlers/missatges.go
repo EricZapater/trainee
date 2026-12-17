@@ -90,6 +90,8 @@ func (h *MissatgesHandler) SendAndNotifyMessage(
 				pushTitle = fmt.Sprintf("Sol·licitud de cotxe · %s", fromName)
 			} else if tipus == "carpool_resposta" {
 				pushTitle = fmt.Sprintf("Resposta de cotxe · %s", fromName)
+			} else if refEventTipus == "academia_llico" {
+				pushTitle = fmt.Sprintf("🎓 Lliçó completada · %s", fromName)
 			}
 			h.Push.NotifyUser(receptorID, webpush.PushPayload{
 				Title: pushTitle,
@@ -147,6 +149,71 @@ func (h *MissatgesHandler) NotifyCarpoolPendingRequest(ctx context.Context, tipu
 		&entID,
 		"pendent",
 	)
+}
+
+func (h *MissatgesHandler) NotifyAcademiaLessonCompleted(ctx context.Context, llicoID, athleteUserID string) {
+	if h == nil || h.Store == nil || llicoID == "" || athleteUserID == "" {
+		return
+	}
+
+	go func(lessonID, uid string) {
+		bgCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+
+		usr, errU := h.Store.GetUsuariByID(bgCtx, uid)
+		if errU != nil || usr == nil || !usr.Actiu || usr.Rol != "atleta" {
+			return
+		}
+
+		atleta, errA := h.Store.GetAtletaByUsuariID(bgCtx, uid)
+		if errA != nil || atleta == nil || atleta.EntrenadorID == "" {
+			return
+		}
+
+		coach, errC := h.Store.GetUsuariByEntrenadorID(bgCtx, atleta.EntrenadorID)
+		if errC != nil || coach == nil || !coach.Actiu || coach.ID == uid {
+			return
+		}
+
+		claimed, errClaim := h.Store.ClaimAcademiaCoachNotification(bgCtx, lessonID, uid)
+		if errClaim != nil || !claimed {
+			return
+		}
+
+		llico, errL := h.Store.GetAcademiaLlicoByID(bgCtx, lessonID, &uid, "")
+		if errL != nil || llico == nil {
+			return
+		}
+
+		athleteName := strings.TrimSpace(usr.Nom + " " + usr.Cognoms)
+		if athleteName == "" {
+			athleteName = "Un atleta"
+		}
+
+		catSuffix := ""
+		if strings.TrimSpace(llico.CategoriaNom) != "" {
+			catSuffix = fmt.Sprintf(" (%s)", strings.TrimSpace(llico.CategoriaNom))
+		}
+		cos := fmt.Sprintf("🎓 Lliçó completada a l'Acadèmia\n%s ha completat la lliçó «%s»%s.", athleteName, llico.Titol, catSuffix)
+		if len(llico.Checklist) > 0 {
+			cos += fmt.Sprintf("\nChecklist: %d/%d punts marcats.", len(llico.MeuChecklistCompletats), len(llico.Checklist))
+		}
+
+		evID := lessonID
+		if _, err := h.SendAndNotifyMessage(
+			bgCtx,
+			uid,
+			coach.ID,
+			cos,
+			"normal",
+			"academia_llico",
+			&evID,
+			nil,
+			"",
+		); err != nil {
+			log.Printf("[ACADEMIA NOTIFY] Error enviant notificació a l'entrenador %s per lliçó %s: %v", coach.ID, lessonID, err)
+		}
+	}(llicoID, athleteUserID)
 }
 
 func (h *MissatgesHandler) SearchUsers(c *gin.Context) {

@@ -121,6 +121,7 @@ func main() {
 	missatgesHandler := handlers.NewMissatgesHandler(s, mailService, pushService, cfg.FrontendURL)
 	clubSortidesHandler.Notifier = missatgesHandler
 	clubCarpoolHandler.Notifier = missatgesHandler
+	academiaHandler.Notifier = missatgesHandler
 	h.Notifier = missatgesHandler
 
 	if cfg.Env == "production" {
@@ -461,6 +462,7 @@ func main() {
 	authenticated.GET("/academia/llicons/:id", academiaHandler.GetLlico)
 	authenticated.POST("/academia/llicons/:id/videos/:videoId/progres", academiaHandler.RecordVideoProgres)
 	authenticated.POST("/academia/llicons/:id/completar", academiaHandler.MarkLlicoCompletada)
+	authenticated.PUT("/academia/llicons/:id/checklist", academiaHandler.UpdateChecklistProgress)
 
 	academiaEditorRoutes := api.Group("/academia/gestio")
 	academiaEditorRoutes.Use(middleware.JWTAuth(cfg.JWTSecret), middleware.RequireConsent(s, "v1.0"), middleware.RequireEditorAcademia(s))

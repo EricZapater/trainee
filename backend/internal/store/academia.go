@@ -20,6 +20,52 @@ func generateAcademiaMagicToken() string {
 	return "ml_" + hex.EncodeToString(b)
 }
 
+func sanitizeAcademiaChecklist(items []models.AcademiaChecklistItem) []models.AcademiaChecklistItem {
+	out := []models.AcademiaChecklistItem{}
+	seen := map[string]bool{}
+	for idx, it := range items {
+		txt := strings.TrimSpace(it.Text)
+		if txt == "" {
+			continue
+		}
+		id := strings.TrimSpace(it.ID)
+		if id == "" || seen[id] {
+			tok := generateAcademiaMagicToken()
+			suffix := tok
+			if len(tok) > 9 {
+				suffix = tok[3:9]
+			}
+			id = fmt.Sprintf("chk_%d_%s", idx+1, suffix)
+		}
+		seen[id] = true
+		out = append(out, models.AcademiaChecklistItem{
+			ID:   id,
+			Text: txt,
+		})
+	}
+	return out
+}
+
+func filterChecklistCompleted(completats []string, items []models.AcademiaChecklistItem) []string {
+	if len(completats) == 0 || len(items) == 0 {
+		return []string{}
+	}
+	valid := make(map[string]bool, len(items))
+	for _, it := range items {
+		valid[it.ID] = true
+	}
+	out := []string{}
+	seen := map[string]bool{}
+	for _, id := range completats {
+		clean := strings.TrimSpace(id)
+		if clean != "" && valid[clean] && !seen[clean] {
+			seen[clean] = true
+			out = append(out, clean)
+		}
+	}
+	return out
+}
+
 // ============================================================
 // 1. Categories Normalitzades (Creables al vol sense duplicats)
 // ============================================================
@@ -91,7 +137,7 @@ func (s *PostgresStore) ListAcademiaLlicons(ctx context.Context, includeDrafts b
 	query := fmt.Sprintf(`
 		SELECT l.id, l.titol, l.descripcio, l.categoria_id, COALESCE(c.nom, ''),
 		       COALESCE(l.tags, '{}'::text[]), l.ordre, l.publicada, l.es_publica, l.magic_token,
-		       l.portada_r2_key, l.portada_url, l.imatges, l.documents,
+		       l.portada_r2_key, l.portada_url, l.imatges, l.documents, COALESCE(l.checklist, '[]'::jsonb),
 		       l.form_id, f.titol, l.autor_id,
 		       CASE WHEN u.id IS NOT NULL THEN TRIM(u.nom || ' ' || COALESCE(u.cognoms, '')) ELSE NULL END,
 		       (SELECT COUNT(*) FROM academia_videos v WHERE v.llico_id = l.id) AS videos_count,
@@ -115,11 +161,11 @@ func (s *PostgresStore) ListAcademiaLlicons(ctx context.Context, includeDrafts b
 	list := []models.AcademiaLlico{}
 	for rows.Next() {
 		var it models.AcademiaLlico
-		var rawImgs, rawDocs []byte
+		var rawImgs, rawDocs, rawChecklist []byte
 		if err := rows.Scan(
 			&it.ID, &it.Titol, &it.Descripcio, &it.CategoriaID, &it.CategoriaNom,
 			&it.Tags, &it.Ordre, &it.Publicada, &it.EsPublica, &it.MagicToken,
-			&it.PortadaR2Key, &it.PortadaURL, &rawImgs, &rawDocs,
+			&it.PortadaR2Key, &it.PortadaURL, &rawImgs, &rawDocs, &rawChecklist,
 			&it.FormID, &it.FormTitol, &it.AutorID, &it.AutorNom,
 			&it.VideosCount, &it.TotalVisitesInternes, &it.TotalVisitesExternes,
 			&it.CreatedAt, &it.UpdatedAt,
@@ -131,8 +177,11 @@ func (s *PostgresStore) ListAcademiaLlicons(ctx context.Context, includeDrafts b
 		}
 		it.Imatges = []models.AcademiaImatgeItem{}
 		it.Documents = []models.AcademiaDocumentItem{}
+		it.Checklist = []models.AcademiaChecklistItem{}
+		it.MeuChecklistCompletats = []string{}
 		_ = json.Unmarshal(rawImgs, &it.Imatges)
 		_ = json.Unmarshal(rawDocs, &it.Documents)
+		_ = json.Unmarshal(rawChecklist, &it.Checklist)
 		it.Videos = []models.AcademiaVideo{}
 		list = append(list, it)
 	}
@@ -140,20 +189,23 @@ func (s *PostgresStore) ListAcademiaLlicons(ctx context.Context, includeDrafts b
 		return nil, err
 	}
 
-	// Si tenim usuari loguejat, carreguem si ja ha obert cada lliçó, si l'ha marcada com a completada i el seu % mitjà dels vídeos
+	// Si tenim usuari loguejat, carreguem si ja ha obert cada lliçó, si l'ha marcada com a completada, el checklist i el seu % mitjà dels vídeos
 	if viewerUserID != nil && *viewerUserID != "" && len(list) > 0 {
 		seenSet := map[string]bool{}
 		completedLessonSet := map[string]bool{}
-		rSeen, errS := s.pool.Query(ctx, `SELECT llico_id::text, COALESCE(completada, FALSE) FROM academia_visites_llico WHERE usuari_id = $1`, *viewerUserID)
+		checklistByLesson := map[string][]string{}
+		rSeen, errS := s.pool.Query(ctx, `SELECT llico_id::text, COALESCE(completada, FALSE), COALESCE(checklist_completats, '{}'::text[]) FROM academia_visites_llico WHERE usuari_id = $1`, *viewerUserID)
 		if errS == nil {
 			for rSeen.Next() {
 				var lid string
 				var comp bool
-				if err := rSeen.Scan(&lid, &comp); err == nil {
+				var chkDone []string
+				if err := rSeen.Scan(&lid, &comp, &chkDone); err == nil {
 					seenSet[lid] = true
 					if comp {
 						completedLessonSet[lid] = true
 					}
+					checklistByLesson[lid] = chkDone
 				}
 			}
 			rSeen.Close()
@@ -182,6 +234,7 @@ func (s *PostgresStore) ListAcademiaLlicons(ctx context.Context, includeDrafts b
 		for i := range list {
 			lid := list[i].ID
 			list[i].MeuVista = seenSet[lid]
+			list[i].MeuChecklistCompletats = filterChecklistCompleted(checklistByLesson[lid], list[i].Checklist)
 			if list[i].VideosCount > 0 {
 				avg := int(math.Round(float64(sumPctByLesson[lid]) / float64(list[i].VideosCount)))
 				if avg > 100 || completedLessonSet[lid] {
@@ -297,11 +350,11 @@ func (s *PostgresStore) getLlicoVideosWithProgress(ctx context.Context, llicoID 
 
 func (s *PostgresStore) GetAcademiaLlicoByID(ctx context.Context, id string, viewerUserID *string, visitorEmail string) (*models.AcademiaLlico, error) {
 	var it models.AcademiaLlico
-	var rawImgs, rawDocs []byte
+	var rawImgs, rawDocs, rawChecklist []byte
 	err := s.pool.QueryRow(ctx, `
 		SELECT l.id, l.titol, l.descripcio, l.categoria_id, COALESCE(c.nom, ''),
 		       COALESCE(l.tags, '{}'::text[]), l.ordre, l.publicada, l.es_publica, l.magic_token,
-		       l.portada_r2_key, l.portada_url, l.imatges, l.documents,
+		       l.portada_r2_key, l.portada_url, l.imatges, l.documents, COALESCE(l.checklist, '[]'::jsonb),
 		       l.form_id, f.titol, l.autor_id,
 		       CASE WHEN u.id IS NOT NULL THEN TRIM(u.nom || ' ' || COALESCE(u.cognoms, '')) ELSE NULL END,
 		       (SELECT COUNT(*) FROM academia_visites_llico vl WHERE vl.llico_id = l.id AND vl.usuari_id IS NOT NULL),
@@ -315,7 +368,7 @@ func (s *PostgresStore) GetAcademiaLlicoByID(ctx context.Context, id string, vie
 	`, id).Scan(
 		&it.ID, &it.Titol, &it.Descripcio, &it.CategoriaID, &it.CategoriaNom,
 		&it.Tags, &it.Ordre, &it.Publicada, &it.EsPublica, &it.MagicToken,
-		&it.PortadaR2Key, &it.PortadaURL, &rawImgs, &rawDocs,
+		&it.PortadaR2Key, &it.PortadaURL, &rawImgs, &rawDocs, &rawChecklist,
 		&it.FormID, &it.FormTitol, &it.AutorID, &it.AutorNom,
 		&it.TotalVisitesInternes, &it.TotalVisitesExternes,
 		&it.CreatedAt, &it.UpdatedAt,
@@ -331,8 +384,11 @@ func (s *PostgresStore) GetAcademiaLlicoByID(ctx context.Context, id string, vie
 	}
 	it.Imatges = []models.AcademiaImatgeItem{}
 	it.Documents = []models.AcademiaDocumentItem{}
+	it.Checklist = []models.AcademiaChecklistItem{}
+	it.MeuChecklistCompletats = []string{}
 	_ = json.Unmarshal(rawImgs, &it.Imatges)
 	_ = json.Unmarshal(rawDocs, &it.Documents)
+	_ = json.Unmarshal(rawChecklist, &it.Checklist)
 
 	vids, errV := s.getLlicoVideosWithProgress(ctx, it.ID, viewerUserID, visitorEmail)
 	if errV != nil {
@@ -344,15 +400,17 @@ func (s *PostgresStore) GetAcademiaLlicoByID(ctx context.Context, id string, vie
 	visitCompletada := false
 	if viewerUserID != nil && *viewerUserID != "" {
 		var comp bool
+		var chkDone []string
 		errVis := s.pool.QueryRow(ctx, `
-			SELECT COALESCE(completada, FALSE)
+			SELECT COALESCE(completada, FALSE), COALESCE(checklist_completats, '{}'::text[])
 			FROM academia_visites_llico
 			WHERE llico_id = $1 AND usuari_id = $2
 			LIMIT 1
-		`, it.ID, *viewerUserID).Scan(&comp)
+		`, it.ID, *viewerUserID).Scan(&comp, &chkDone)
 		if errVis == nil {
 			it.MeuVista = true
 			visitCompletada = comp
+			it.MeuChecklistCompletats = filterChecklistCompleted(chkDone, it.Checklist)
 		}
 	}
 
@@ -475,8 +533,10 @@ func (s *PostgresStore) CreateAcademiaLlico(ctx context.Context, req models.Upse
 	if docs == nil {
 		docs = []models.AcademiaDocumentItem{}
 	}
+	checklist := sanitizeAcademiaChecklist(req.Checklist)
 	imgsJSON, _ := json.Marshal(imgs)
 	docsJSON, _ := json.Marshal(docs)
+	checklistJSON, _ := json.Marshal(checklist)
 
 	ordre := req.Ordre
 	if ordre <= 0 {
@@ -494,12 +554,12 @@ func (s *PostgresStore) CreateAcademiaLlico(ctx context.Context, req models.Upse
 	err = tx.QueryRow(ctx, `
 		INSERT INTO academia_llicons (
 			titol, descripcio, categoria_id, tags, ordre, publicada, es_publica, magic_token,
-			portada_r2_key, portada_url, imatges, documents, form_id, autor_id
-		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12::jsonb,$13,$14)
+			portada_r2_key, portada_url, imatges, documents, checklist, form_id, autor_id
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12::jsonb,$13::jsonb,$14,$15)
 		RETURNING id
 	`,
 		strings.TrimSpace(req.Titol), req.Descripcio, catID, tags, ordre, req.Publicada, req.EsPublica, token,
-		strings.TrimSpace(req.PortadaR2Key), strings.TrimSpace(req.PortadaURL), string(imgsJSON), string(docsJSON),
+		strings.TrimSpace(req.PortadaR2Key), strings.TrimSpace(req.PortadaURL), string(imgsJSON), string(docsJSON), string(checklistJSON),
 		nullableUUID(req.FormID), nullableUUID(autorID),
 	).Scan(&newID)
 	if err != nil {
@@ -534,8 +594,10 @@ func (s *PostgresStore) UpdateAcademiaLlico(ctx context.Context, id string, req 
 	if docs == nil {
 		docs = []models.AcademiaDocumentItem{}
 	}
+	checklist := sanitizeAcademiaChecklist(req.Checklist)
 	imgsJSON, _ := json.Marshal(imgs)
 	docsJSON, _ := json.Marshal(docs)
+	checklistJSON, _ := json.Marshal(checklist)
 
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -547,12 +609,12 @@ func (s *PostgresStore) UpdateAcademiaLlico(ctx context.Context, id string, req 
 		UPDATE academia_llicons
 		SET titol = $1, descripcio = $2, categoria_id = $3, tags = $4, ordre = $5,
 		    publicada = $6, es_publica = $7, portada_r2_key = $8, portada_url = $9,
-		    imatges = $10::jsonb, documents = $11::jsonb, form_id = $12, updated_at = now()
-		WHERE id = $13
+		    imatges = $10::jsonb, documents = $11::jsonb, checklist = $12::jsonb, form_id = $13, updated_at = now()
+		WHERE id = $14
 	`,
 		strings.TrimSpace(req.Titol), req.Descripcio, catID, tags, req.Ordre,
 		req.Publicada, req.EsPublica, strings.TrimSpace(req.PortadaR2Key), strings.TrimSpace(req.PortadaURL),
-		string(imgsJSON), string(docsJSON), nullableUUID(req.FormID), id,
+		string(imgsJSON), string(docsJSON), string(checklistJSON), nullableUUID(req.FormID), id,
 	)
 	if err != nil {
 		return nil, err
@@ -771,7 +833,8 @@ func (s *PostgresStore) GetAcademiaLlicoAnalitica(ctx context.Context, llicoID s
 
 	rowsVI, errVI := s.pool.Query(ctx, `
 		SELECT vl.usuari_id::text, TRIM(u.nom || ' ' || COALESCE(u.cognoms, '')), u.email, u.rol,
-		       vl.origen, vl.num_obertures, COALESCE(vl.completada, FALSE), vl.primera_visita_at, vl.ultima_visita_at
+		       vl.origen, vl.num_obertures, COALESCE(vl.completada, FALSE), COALESCE(vl.checklist_completats, '{}'::text[]),
+		       vl.primera_visita_at, vl.ultima_visita_at
 		FROM academia_visites_llico vl
 		JOIN usuaris u ON u.id = vl.usuari_id
 		WHERE vl.llico_id = $1 AND vl.usuari_id IS NOT NULL
@@ -782,9 +845,11 @@ func (s *PostgresStore) GetAcademiaLlicoAnalitica(ctx context.Context, llicoID s
 			var uid string
 			var r models.AcademiaViewerAnalyticsRow
 			var visitCompletada bool
-			if err := rowsVI.Scan(&uid, &r.Nom, &r.Email, &r.Rol, &r.Origen, &r.NumObertures, &visitCompletada, &r.PrimeraVisitaAt, &r.UltimaVisitaAt); err == nil {
+			var chkDone []string
+			if err := rowsVI.Scan(&uid, &r.Nom, &r.Email, &r.Rol, &r.Origen, &r.NumObertures, &visitCompletada, &chkDone, &r.PrimeraVisitaAt, &r.UltimaVisitaAt); err == nil {
 				uCopy := uid
 				r.UsuariID = &uCopy
+				r.ChecklistCompletats = filterChecklistCompleted(chkDone, llico.Checklist)
 				r.ProgresPerVideo = progByUser[uid]
 				if r.ProgresPerVideo == nil {
 					r.ProgresPerVideo = map[string]models.AcademiaVideoStatCell{}
@@ -893,6 +958,7 @@ func (s *PostgresStore) GetAcademiaLlicoAnalitica(ctx context.Context, llicoID s
 		TraineesPendents:    len(pendents),
 		VisitantsMagicLink:  len(visitantsExterns),
 		Videos:              llico.Videos,
+		Checklist:           llico.Checklist,
 		VistosInterns:       vistosInterns,
 		PendentsInterns:     pendents,
 		VisitantsExterns:    visitantsExterns,
@@ -941,4 +1007,64 @@ func (s *PostgresStore) MarkAcademiaLlicoCompletada(ctx context.Context, llicoID
 		`, llicoID, usuariID)
 	}
 	return nil
+}
+
+func (s *PostgresStore) UpdateAcademiaChecklistProgress(ctx context.Context, llicoID, usuariID string, completats []string) ([]string, error) {
+	var rawChecklist []byte
+	if err := s.pool.QueryRow(ctx, `SELECT COALESCE(checklist, '[]'::jsonb) FROM academia_llicons WHERE id = $1`, llicoID).Scan(&rawChecklist); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, fmt.Errorf("lliçó no trobada")
+		}
+		return nil, err
+	}
+
+	items := []models.AcademiaChecklistItem{}
+	_ = json.Unmarshal(rawChecklist, &items)
+	filtered := filterChecklistCompleted(completats, items)
+
+	_, err := s.pool.Exec(ctx, `
+		INSERT INTO academia_visites_llico (llico_id, usuari_id, origen, num_obertures, checklist_completats, primera_visita_at, ultima_visita_at)
+		VALUES ($1, $2, 'intern', 1, $3, now(), now())
+		ON CONFLICT (llico_id, usuari_id) WHERE usuari_id IS NOT NULL
+		DO UPDATE SET
+			checklist_completats = $3,
+			ultima_visita_at = now()
+	`, llicoID, usuariID, filtered)
+	if err != nil {
+		return nil, err
+	}
+	return filtered, nil
+}
+
+func (s *PostgresStore) CheckAcademiaLlicoAllVideosDone(ctx context.Context, llicoID, usuariID string) (bool, error) {
+	var totalVideos, doneVideos int
+	if err := s.pool.QueryRow(ctx, `
+		SELECT
+			(SELECT COUNT(*) FROM academia_videos WHERE llico_id = $1),
+			(SELECT COUNT(*) FROM academia_progres_videos WHERE llico_id = $1 AND usuari_id = $2 AND completat = TRUE)
+	`, llicoID, usuariID).Scan(&totalVideos, &doneVideos); err != nil {
+		return false, err
+	}
+	return totalVideos > 0 && doneVideos >= totalVideos, nil
+}
+
+func (s *PostgresStore) ClaimAcademiaCoachNotification(ctx context.Context, llicoID, usuariID string) (bool, error) {
+	if _, err := s.pool.Exec(ctx, `
+		INSERT INTO academia_visites_llico (llico_id, usuari_id, origen, num_obertures, primera_visita_at, ultima_visita_at)
+		VALUES ($1, $2, 'intern', 1, now(), now())
+		ON CONFLICT (llico_id, usuari_id) WHERE usuari_id IS NOT NULL
+		DO NOTHING
+	`, llicoID, usuariID); err != nil {
+		return false, err
+	}
+
+	tag, err := s.pool.Exec(ctx, `
+		UPDATE academia_visites_llico
+		SET entrenador_notificat_at = now()
+		WHERE llico_id = $1 AND usuari_id = $2 AND entrenador_notificat_at IS NULL
+	`, llicoID, usuariID)
+	if err != nil {
+		return false, err
+	}
+	return tag.RowsAffected() > 0, nil
 }

@@ -14,6 +14,7 @@ import (
 type AcademiaHandler struct {
 	Store    store.Store
 	Uploader *uploader.Uploader
+	Notifier *MissatgesHandler
 }
 
 func NewAcademiaHandler(s store.Store, u *uploader.Uploader) *AcademiaHandler {
@@ -154,6 +155,11 @@ func (h *AcademiaHandler) RecordVideoProgres(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+	if h.Notifier != nil {
+		if allDone, errDone := h.Store.CheckAcademiaLlicoAllVideosDone(c.Request.Context(), llicoID, uid); errDone == nil && allDone {
+			h.Notifier.NotifyAcademiaLessonCompleted(c.Request.Context(), llicoID, uid)
+		}
+	}
 	c.JSON(http.StatusOK, gin.H{"status": "ok"})
 }
 
@@ -176,7 +182,32 @@ func (h *AcademiaHandler) MarkLlicoCompletada(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+	if completada && h.Notifier != nil {
+		h.Notifier.NotifyAcademiaLessonCompleted(c.Request.Context(), llicoID, uid)
+	}
 	c.JSON(http.StatusOK, gin.H{"completada": completada})
+}
+
+func (h *AcademiaHandler) UpdateChecklistProgress(c *gin.Context) {
+	llicoID := c.Param("id")
+	uid := c.GetString("user_id")
+	if uid == "" {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "usuari no autenticat"})
+		return
+	}
+
+	var req models.UpdateAcademiaChecklistRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	saved, err := h.Store.UpdateAcademiaChecklistProgress(c.Request.Context(), llicoID, uid, req.Completats)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"checklist_completats": saved})
 }
 
 // ============================================================
@@ -443,6 +474,11 @@ func (h *AcademiaHandler) PublicRecordVideoProgres(c *gin.Context) {
 	if err := h.Store.RecordAcademiaVideoProgres(c.Request.Context(), llico.ID, videoID, uidPtr, req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
+	}
+	if uidPtr != nil && *uidPtr != "" && h.Notifier != nil {
+		if allDone, errDone := h.Store.CheckAcademiaLlicoAllVideosDone(c.Request.Context(), llico.ID, *uidPtr); errDone == nil && allDone {
+			h.Notifier.NotifyAcademiaLessonCompleted(c.Request.Context(), llico.ID, *uidPtr)
+		}
 	}
 	c.JSON(http.StatusOK, gin.H{"status": "ok"})
 }
