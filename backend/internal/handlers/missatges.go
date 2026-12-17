@@ -161,27 +161,40 @@ func (h *MissatgesHandler) NotifyAcademiaLessonCompleted(ctx context.Context, ll
 		defer cancel()
 
 		usr, errU := h.Store.GetUsuariByID(bgCtx, uid)
-		if errU != nil || usr == nil || !usr.Actiu || usr.Rol != "atleta" {
+		if errU != nil || usr == nil || !usr.Actiu {
+			log.Printf("[ACADEMIA NOTIFY] No s'ha pogut carregar l'usuari %s per la lliçó %s: err=%v", uid, lessonID, errU)
+			return
+		}
+		if usr.Rol == "entrenador" {
 			return
 		}
 
 		atleta, errA := h.Store.GetAtletaByUsuariID(bgCtx, uid)
 		if errA != nil || atleta == nil || atleta.EntrenadorID == "" {
+			log.Printf("[ACADEMIA NOTIFY] Usuari %s (%s) sense perfil d'atleta o entrenador assignat per la lliçó %s: err=%v", uid, usr.Rol, lessonID, errA)
 			return
 		}
 
 		coach, errC := h.Store.GetUsuariByEntrenadorID(bgCtx, atleta.EntrenadorID)
-		if errC != nil || coach == nil || !coach.Actiu || coach.ID == uid {
+		if errC != nil || coach == nil || !coach.Actiu {
+			log.Printf("[ACADEMIA NOTIFY] No s'ha trobat usuari actiu per a l'entrenador %s (atleta %s, lliçó %s): err=%v", atleta.EntrenadorID, uid, lessonID, errC)
 			return
 		}
 
 		claimed, errClaim := h.Store.ClaimAcademiaCoachNotification(bgCtx, lessonID, uid)
-		if errClaim != nil || !claimed {
+		if errClaim != nil {
+			log.Printf("[ACADEMIA NOTIFY] Error reclamant bloqueig de notificació (lliçó %s, atleta %s): %v", lessonID, uid, errClaim)
+			return
+		}
+		if !claimed {
+			log.Printf("[ACADEMIA NOTIFY] Ja s'havia notificat l'entrenador %s per l'atleta %s a la lliçó %s", coach.ID, uid, lessonID)
 			return
 		}
 
 		llico, errL := h.Store.GetAcademiaLlicoByID(bgCtx, lessonID, &uid, "")
 		if errL != nil || llico == nil {
+			_ = h.Store.ResetAcademiaCoachNotification(bgCtx, lessonID, uid)
+			log.Printf("[ACADEMIA NOTIFY] No s'ha pogut carregar la lliçó %s per notificar l'entrenador: err=%v", lessonID, errL)
 			return
 		}
 
@@ -199,6 +212,38 @@ func (h *MissatgesHandler) NotifyAcademiaLessonCompleted(ctx context.Context, ll
 			cos += fmt.Sprintf("\nChecklist: %d/%d punts marcats.", len(llico.MeuChecklistCompletats), len(llico.Checklist))
 		}
 
+		// Si l'admin/atleta té el mateix usuari assignat com a entrenador (proves internes), no es pot crear xat amb un mateix: enviem correu + push directes.
+		if coach.ID == uid {
+			relURL := fmt.Sprintf("/academia/%s", lessonID)
+			actionURL := relURL
+			if h.FrontendURL != "" {
+				actionURL = h.FrontendURL + relURL
+			}
+			if h.Mailer != nil && coach.Email != "" {
+				toName := strings.TrimSpace(coach.Nom + " " + coach.Cognoms)
+				if errMail := h.Mailer.SendInternalMessageNotification(
+					coach.Email,
+					toName,
+					athleteName,
+					truncateRunes(cos, 240),
+					actionURL,
+					coach.Idioma,
+				); errMail != nil {
+					log.Printf("[ACADEMIA NOTIFY] Error enviant correu directe (auto-entrenador) a %s: %v", coach.Email, errMail)
+				}
+			}
+			if h.Push != nil {
+				h.Push.NotifyUser(coach.ID, webpush.PushPayload{
+					Title: fmt.Sprintf("🎓 Lliçó completada · %s", athleteName),
+					Body:  truncateRunes(cos, 240),
+					URL:   relURL,
+					Tag:   "academia-" + lessonID,
+				})
+			}
+			log.Printf("[ACADEMIA NOTIFY] Notificació directa (correu+push, mateix usuari) enviada a %s per la lliçó %s", coach.ID, lessonID)
+			return
+		}
+
 		evID := lessonID
 		if _, err := h.SendAndNotifyMessage(
 			bgCtx,
@@ -211,8 +256,11 @@ func (h *MissatgesHandler) NotifyAcademiaLessonCompleted(ctx context.Context, ll
 			nil,
 			"",
 		); err != nil {
+			_ = h.Store.ResetAcademiaCoachNotification(bgCtx, lessonID, uid)
 			log.Printf("[ACADEMIA NOTIFY] Error enviant notificació a l'entrenador %s per lliçó %s: %v", coach.ID, lessonID, err)
+			return
 		}
+		log.Printf("[ACADEMIA NOTIFY] Notificació enviada a l'entrenador %s (%s) per l'atleta %s a la lliçó %s", coach.ID, coach.Email, uid, lessonID)
 	}(llicoID, athleteUserID)
 }
 

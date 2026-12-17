@@ -324,6 +324,7 @@ type Store interface {
 	UpdateAcademiaChecklistProgress(ctx context.Context, llicoID, usuariID string, completats []string) ([]string, error)
 	CheckAcademiaLlicoAllVideosDone(ctx context.Context, llicoID, usuariID string) (bool, error)
 	ClaimAcademiaCoachNotification(ctx context.Context, llicoID, usuariID string) (bool, error)
+	ResetAcademiaCoachNotification(ctx context.Context, llicoID, usuariID string) error
 	GetAcademiaLlicoAnalitica(ctx context.Context, llicoID string) (*models.AcademiaLlicoAnaliticaResponse, error)
 
 	// Mòdul Club · Sortides Mensuals

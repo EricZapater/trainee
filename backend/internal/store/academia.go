@@ -1011,6 +1011,7 @@ func (s *PostgresStore) MarkAcademiaLlicoCompletada(ctx context.Context, llicoID
 		DO UPDATE SET
 			completada = $3,
 			completada_at = CASE WHEN $3 THEN now() ELSE NULL END,
+			entrenador_notificat_at = CASE WHEN $3 THEN academia_visites_llico.entrenador_notificat_at ELSE NULL END,
 			ultima_visita_at = now()
 	`, llicoID, usuariID, completada)
 	if err != nil {
@@ -1064,6 +1065,7 @@ func (s *PostgresStore) UpdateAcademiaChecklistProgress(ctx context.Context, lli
 			checklist_completats = $3,
 			completada = CASE WHEN $4 THEN FALSE ELSE academia_visites_llico.completada END,
 			completada_at = CASE WHEN $4 THEN NULL ELSE academia_visites_llico.completada_at END,
+			entrenador_notificat_at = CASE WHEN $4 THEN NULL ELSE academia_visites_llico.entrenador_notificat_at END,
 			ultima_visita_at = now()
 	`, llicoID, usuariID, filtered, incomplete)
 	if err != nil {
@@ -1112,4 +1114,13 @@ func (s *PostgresStore) ClaimAcademiaCoachNotification(ctx context.Context, llic
 		return false, err
 	}
 	return tag.RowsAffected() > 0, nil
+}
+
+func (s *PostgresStore) ResetAcademiaCoachNotification(ctx context.Context, llicoID, usuariID string) error {
+	_, err := s.pool.Exec(ctx, `
+		UPDATE academia_visites_llico
+		SET entrenador_notificat_at = NULL
+		WHERE llico_id = $1 AND usuari_id = $2
+	`, llicoID, usuariID)
+	return err
 }

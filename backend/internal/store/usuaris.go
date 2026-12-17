@@ -44,7 +44,7 @@ func (s *PostgresStore) GetUsuariByEmail(ctx context.Context, email string) (*mo
 func (s *PostgresStore) GetUsuariByID(ctx context.Context, id string) (*models.Usuari, error) {
 	var u models.Usuari
 	err := s.pool.QueryRow(ctx,
-		`SELECT id, nom, cognoms, email, password_hash, rol, es_administracio, COALESCE(es_editor_academia, FALSE), actiu, idioma, notificacions_tauler, brevo_id, brevo_sync_status, created_at
+		`SELECT id, nom, COALESCE(cognoms, ''), email, password_hash, rol, es_administracio, COALESCE(es_editor_academia, FALSE), actiu, COALESCE(idioma, 'CAT'), notificacions_tauler, brevo_id, COALESCE(brevo_sync_status, 'pending'), created_at
 		 FROM usuaris WHERE id = $1`,
 		id,
 	).Scan(&u.ID, &u.Nom, &u.Cognoms, &u.Email, &u.PasswordHash, &u.Rol, &u.EsAdministracio, &u.EsEditorAcademia, &u.Actiu, &u.Idioma, &u.NotificacionsTauler, &u.BrevoID, &u.BrevoSyncStatus, &u.CreatedAt)
@@ -219,7 +219,7 @@ func (s *PostgresStore) GetEntrenadorByUsuariID(ctx context.Context, usuariID st
 func (s *PostgresStore) GetUsuariByEntrenadorID(ctx context.Context, entrenadorID string) (*models.Usuari, error) {
 	var u models.Usuari
 	err := s.pool.QueryRow(ctx,
-		`SELECT u.id, u.nom, u.cognoms, u.email, u.password_hash, u.rol, u.actiu, u.idioma, u.notificacions_tauler, u.brevo_id, u.brevo_sync_status, u.created_at
+		`SELECT u.id, u.nom, COALESCE(u.cognoms, ''), u.email, u.password_hash, u.rol, u.actiu, COALESCE(u.idioma, 'CAT'), u.notificacions_tauler, u.brevo_id, COALESCE(u.brevo_sync_status, 'pending'), u.created_at
 		 FROM usuaris u
 		 JOIN entrenadors e ON u.id = e.usuari_id
 		 WHERE e.id = $1 OR e.usuari_id = $1 OR u.id = $1`,
@@ -278,7 +278,7 @@ func (s *PostgresStore) CreateAtleta(ctx context.Context, usuariID, entrenadorID
 func (s *PostgresStore) GetAtletaByUsuariID(ctx context.Context, usuariID string) (*models.Atleta, error) {
 	var a models.Atleta
 	err := s.pool.QueryRow(ctx,
-		`SELECT a.id, a.usuari_id, a.entrenador_id, COALESCE(a.compromis_wellness, FALSE), a.created_at, u.nom, u.cognoms, u.email, u.actiu
+		`SELECT a.id, a.usuari_id, COALESCE(a.entrenador_id::text, ''), COALESCE(a.compromis_wellness, FALSE), a.created_at, u.nom, COALESCE(u.cognoms, ''), u.email, u.actiu
 		 FROM atletes a
 		 JOIN usuaris u ON u.id = a.usuari_id
 		 WHERE a.usuari_id = $1`,
@@ -298,7 +298,7 @@ func (s *PostgresStore) GetAtletaByUsuariID(ctx context.Context, usuariID string
 						usuariID, primerEntrenadorID,
 					)
 					errRetry := s.pool.QueryRow(ctx,
-						`SELECT a.id, a.usuari_id, a.entrenador_id, COALESCE(a.compromis_wellness, FALSE), a.created_at, u.nom, u.cognoms, u.email, u.actiu
+						`SELECT a.id, a.usuari_id, COALESCE(a.entrenador_id::text, ''), COALESCE(a.compromis_wellness, FALSE), a.created_at, u.nom, COALESCE(u.cognoms, ''), u.email, u.actiu
 						 FROM atletes a
 						 JOIN usuaris u ON u.id = a.usuari_id
 						 WHERE a.usuari_id = $1`,
