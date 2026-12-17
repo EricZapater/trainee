@@ -66,6 +66,13 @@ func filterChecklistCompleted(completats []string, items []models.AcademiaCheckl
 	return out
 }
 
+func isChecklistComplete(items []models.AcademiaChecklistItem, done []string) bool {
+	if len(items) == 0 {
+		return true
+	}
+	return len(filterChecklistCompleted(done, items)) >= len(items)
+}
+
 // ============================================================
 // 1. Categories Normalitzades (Creables al vol sense duplicats)
 // ============================================================
@@ -235,21 +242,22 @@ func (s *PostgresStore) ListAcademiaLlicons(ctx context.Context, includeDrafts b
 			lid := list[i].ID
 			list[i].MeuVista = seenSet[lid]
 			list[i].MeuChecklistCompletats = filterChecklistCompleted(checklistByLesson[lid], list[i].Checklist)
+			chkComplete := isChecklistComplete(list[i].Checklist, list[i].MeuChecklistCompletats)
 			if list[i].VideosCount > 0 {
 				avg := int(math.Round(float64(sumPctByLesson[lid]) / float64(list[i].VideosCount)))
-				if avg > 100 || completedLessonSet[lid] {
-					if completedLessonSet[lid] && avg < 100 {
-						avg = 100
-					} else if avg > 100 {
-						avg = 100
-					}
+				if chkComplete && completedLessonSet[lid] && avg < 100 {
+					avg = 100
+				} else if avg > 100 {
+					avg = 100
 				}
 				list[i].MeuPercentatge = avg
-				list[i].MeuCompletada = completedLessonSet[lid] || compVideosByLesson[lid] >= list[i].VideosCount
+				list[i].MeuCompletada = chkComplete && (completedLessonSet[lid] || compVideosByLesson[lid] >= list[i].VideosCount)
 			} else {
-				list[i].MeuCompletada = completedLessonSet[lid]
-				if completedLessonSet[lid] {
+				list[i].MeuCompletada = chkComplete && completedLessonSet[lid]
+				if list[i].MeuCompletada {
 					list[i].MeuPercentatge = 100
+				} else if len(list[i].Checklist) > 0 {
+					list[i].MeuPercentatge = int(math.Round(float64(len(list[i].MeuChecklistCompletats)) * 100.0 / float64(len(list[i].Checklist))))
 				}
 			}
 		}
@@ -414,6 +422,7 @@ func (s *PostgresStore) GetAcademiaLlicoByID(ctx context.Context, id string, vie
 		}
 	}
 
+	chkComplete := isChecklistComplete(it.Checklist, it.MeuChecklistCompletats)
 	if len(vids) > 0 {
 		sum := 0
 		allVidsDone := true
@@ -424,14 +433,16 @@ func (s *PostgresStore) GetAcademiaLlicoByID(ctx context.Context, id string, vie
 			}
 		}
 		it.MeuPercentatge = int(math.Round(float64(sum) / float64(len(vids))))
-		it.MeuCompletada = visitCompletada || allVidsDone
-		if visitCompletada && it.MeuPercentatge < 100 {
+		it.MeuCompletada = chkComplete && (visitCompletada || allVidsDone)
+		if chkComplete && visitCompletada && it.MeuPercentatge < 100 {
 			it.MeuPercentatge = 100
 		}
 	} else {
-		it.MeuCompletada = visitCompletada
-		if visitCompletada {
+		it.MeuCompletada = chkComplete && visitCompletada
+		if it.MeuCompletada {
 			it.MeuPercentatge = 100
+		} else if len(it.Checklist) > 0 {
+			it.MeuPercentatge = int(math.Round(float64(len(it.MeuChecklistCompletats)) * 100.0 / float64(len(it.Checklist))))
 		}
 	}
 	return &it, nil
@@ -850,6 +861,7 @@ func (s *PostgresStore) GetAcademiaLlicoAnalitica(ctx context.Context, llicoID s
 				uCopy := uid
 				r.UsuariID = &uCopy
 				r.ChecklistCompletats = filterChecklistCompleted(chkDone, llico.Checklist)
+				chkComplete := isChecklistComplete(llico.Checklist, r.ChecklistCompletats)
 				r.ProgresPerVideo = progByUser[uid]
 				if r.ProgresPerVideo == nil {
 					r.ProgresPerVideo = map[string]models.AcademiaVideoStatCell{}
@@ -864,21 +876,23 @@ func (s *PostgresStore) GetAcademiaLlicoAnalitica(ctx context.Context, llicoID s
 							allDone = false
 						}
 					}
-					if visitCompletada {
+					if visitCompletada && chkComplete {
 						allDone = true
 						r.MitjanaPct = 100
 					} else {
 						r.MitjanaPct = int(math.Round(float64(sum) / float64(len(llico.Videos))))
 					}
-					if allDone && r.Rol == "atleta" {
+					if allDone && chkComplete && r.Rol == "atleta" {
 						completedTraineesCount++
 					}
 				} else {
-					if visitCompletada {
+					if visitCompletada && chkComplete {
 						r.MitjanaPct = 100
 						if r.Rol == "atleta" {
 							completedTraineesCount++
 						}
+					} else if len(llico.Checklist) > 0 {
+						r.MitjanaPct = int(math.Round(float64(len(r.ChecklistCompletats)) * 100.0 / float64(len(llico.Checklist))))
 					} else {
 						r.MitjanaPct = 0
 					}
@@ -966,9 +980,28 @@ func (s *PostgresStore) GetAcademiaLlicoAnalitica(ctx context.Context, llicoID s
 }
 
 func (s *PostgresStore) MarkAcademiaLlicoCompletada(ctx context.Context, llicoID, usuariID string, completada bool) error {
-	var exists bool
-	if err := s.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM academia_llicons WHERE id = $1)`, llicoID).Scan(&exists); err != nil || !exists {
-		return fmt.Errorf("lliçó no trobada")
+	var rawChecklist []byte
+	if err := s.pool.QueryRow(ctx, `SELECT COALESCE(checklist, '[]'::jsonb) FROM academia_llicons WHERE id = $1`, llicoID).Scan(&rawChecklist); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return fmt.Errorf("lliçó no trobada")
+		}
+		return err
+	}
+
+	items := []models.AcademiaChecklistItem{}
+	_ = json.Unmarshal(rawChecklist, &items)
+	if completada && len(items) > 0 {
+		var chkDone []string
+		_ = s.pool.QueryRow(ctx, `
+			SELECT COALESCE(checklist_completats, '{}'::text[])
+			FROM academia_visites_llico
+			WHERE llico_id = $1 AND usuari_id = $2
+			LIMIT 1
+		`, llicoID, usuariID).Scan(&chkDone)
+		filtered := filterChecklistCompleted(chkDone, items)
+		if len(filtered) < len(items) {
+			return fmt.Errorf("cal marcar tots els punts del checklist abans de completar aquesta lliçó (%d/%d completats)", len(filtered), len(items))
+		}
 	}
 
 	_, err := s.pool.Exec(ctx, `
@@ -1021,6 +1054,7 @@ func (s *PostgresStore) UpdateAcademiaChecklistProgress(ctx context.Context, lli
 	items := []models.AcademiaChecklistItem{}
 	_ = json.Unmarshal(rawChecklist, &items)
 	filtered := filterChecklistCompleted(completats, items)
+	incomplete := len(items) > 0 && len(filtered) < len(items)
 
 	_, err := s.pool.Exec(ctx, `
 		INSERT INTO academia_visites_llico (llico_id, usuari_id, origen, num_obertures, checklist_completats, primera_visita_at, ultima_visita_at)
@@ -1028,8 +1062,10 @@ func (s *PostgresStore) UpdateAcademiaChecklistProgress(ctx context.Context, lli
 		ON CONFLICT (llico_id, usuari_id) WHERE usuari_id IS NOT NULL
 		DO UPDATE SET
 			checklist_completats = $3,
+			completada = CASE WHEN $4 THEN FALSE ELSE academia_visites_llico.completada END,
+			completada_at = CASE WHEN $4 THEN NULL ELSE academia_visites_llico.completada_at END,
 			ultima_visita_at = now()
-	`, llicoID, usuariID, filtered)
+	`, llicoID, usuariID, filtered, incomplete)
 	if err != nil {
 		return nil, err
 	}
@@ -1038,14 +1074,23 @@ func (s *PostgresStore) UpdateAcademiaChecklistProgress(ctx context.Context, lli
 
 func (s *PostgresStore) CheckAcademiaLlicoAllVideosDone(ctx context.Context, llicoID, usuariID string) (bool, error) {
 	var totalVideos, doneVideos int
+	var rawChecklist []byte
+	var chkDone []string
 	if err := s.pool.QueryRow(ctx, `
 		SELECT
 			(SELECT COUNT(*) FROM academia_videos WHERE llico_id = $1),
-			(SELECT COUNT(*) FROM academia_progres_videos WHERE llico_id = $1 AND usuari_id = $2 AND completat = TRUE)
-	`, llicoID, usuariID).Scan(&totalVideos, &doneVideos); err != nil {
+			(SELECT COUNT(*) FROM academia_progres_videos WHERE llico_id = $1 AND usuari_id = $2 AND completat = TRUE),
+			COALESCE((SELECT checklist FROM academia_llicons WHERE id = $1), '[]'::jsonb),
+			COALESCE((SELECT checklist_completats FROM academia_visites_llico WHERE llico_id = $1 AND usuari_id = $2 LIMIT 1), '{}'::text[])
+	`, llicoID, usuariID).Scan(&totalVideos, &doneVideos, &rawChecklist, &chkDone); err != nil {
 		return false, err
 	}
-	return totalVideos > 0 && doneVideos >= totalVideos, nil
+	if totalVideos <= 0 || doneVideos < totalVideos {
+		return false, nil
+	}
+	items := []models.AcademiaChecklistItem{}
+	_ = json.Unmarshal(rawChecklist, &items)
+	return isChecklistComplete(items, chkDone), nil
 }
 
 func (s *PostgresStore) ClaimAcademiaCoachNotification(ctx context.Context, llicoID, usuariID string) (bool, error) {

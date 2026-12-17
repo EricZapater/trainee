@@ -207,6 +207,11 @@ func (h *AcademiaHandler) UpdateChecklistProgress(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+	if h.Notifier != nil {
+		if allDone, errDone := h.Store.CheckAcademiaLlicoAllVideosDone(c.Request.Context(), llicoID, uid); errDone == nil && allDone {
+			h.Notifier.NotifyAcademiaLessonCompleted(c.Request.Context(), llicoID, uid)
+		}
+	}
 	c.JSON(http.StatusOK, gin.H{"checklist_completats": saved})
 }
 

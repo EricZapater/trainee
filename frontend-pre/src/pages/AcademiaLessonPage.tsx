@@ -179,12 +179,27 @@ export const AcademiaLessonPage: React.FC<{ isPublicMagic?: boolean }> = ({ isPu
 
   const handleToggleChecklist = async (nextIds: string[]) => {
     if (!llico) return
-    setLlico(prev => (prev ? { ...prev, meu_checklist_completats: nextIds } : prev))
+    setLlico(prev => {
+      if (!prev) return prev
+      const incomplete = (prev.checklist?.length || 0) > 0 && nextIds.length < (prev.checklist?.length || 0)
+      return {
+        ...prev,
+        meu_checklist_completats: nextIds,
+        meu_completada: incomplete ? false : prev.meu_completada
+      }
+    })
     try {
       const res = await updateAcademiaChecklistProgress(llico.id, nextIds)
-      setLlico(prev =>
-        prev ? { ...prev, meu_checklist_completats: res.checklist_completats } : prev
-      )
+      setLlico(prev => {
+        if (!prev) return prev
+        const saved = res.checklist_completats || []
+        const incomplete = (prev.checklist?.length || 0) > 0 && saved.length < (prev.checklist?.length || 0)
+        return {
+          ...prev,
+          meu_checklist_completats: saved,
+          meu_completada: incomplete ? false : prev.meu_completada
+        }
+      })
     } catch (err: any) {
       alert(err.response?.data?.error || 'Error desant el progrés del checklist.')
     }

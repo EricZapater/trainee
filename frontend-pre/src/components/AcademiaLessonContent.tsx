@@ -243,15 +243,25 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
     }
   }
 
+  const checklistItems = llico.checklist || []
+  const checklistTotal = checklistItems.length
+  const checklistDoneCount = checklistItems.filter(it => checkedIds.includes(it.id)).length
+  const isChecklistComplete = checklistTotal === 0 || checklistDoneCount >= checklistTotal
+  const remainingChecklist = Math.max(0, checklistTotal - checklistDoneCount)
+
   const overallPct =
     videosState.length > 0
       ? Math.round(videosState.reduce((acc, v) => acc + (v.meu_percentatge || 0), 0) / videosState.length)
       : llico.meu_completada
       ? 100
+      : checklistTotal > 0
+      ? Math.round((checklistDoneCount / checklistTotal) * 100)
       : 0
 
   const isLessonCompleted =
-    Boolean(llico.meu_completada) || (videosState.length > 0 && overallPct >= 85)
+    isChecklistComplete &&
+    (Boolean(llico.meu_completada) || (videosState.length > 0 && overallPct >= 85))
+  const canMarkComplete = isLessonCompleted || isChecklistComplete
 
   return (
     <div className="space-y-6">
@@ -280,12 +290,18 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
                 className={`px-2.5 py-1 rounded-full border ${
                   isLessonCompleted
                     ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                    : !isChecklistComplete && overallPct >= 85
+                    ? 'bg-amber-50 text-amber-800 border-amber-200'
                     : overallPct > 0
                     ? 'bg-sky-50 text-sky-700 border-sky-200'
                     : 'bg-slate-100 text-slate-600 border-slate-200'
                 }`}
               >
-                {isLessonCompleted ? '✓ Lliçó completada' : `Progrés de vídeo: ${overallPct}%`}
+                {isLessonCompleted
+                  ? '✓ Lliçó completada'
+                  : !isChecklistComplete && overallPct >= 85
+                  ? `Checklist pendent (${checklistDoneCount}/${checklistTotal})`
+                  : `Progrés de vídeo: ${overallPct}%`}
               </span>
             ) : onMarkCompleted ? (
               <span
@@ -295,7 +311,11 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
                     : 'bg-amber-50 text-amber-800 border-amber-200'
                 }`}
               >
-                {isLessonCompleted ? '✓ Lliçó feta' : 'Pendent de marcar com a feta'}
+                {isLessonCompleted
+                  ? '✓ Lliçó feta'
+                  : !isChecklistComplete
+                  ? `Checklist pendent (${checklistDoneCount}/${checklistTotal})`
+                  : 'Pendent de marcar com a feta'}
               </span>
             ) : null}
           </div>
@@ -387,6 +407,12 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
                       </p>
                     </div>
 
+                    {onMarkCompleted && !isChecklistComplete && (
+                      <div className="max-w-md px-3.5 py-2 rounded-xl bg-amber-500/20 border border-amber-400/50 text-amber-100 text-xs font-semibold">
+                        Completa els {remainingChecklist} punt{remainingChecklist === 1 ? '' : 's'} pendents del checklist ({checklistDoneCount}/{checklistTotal}) abans de marcar la lliçó com a completada.
+                      </div>
+                    )}
+
                     <div className="flex flex-wrap items-center justify-center gap-2.5">
                       {activeVideoIdx < videosState.length - 1 && (
                         <button
@@ -404,12 +430,27 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
                         </button>
                       )}
 
+                      {onMarkCompleted && !isChecklistComplete && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setVideoEnded(false)
+                            document.getElementById('academia-checklist')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+                          }}
+                          className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs sm:text-sm font-black inline-flex items-center gap-2 shadow-lg transition"
+                        >
+                          <ListChecks className="w-4 h-4" />
+                          <span>Anar al checklist ({checklistDoneCount}/{checklistTotal})</span>
+                        </button>
+                      )}
+
                       {onMarkCompleted && (
                         <button
                           type="button"
-                          disabled={markingCompleted}
+                          disabled={markingCompleted || !isChecklistComplete}
+                          title={!isChecklistComplete ? 'Cal completar tots els punts del checklist primer' : undefined}
                           onClick={() => void onMarkCompleted(true, Boolean(nextLesson))}
-                          className="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 disabled:opacity-60 text-white text-xs sm:text-sm font-black inline-flex items-center gap-2 shadow-lg transition"
+                          className="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-black inline-flex items-center gap-2 shadow-lg transition"
                         >
                           {markingCompleted ? (
                             <Loader2 className="w-4 h-4 animate-spin" />
@@ -653,7 +694,7 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
         }
 
         return (
-          <div className="glass-card p-5 sm:p-7 border-2 border-emerald-200/80 bg-gradient-to-br from-white via-white to-emerald-50/30 space-y-4">
+          <div id="academia-checklist" className="glass-card p-5 sm:p-7 border-2 border-emerald-200/80 bg-gradient-to-br from-white via-white to-emerald-50/30 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-2xl bg-emerald-100 text-emerald-700 border border-emerald-200 flex items-center justify-center shrink-0">
@@ -948,14 +989,20 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
                       }: #${nextLesson.ordre} · ${nextLesson.titol}`
                     : 'Aquesta és l’última lliçó disponible ara mateix.'}
                 </p>
+                {!isLessonCompleted && !isChecklistComplete && (
+                  <p className="text-xs font-bold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 mt-1.5 inline-block">
+                    Completa tots els punts del checklist ({checklistDoneCount}/{checklistTotal}) per poder marcar aquesta lliçó com a completada.
+                  </p>
+                )}
               </div>
 
               <div className="flex flex-wrap items-center gap-2 shrink-0">
                 <button
                   type="button"
-                  disabled={markingCompleted}
+                  disabled={markingCompleted || !canMarkComplete}
+                  title={!canMarkComplete ? 'Completa tots els punts del checklist primer' : undefined}
                   onClick={() => void onMarkCompleted(!isLessonCompleted, false)}
-                  className={`px-3.5 py-2.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 border transition ${
+                  className={`px-3.5 py-2.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 border transition disabled:opacity-50 disabled:cursor-not-allowed ${
                     isLessonCompleted
                       ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-300'
                       : 'bg-bg-surface hover:bg-bg-hover text-text-primary border-border'
@@ -980,9 +1027,10 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
                 {nextLesson && (
                   <button
                     type="button"
-                    disabled={markingCompleted}
+                    disabled={markingCompleted || !canMarkComplete}
+                    title={!canMarkComplete ? 'Completa tots els punts del checklist primer' : undefined}
                     onClick={() => void onMarkCompleted(true, true)}
-                    className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs sm:text-sm font-black inline-flex items-center gap-2 shadow-sm transition"
+                    className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-black inline-flex items-center gap-2 shadow-sm transition"
                   >
                     <span>
                       {isLessonCompleted
