@@ -69,6 +69,23 @@ export const AthletesManagerPage: React.FC = () => {
   const [historyList, setHistoryList] = useState<UserStatusHistory[]>([])
   const [historyLoading, setHistoryLoading] = useState(false)
 
+  // Deactivation reason modal state
+  const DEACTIVATION_REASONS = [
+    'Econòmic',
+    'Lesió / Salut',
+    'Manca de temps',
+    'Objectiu assolit',
+    "Canvi d'entrenador / club",
+    'Insatisfacció',
+    'Pausa temporal',
+    'Altres'
+  ]
+  const [deactivatingAtleta, setDeactivatingAtleta] = useState<AtletaItem | null>(null)
+  const [deactivateMotiu, setDeactivateMotiu] = useState('Econòmic')
+  const [deactivateObs, setDeactivateObs] = useState('')
+  const [deactivateError, setDeactivateError] = useState('')
+  const [deactivating, setDeactivating] = useState(false)
+
   // Reassign modal state
   const [reassignAtletaItem, setReassignAtletaItem] = useState<AtletaItem | null>(null)
   const [entrenadorsList, setEntrenadorsList] = useState<{ id: string; nom: string }[]>([])
@@ -187,18 +204,50 @@ export const AthletesManagerPage: React.FC = () => {
     }
   }
 
-  // Status toggle
+  // Status toggle (requires reason modal when deactivating)
   const handleToggleStatus = async (atleta: AtletaItem) => {
     const nextStatus = !atleta.actiu
-    // Optimistic update
-    setAtletes(prev => prev.map(a => a.id === atleta.id ? { ...a, actiu: nextStatus } : a))
+    if (!nextStatus) {
+      setDeactivatingAtleta(atleta)
+      setDeactivateMotiu('Econòmic')
+      setDeactivateObs('')
+      setDeactivateError('')
+      return
+    }
+    // Reactivate directly
+    setAtletes(prev => prev.map(a => a.id === atleta.id ? { ...a, actiu: true } : a))
     try {
-      await toggleAtletaStatus(atleta.id, nextStatus)
-      showToast(nextStatus ? `Atleta ${atleta.nom} activat` : `Atleta ${atleta.nom} desactivat`)
+      await toggleAtletaStatus(atleta.id, true)
+      showToast(`Atleta ${atleta.nom} activat`)
     } catch (err: any) {
-      // Revert on error
       setAtletes(prev => prev.map(a => a.id === atleta.id ? { ...a, actiu: atleta.actiu } : a))
       showToast(err.response?.data?.error || 'Error actualitzant l\'estat', 'error')
+    }
+  }
+
+  const handleConfirmDeactivate = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!deactivatingAtleta) return
+    if (!deactivateMotiu.trim()) {
+      setDeactivateError('Selecciona un motiu de baixa.')
+      return
+    }
+    if (deactivateMotiu === 'Altres' && !deactivateObs.trim()) {
+      setDeactivateError("Si selecciones «Altres», cal especificar el detall a les observacions.")
+      return
+    }
+
+    setDeactivating(true)
+    setDeactivateError('')
+    try {
+      await toggleAtletaStatus(deactivatingAtleta.id, false, deactivateMotiu, deactivateObs.trim())
+      setAtletes(prev => prev.map(a => a.id === deactivatingAtleta.id ? { ...a, actiu: false } : a))
+      showToast(`Atleta ${deactivatingAtleta.nom} desactivat (${deactivateMotiu})`)
+      setDeactivatingAtleta(null)
+    } catch (err: any) {
+      setDeactivateError(err.response?.data?.error || 'Error desactivant l\'atleta.')
+    } finally {
+      setDeactivating(false)
     }
   }
 
@@ -794,8 +843,16 @@ export const AthletesManagerPage: React.FC = () => {
                         <p className="font-bold text-text-primary">
                           {item.accio === 'activate' ? 'Atleta activat' : 'Atleta desactivat'}
                         </p>
+                        {item.motiu && (
+                          <span className="inline-block mt-0.5 px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-extrabold">
+                            Motiu: {item.motiu}
+                          </span>
+                        )}
+                        {item.observacions && (
+                          <p className="text-[11px] text-slate-600 italic mt-0.5">{item.observacions}</p>
+                        )}
                         {item.changed_by && (
-                          <p className="text-[11px] text-text-muted">Per: {item.changed_by}</p>
+                          <p className="text-[11px] text-text-muted mt-0.5">Per: {item.changed_by}</p>
                         )}
                       </div>
                     </div>
@@ -1200,6 +1257,96 @@ export const AthletesManagerPage: React.FC = () => {
                 </button>
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Motiu de baixa / desactivació */}
+      {deactivatingAtleta && (
+        <div className="fixed inset-0 z-[90] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
+          <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-md shadow-2xl overflow-hidden">
+            <div className="p-5 border-b border-slate-200 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-rose-100 text-rose-700 border border-rose-200 flex items-center justify-center">
+                  <XCircle className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-black text-slate-900">Desactivar atleta</h3>
+                  <p className="text-xs text-slate-500">
+                    {deactivatingAtleta.nom} {deactivatingAtleta.cognoms}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDeactivatingAtleta(null)}
+                className="text-slate-400 hover:text-slate-700 p-1 rounded-lg"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleConfirmDeactivate} className="p-5 space-y-4">
+              {deactivateError && (
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+                  {deactivateError}
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                  Motiu de baixa *
+                </label>
+                <select
+                  required
+                  value={deactivateMotiu}
+                  onChange={e => setDeactivateMotiu(e.target.value)}
+                  className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:outline-none focus:border-rose-500"
+                >
+                  {DEACTIVATION_REASONS.map(m => (
+                    <option key={m} value={m}>
+                      {m}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                  Observacions {deactivateMotiu === 'Altres' ? '*' : '(opcional)'}
+                </label>
+                <textarea
+                  rows={3}
+                  required={deactivateMotiu === 'Altres'}
+                  value={deactivateObs}
+                  onChange={e => setDeactivateObs(e.target.value)}
+                  placeholder={
+                    deactivateMotiu === 'Altres'
+                      ? 'Especifica el motiu de la baixa (obligatori)...'
+                      : 'Notes addicionals sobre la baixa o pausa...'
+                  }
+                  className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:border-rose-500"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => setDeactivatingAtleta(null)}
+                  className="px-4 py-2 rounded-xl text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 transition"
+                >
+                  Cancel·lar
+                </button>
+                <button
+                  type="submit"
+                  disabled={deactivating}
+                  className="px-5 py-2 rounded-xl text-xs font-extrabold text-white bg-rose-600 hover:bg-rose-700 disabled:opacity-50 inline-flex items-center gap-1.5 shadow-sm transition"
+                >
+                  {deactivating && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>Confirmar baixa</span>
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

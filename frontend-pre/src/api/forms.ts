@@ -15,8 +15,9 @@ export interface FormQuestion {
   id: string
   form_id: string
   pregunta: string
-  tipus: 'text' | 'textarea' | 'number' | 'select' | 'boolean'
+  tipus: 'text' | 'textarea' | 'number' | 'select' | 'multiselect' | 'boolean'
   opcions: string | null
+  permet_altres?: boolean
   obligatori: boolean
   ordre: number
   imatges: string[]
@@ -118,7 +119,7 @@ export const cloneForm = async (id: string): Promise<{ id: string; message: stri
 
 export const addFormQuestion = async (
   formId: string, 
-  payload: { pregunta: string; tipus: string; opcions: string | null; obligatori: boolean; ordre: number; imatges?: string[] }
+  payload: { pregunta: string; tipus: string; opcions: string | null; permet_altres?: boolean; obligatori: boolean; ordre: number; imatges?: string[] }
 ): Promise<FormQuestion> => {
   const { data } = await api.post<FormQuestion>(`/entrenador/forms/${formId}/questions`, payload)
   return data
@@ -127,7 +128,7 @@ export const addFormQuestion = async (
 export const updateFormQuestion = async (
   formId: string, 
   questionId: string, 
-  payload: { pregunta: string; tipus: string; opcions: string | null; obligatori: boolean; ordre: number; imatges?: string[] }
+  payload: { pregunta: string; tipus: string; opcions: string | null; permet_altres?: boolean; obligatori: boolean; ordre: number; imatges?: string[] }
 ): Promise<void> => {
   await api.put(`/entrenador/forms/${formId}/questions/${questionId}`, payload)
 }
@@ -171,6 +172,23 @@ export const assignFormResponse = async (
     `/entrenador/responses/${responseId}/assign`, 
     { assign }
   )
+  return data
+}
+
+export interface CreateUserFromFormResponsePayload {
+  nom: string
+  cognoms: string
+  email: string
+  entrenador_id: string
+  idioma: 'CAT' | 'ESP' | 'ENG'
+  compromis_wellness: boolean
+}
+
+export const createUserFromFormResponse = async (
+  responseId: string,
+  payload: CreateUserFromFormResponsePayload
+): Promise<{ usuari_id: string; atleta_id: string; entrenador_id: string; entrenador_nom: string; email: string; message: string }> => {
+  const { data } = await api.post(`/entrenador/responses/${responseId}/create-user`, payload)
   return data
 }
 

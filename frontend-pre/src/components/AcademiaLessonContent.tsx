@@ -22,6 +22,7 @@ import {
 import type { AcademiaLlico, AcademiaVideo } from '../api/academia'
 import { getPublicForm, submitFormResponse, type FormWithQuestions } from '../api/forms'
 import { InlineMarkdown, MarkdownBlock } from './MarkdownContent'
+import { FormChoiceField, validateChoiceQuestion } from './FormChoiceField'
 
 export function formatDurationSeconds(sec: number): string {
   const s = Math.max(0, Math.round(sec || 0))
@@ -214,7 +215,13 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
     }
 
     for (const q of embeddedForm.questions) {
-      if (q.obligatori) {
+      if (q.tipus === 'select' || q.tipus === 'multiselect') {
+        const errChoice = validateChoiceQuestion(q, answers[q.id])
+        if (errChoice) {
+          setFormError(errChoice)
+          return
+        }
+      } else if (q.obligatori) {
         const val = answers[q.id]
         if (val === undefined || val === null || val === '') {
           setFormError(`La pregunta "${q.pregunta}" és obligatòria.`)
@@ -844,13 +851,6 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
 
               <div className="space-y-4">
                 {embeddedForm.questions.map((q, idx) => {
-                  const opts =
-                    q.tipus === 'select' && q.opcions
-                      ? q.opcions
-                          .split(',')
-                          .map(s => s.trim())
-                          .filter(Boolean)
-                      : []
                   return (
                     <div key={q.id} className="space-y-1.5">
                       <label className="text-xs sm:text-sm font-bold text-text-primary flex items-center gap-1.5">
@@ -891,20 +891,13 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
                         />
                       )}
 
-                      {q.tipus === 'select' && (
-                        <select
-                          required={q.obligatori}
-                          value={answers[q.id] || ''}
-                          onChange={e => setAnswers(prev => ({ ...prev, [q.id]: e.target.value }))}
-                          className="w-full bg-bg-surface border border-border rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-semibold focus:outline-none focus:border-indigo-500"
-                        >
-                          <option value="">Selecciona una opció...</option>
-                          {opts.map((opt, i) => (
-                            <option key={i} value={opt}>
-                              {opt}
-                            </option>
-                          ))}
-                        </select>
+                      {(q.tipus === 'select' || q.tipus === 'multiselect') && (
+                        <FormChoiceField
+                          question={q}
+                          value={String(answers[q.id] || '')}
+                          onChange={val => setAnswers(prev => ({ ...prev, [q.id]: val }))}
+                          accent="indigo"
+                        />
                       )}
 
                       {q.tipus === 'boolean' && (

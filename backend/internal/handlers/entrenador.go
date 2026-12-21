@@ -3,6 +3,7 @@ package handlers
 import (
 	"log"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"trainee-backend/internal/auth"
@@ -132,7 +133,22 @@ func (h *Handler) ToggleAtletaStatus(ctx *gin.Context) {
 		return
 	}
 
-	err = h.Store.ToggleUserStatus(ctx.Request.Context(), targetAtleta.UsuariID, req.Actiu, &usuariID)
+	motiu := strings.TrimSpace(req.Motiu)
+	observacions := strings.TrimSpace(req.Observacions)
+	if !req.Actiu {
+		if motiu == "" {
+			ctx.JSON(http.StatusBadRequest, gin.H{"error": "cal indicar un motiu de baixa per desactivar l'atleta"})
+			return
+		}
+		if strings.EqualFold(motiu, "Altres") && observacions == "" {
+			ctx.JSON(http.StatusBadRequest, gin.H{"error": "si selecciones 'Altres', cal especificar el detall a les observacions"})
+			return
+		}
+	} else {
+		motiu = ""
+	}
+
+	err = h.Store.ToggleUserStatus(ctx.Request.Context(), targetAtleta.UsuariID, req.Actiu, &usuariID, motiu, observacions)
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Error canviant l'estat de l'atleta"})
 		return

@@ -15,7 +15,7 @@ import {
   Users,
   HeartPulse
 } from 'lucide-react'
-import { getUsuaris, impersonateUser, resetUserPassword, toggleUserAdministracio, toggleUserEditorAcademia, toggleUserCompromisWellness, type AdminUser } from '../api/admin'
+import { getUsuaris, impersonateUser, resetUserPassword, toggleUserAdministracio, toggleUserEditorAcademia, toggleUserEstadistiques, toggleUserCompromisWellness, type AdminUser } from '../api/admin'
 
 export const AdminDashboardPage: React.FC = () => {
   const { user, impersonate } = useAuth()
@@ -64,7 +64,9 @@ export const AdminDashboardPage: React.FC = () => {
         actiu: res.user.actiu,
         idioma: res.user.idioma,
         es_administracio: res.user.es_administracio ?? targetUser.es_administracio,
-        es_editor_academia: res.user.es_editor_academia ?? targetUser.es_editor_academia
+        es_editor_academia: res.user.es_editor_academia ?? targetUser.es_editor_academia,
+        es_estadistiques: res.user.es_estadistiques ?? targetUser.es_estadistiques,
+        must_change_password: res.user.must_change_password ?? false
       })
 
       showNotification('success', `Has entrat com a ${res.user.nom} (${res.user.rol})`)
@@ -118,6 +120,18 @@ export const AdminDashboardPage: React.FC = () => {
     } catch (err: any) {
       console.error('Error toggle editor academia:', err)
       showNotification('error', err.response?.data?.error || "No s'ha pogut modificar el permís d'Acadèmia.")
+    }
+  }
+
+  const handleToggleEstadistiques = async (targetUser: AdminUser) => {
+    const nextVal = !targetUser.es_estadistiques
+    try {
+      await toggleUserEstadistiques(targetUser.id, nextVal)
+      setUsuaris(prev => prev.map(u => u.id === targetUser.id ? { ...u, es_estadistiques: nextVal } : u))
+      showNotification('success', `Permís d'Estadístiques ${nextVal ? 'activat' : 'desactivat'} per a ${targetUser.nom}`)
+    } catch (err: any) {
+      console.error('Error toggle estadistiques:', err)
+      showNotification('error', err.response?.data?.error || "No s'ha pogut modificar el permís d'Estadístiques.")
     }
   }
 
@@ -247,6 +261,7 @@ export const AdminDashboardPage: React.FC = () => {
                   <th className="py-3 px-3">Rol</th>
                   <th className="py-3 px-3">Administració</th>
                   <th className="py-3 px-3">Editor Acadèmia</th>
+                  <th className="py-3 px-3">Estadístiques</th>
                   <th className="py-3 px-3">Compromís Wellness</th>
                   <th className="py-3 px-3">Estat</th>
                   <th className="py-3 px-3 text-right">Accions</th>
@@ -312,6 +327,26 @@ export const AdminDashboardPage: React.FC = () => {
                         </button>
                       ) : (
                         <span className="text-[11px] text-text-muted">-</span>
+                      )}
+                    </td>
+                    <td className="py-3 px-3 whitespace-nowrap">
+                      {u.rol === 'admin' ? (
+                        <span className="text-[11px] font-bold text-purple-700 bg-purple-50 border border-purple-200 px-2 py-0.5 rounded-full">
+                          Accés Total (Admin)
+                        </span>
+                      ) : (
+                        <button
+                          onClick={() => handleToggleEstadistiques(u)}
+                          className={`text-[11px] font-bold px-2.5 py-1 rounded-full border transition-all flex items-center gap-1.5 ${
+                            u.es_estadistiques
+                              ? 'bg-sky-50 text-sky-800 border-sky-300 hover:bg-sky-100'
+                              : 'bg-slate-50 text-slate-500 border-slate-200 hover:bg-slate-100'
+                          }`}
+                          title="Fes clic per commutar el permís d'Estadístiques"
+                        >
+                          <span className={`w-2 h-2 rounded-full ${u.es_estadistiques ? 'bg-sky-500' : 'bg-slate-300'}`}></span>
+                          {u.es_estadistiques ? 'Autoritzat' : 'Sense permís'}
+                        </button>
                       )}
                     </td>
                     <td className="py-3 px-3 whitespace-nowrap">

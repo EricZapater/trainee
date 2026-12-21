@@ -13,6 +13,7 @@ interface AuthContextType extends AuthState {
   isAdmin: boolean
   hasFinanceAccess: boolean
   hasAcademiaEditAccess: boolean
+  hasStatisticsAccess: boolean
   isAdminImpersonating: boolean
 }
 
@@ -114,6 +115,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const isAdmin = user?.rol === 'admin'
   const hasFinanceAccess = isEntrenador
   const hasAcademiaEditAccess = isAdmin || Boolean(user?.es_editor_academia)
+  const hasStatisticsAccess = isAdmin || Boolean(user?.es_estadistiques)
 
   return (
     <AuthContext.Provider
@@ -132,6 +134,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isAdmin,
         hasFinanceAccess,
         hasAcademiaEditAccess,
+        hasStatisticsAccess,
         isAdminImpersonating,
       }}
     >

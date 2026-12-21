@@ -195,9 +195,13 @@ func (h *Handler) ChangePassword(c *gin.Context) {
 		return
 	}
 
+	wasTemp := user.MustChangePassword
 	if err := h.Store.UpdateUsuariPassword(c.Request.Context(), userID, string(hash)); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "no s'ha pogut canviar la contrasenya"})
 		return
+	}
+	if wasTemp && h.Notifier != nil {
+		h.Notifier.NotifyOnboardingMilestone(c.Request.Context(), userID, "activated")
 	}
 
 	c.JSON(http.StatusOK, gin.H{"message": "contrasenya actualitzada correctament"})
@@ -255,6 +259,9 @@ func (h *Handler) UpdateProfile(c *gin.Context) {
 	if err := h.Store.UpdateUsuariProfile(c.Request.Context(), userID, req.Nom, req.Cognoms, req.Email, req.NotificacionsTauler); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "error actualitzant el perfil"})
 		return
+	}
+	if h.Notifier != nil {
+		h.Notifier.NotifyOnboardingMilestone(c.Request.Context(), userID, "profile_completed")
 	}
 
 	c.JSON(http.StatusOK, gin.H{"message": "perfil actualitzat correctament"})

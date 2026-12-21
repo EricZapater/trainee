@@ -8,6 +8,7 @@ export interface AdminUser {
   rol: 'atleta' | 'entrenador' | 'admin'
   es_administracio?: boolean
   es_editor_academia?: boolean
+  es_estadistiques?: boolean
   compromis_wellness?: boolean
   actiu: boolean
   idioma?: string
@@ -25,6 +26,8 @@ export interface ImpersonateResponse {
     rol: 'atleta' | 'entrenador' | 'admin'
     es_administracio?: boolean
     es_editor_academia?: boolean
+    es_estadistiques?: boolean
+    must_change_password?: boolean
     idioma?: string
     actiu: boolean
   }
@@ -52,6 +55,11 @@ export async function toggleUserAdministracio(id: string, es_administracio: bool
 
 export async function toggleUserEditorAcademia(id: string, es_editor_academia: boolean): Promise<{ message: string; es_editor_academia: boolean }> {
   const res = await api.patch<{ message: string; es_editor_academia: boolean }>(`/admin/usuaris/${id}/editor-academia`, { es_editor_academia })
+  return res.data
+}
+
+export async function toggleUserEstadistiques(id: string, es_estadistiques: boolean): Promise<{ message: string; es_estadistiques: boolean }> {
+  const res = await api.patch<{ message: string; es_estadistiques: boolean }>(`/admin/usuaris/${id}/estadistiques`, { es_estadistiques })
   return res.data
 }
 

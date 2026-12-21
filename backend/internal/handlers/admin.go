@@ -64,9 +64,11 @@ func (h *AdminHandler) Impersonate(c *gin.Context) {
 			"cognoms":            targetUser.Cognoms,
 			"email":              targetUser.Email,
 			"rol":                targetUser.Rol,
-			"es_administracio":   targetUser.EsAdministracio,
-			"es_editor_academia": targetUser.EsEditorAcademia,
-			"actiu":              targetUser.Actiu,
+			"es_administracio":     targetUser.EsAdministracio,
+			"es_editor_academia":   targetUser.EsEditorAcademia,
+			"es_estadistiques":     targetUser.EsEstadistiques,
+			"must_change_password": targetUser.MustChangePassword,
+			"actiu":                targetUser.Actiu,
 			"idioma":             targetUser.Idioma,
 		},
 	})
@@ -102,6 +104,22 @@ func (h *AdminHandler) ToggleUsuariEditorAcademia(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{"message": "permís d'editor d'Acadèmia actualitzat", "es_editor_academia": req.EsEditorAcademia})
+}
+
+func (h *AdminHandler) ToggleUsuariEstadistiques(c *gin.Context) {
+	targetID := c.Param("id")
+	var req models.ToggleUsuariEstadistiquesRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	if err := h.Store.UpdateUsuariEstadistiques(c.Request.Context(), targetID, req.EsEstadistiques); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"message": "permís d'Estadístiques actualitzat", "es_estadistiques": req.EsEstadistiques})
 }
 
 func (h *AdminHandler) ToggleUsuariCompromisWellness(c *gin.Context) {

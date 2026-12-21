@@ -15,6 +15,8 @@ type Usuari struct {
 	Rol                 string    `json:"rol"`
 	EsAdministracio     bool      `json:"es_administracio"`
 	EsEditorAcademia    bool      `json:"es_editor_academia"`
+	EsEstadistiques     bool      `json:"es_estadistiques"`
+	MustChangePassword  bool      `json:"must_change_password"`
 	CompromisWellness   bool      `json:"compromis_wellness"`
 	Actiu               bool      `json:"actiu"`
 	Idioma              string    `json:"idioma"`
@@ -30,6 +32,10 @@ type ToggleUsuariAdministracioRequest struct {
 
 type ToggleUsuariEditorAcademiaRequest struct {
 	EsEditorAcademia bool `json:"es_editor_academia"`
+}
+
+type ToggleUsuariEstadistiquesRequest struct {
+	EsEstadistiques bool `json:"es_estadistiques"`
 }
 
 type Entrenador struct {
@@ -240,15 +246,19 @@ type ChangePasswordRequest struct {
 // ============================================================
 
 type UserStatusHistory struct {
-	ID        string    `json:"id"`
-	UsuariID  string    `json:"usuari_id"`
-	Accio     string    `json:"accio"`
-	ChangedBy *string   `json:"changed_by"`
-	CreatedAt time.Time `json:"created_at"`
+	ID           string    `json:"id"`
+	UsuariID     string    `json:"usuari_id"`
+	Accio        string    `json:"accio"`
+	ChangedBy    *string   `json:"changed_by"`
+	Motiu        string    `json:"motiu"`
+	Observacions string    `json:"observacions"`
+	CreatedAt    time.Time `json:"created_at"`
 }
 
 type ToggleUserStatusRequest struct {
-	Actiu bool `json:"actiu"`
+	Actiu        bool   `json:"actiu"`
+	Motiu        string `json:"motiu"`
+	Observacions string `json:"observacions"`
 }
 
 // ============================================================
@@ -438,15 +448,16 @@ type Form struct {
 }
 
 type FormQuestion struct {
-	ID         string    `json:"id"`
-	FormID     string    `json:"form_id"`
-	Pregunta   string    `json:"pregunta"`
-	Tipus      string    `json:"tipus"` // text, textarea, number, select, boolean
-	Opcions    *string   `json:"opcions"` // JSON string for select options
-	Obligatori bool      `json:"obligatori"`
-	Ordre      int       `json:"ordre"`
-	Imatges    []string  `json:"imatges"`
-	CreatedAt  time.Time `json:"created_at"`
+	ID           string    `json:"id"`
+	FormID       string    `json:"form_id"`
+	Pregunta     string    `json:"pregunta"`
+	Tipus        string    `json:"tipus"` // text, textarea, number, select, multiselect, boolean
+	Opcions      *string   `json:"opcions"`
+	PermetAltres bool      `json:"permet_altres"`
+	Obligatori   bool      `json:"obligatori"`
+	Ordre        int       `json:"ordre"`
+	Imatges      []string  `json:"imatges"`
+	CreatedAt    time.Time `json:"created_at"`
 }
 
 type FormResponse struct {
@@ -501,12 +512,22 @@ type UpdateFormTagsRequest struct {
 }
 
 type CreateFormQuestionRequest struct {
-	Pregunta   string   `json:"pregunta" binding:"required"`
-	Tipus      string   `json:"tipus" binding:"required"`
-	Opcions    *string  `json:"opcions"`
-	Obligatori bool     `json:"obligatori"`
-	Ordre      int      `json:"ordre" binding:"required"`
-	Imatges    []string `json:"imatges"`
+	Pregunta     string   `json:"pregunta" binding:"required"`
+	Tipus        string   `json:"tipus" binding:"required"`
+	Opcions      *string  `json:"opcions"`
+	PermetAltres bool     `json:"permet_altres"`
+	Obligatori   bool     `json:"obligatori"`
+	Ordre        int      `json:"ordre" binding:"required"`
+	Imatges      []string `json:"imatges"`
+}
+
+type CreateUserFromFormResponseRequest struct {
+	Nom               string `json:"nom" binding:"required"`
+	Cognoms           string `json:"cognoms"`
+	Email             string `json:"email" binding:"required,email"`
+	EntrenadorID      string `json:"entrenador_id" binding:"required"`
+	Idioma            string `json:"idioma"`
+	CompromisWellness bool   `json:"compromis_wellness"`
 }
 
 type ReorderFormQuestionRequest struct {

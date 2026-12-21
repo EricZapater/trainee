@@ -16,9 +16,13 @@ type Store interface {
 	UpdateUsuariIdioma(ctx context.Context, id, idioma string) error
 	UpdateUsuariNotificacionsTauler(ctx context.Context, id string, notificacionsTauler bool) error
 	UpdateUsuariProfile(ctx context.Context, id, nom, cognoms, email string, notificacionsTauler *bool) error
-	ToggleUserStatus(ctx context.Context, usuariID string, actiu bool, changedBy *string) error
+	ToggleUserStatus(ctx context.Context, usuariID string, actiu bool, changedBy *string, motiu, observacions string) error
 	UpdateUsuariAdministracio(ctx context.Context, usuariID string, esAdministracio bool) error
 	UpdateUsuariEditorAcademia(ctx context.Context, usuariID string, esEditor bool) error
+	UpdateUsuariEstadistiques(ctx context.Context, usuariID string, esEstadistiques bool) error
+	SetUsuariMustChangePassword(ctx context.Context, usuariID string, mustChange bool) error
+	ClaimOnboardingMilestoneNotification(ctx context.Context, usuariID, milestone string) (bool, error)
+	ResetOnboardingMilestoneNotification(ctx context.Context, usuariID, milestone string) error
 	UpdateUsuariCompromisWellness(ctx context.Context, usuariID string, enabled bool) error
 	GetUserStatusHistory(ctx context.Context, usuariID string) ([]models.UserStatusHistory, error)
 	ForceBrevoSync(ctx context.Context, id string) error
@@ -117,11 +121,17 @@ type Store interface {
 	ReorderFormQuestions(ctx context.Context, formID string, req []models.ReorderFormQuestionRequest) error
 
 	GetFormResponses(ctx context.Context, formID string) ([]models.FormResponseWithAnswers, error)
+	GetFormResponseByID(ctx context.Context, responseID string) (*models.FormResponse, error)
+	LinkFormResponseToCreatedAtleta(ctx context.Context, responseID, atletaID, entrenadorID string) error
+	EnsureFinClientForNewAtleta(ctx context.Context, usuariID, nomFiscal, email, telefon string) error
 	UpdateResponseStatus(ctx context.Context, responseID string, estat string) error
 	UpdateFormResponseDetails(ctx context.Context, responseID string, req models.UpdateFormResponseRequest) error
 	UpdateFormAnswer(ctx context.Context, answerID string, req models.UpdateFormAnswerRequest) error
 	SubmitFormResponse(ctx context.Context, formID string, req models.SubmitFormResponseRequest, userID string) error
 	AssignFormResponseEntrenador(ctx context.Context, responseID string, entrenadorID *string) error
+
+	// Statistics
+	GetStatisticsDashboard(ctx context.Context, months int) (*models.StatisticsDashboardResponse, error)
 
 	// System Logs
 	AddSystemLog(ctx context.Context, accio, nivell, missatge string, detalls *string) error

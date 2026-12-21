@@ -3,10 +3,13 @@ package handlers
 import (
 	"context"
 	"fmt"
+	"log"
 	"net/http"
 	"net/url"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"golang.org/x/crypto/bcrypt"
 	"trainee-backend/internal/models"
 )
 
@@ -461,5 +464,113 @@ func (h *Handler) UploadFormImage(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{"urls": urls})
+}
+
+// CreateUserFromFormResponse - Crea un nou compte d'atleta a partir d'una resposta de formulari acceptada
+func (h *Handler) CreateUserFromFormResponse(c *gin.Context) {
+	responseID := c.Param("responseId")
+	var req models.CreateUserFromFormResponseRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	ctx := c.Request.Context()
+	formResp, err := h.Store.GetFormResponseByID(ctx, responseID)
+	if err != nil || formResp == nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "resposta de formulari no trobada"})
+		return
+	}
+	if formResp.AtletaID != nil && *formResp.AtletaID != "" {
+		c.JSON(http.StatusConflict, gin.H{"error": "aquesta resposta ja té un usuari creat associat"})
+		return
+	}
+
+	email := strings.ToLower(strings.TrimSpace(req.Email))
+	if existing, err := h.Store.GetUsuariByEmail(ctx, email); err == nil && existing != nil {
+		c.JSON(http.StatusConflict, gin.H{"error": "ja existeix un usuari registrat amb aquest correu electrònic"})
+		return
+	}
+
+	idioma := strings.ToUpper(strings.TrimSpace(req.Idioma))
+	if idioma != "ESP" && idioma != "ENG" {
+		idioma = "CAT"
+	}
+
+	tempPassword, err := generateRandomPassword(12)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "error generant la contrasenya temporal"})
+		return
+	}
+
+	hash, err := bcrypt.GenerateFromPassword([]byte(tempPassword), 12)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "error xifrant la contrasenya temporal"})
+		return
+	}
+
+	nom := strings.TrimSpace(req.Nom)
+	cognoms := strings.TrimSpace(req.Cognoms)
+
+	user, err := h.Store.CreateUsuari(ctx, nom, cognoms, email, string(hash), "atleta", idioma)
+	if err != nil {
+		c.JSON(http.StatusConflict, gin.H{"error": "no s'ha pogut crear l'usuari (possible email duplicat)"})
+		return
+	}
+
+	if err := h.Store.SetUsuariMustChangePassword(ctx, user.ID, true); err != nil {
+		log.Printf("[ONBOARDING] Error marcant must_change_password per %s: %v", user.ID, err)
+	}
+
+	atleta, err := h.Store.CreateAtleta(ctx, user.ID, req.EntrenadorID)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "error creant el perfil d'atleta: " + err.Error()})
+		return
+	}
+
+	if req.CompromisWellness {
+		_ = h.Store.ToggleAtletaCompromisWellness(ctx, atleta.ID, true)
+	}
+
+	_ = h.Store.LinkFormResponseToCreatedAtleta(ctx, responseID, atleta.ID, req.EntrenadorID)
+
+	telefon := ""
+	if formResp.TelefonCandidat != nil {
+		telefon = strings.TrimSpace(*formResp.TelefonCandidat)
+	}
+	nomFiscal := strings.TrimSpace(nom + " " + cognoms)
+	_ = h.Store.EnsureFinClientForNewAtleta(ctx, user.ID, nomFiscal, email, telefon)
+
+	loginURL := strings.TrimSuffix(strings.TrimSpace(h.FrontendURL), "/") + "/login"
+	if h.FrontendURL == "" {
+		loginURL = "https://pre.trainee.ericzapater.cat/login"
+	}
+
+	if h.Mailer != nil {
+		go func(toEmail, toName, pass, url, lang string) {
+			if errMail := h.Mailer.SendOnboardingWelcomeEmail(toEmail, toName, pass, url, lang); errMail != nil {
+				log.Printf("[ONBOARDING] Error enviant email de benvinguda a %s: %v", toEmail, errMail)
+			}
+		}(email, nom, tempPassword, loginURL, idioma)
+	}
+
+	var coachNom string
+	if coaches, errC := h.Store.ListEntrenadors(ctx); errC == nil {
+		for _, en := range coaches {
+			if en.ID == req.EntrenadorID {
+				coachNom = en.Nom
+				break
+			}
+		}
+	}
+
+	c.JSON(http.StatusCreated, gin.H{
+		"usuari_id":     user.ID,
+		"atleta_id":     atleta.ID,
+		"entrenador_id": req.EntrenadorID,
+		"entrenador_nom": coachNom,
+		"email":         email,
+		"message":       "Usuari creat i correu de benvinguda enviat",
+	})
 }
 

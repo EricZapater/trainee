@@ -79,3 +79,29 @@ func RequireEditorAcademia(s store.Store) gin.HandlerFunc {
 		c.Abort()
 	}
 }
+
+// RequireStatistics permet l'accés a 'admin' o a usuaris actius amb es_estadistiques = true.
+func RequireStatistics(s store.Store) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		userRole, exists := c.Get("rol")
+		if !exists {
+			c.JSON(http.StatusForbidden, gin.H{"error": "no tens permisos per accedir a Estadístiques"})
+			c.Abort()
+			return
+		}
+		uRoleStr, _ := userRole.(string)
+		if uRoleStr == "admin" {
+			c.Next()
+			return
+		}
+		uid := c.GetString("user_id")
+		if uid != "" {
+			if u, err := s.GetUsuariByID(c.Request.Context(), uid); err == nil && u != nil && u.Actiu && u.EsEstadistiques {
+				c.Next()
+				return
+			}
+		}
+		c.JSON(http.StatusForbidden, gin.H{"error": "accés restringit a administradors i usuaris amb permís d'Estadístiques"})
+		c.Abort()
+	}
+}

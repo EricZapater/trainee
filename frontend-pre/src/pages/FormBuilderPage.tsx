@@ -57,8 +57,9 @@ export const FormBuilderPage: React.FC = () => {
   const [questionModalOpen, setQuestionModalOpen] = useState(false)
   const [editingQuestion, setEditingQuestion] = useState<FormQuestion | null>(null)
   const [qPregunta, setQPregunta] = useState('')
-  const [qTipus, setQTipus] = useState<'text' | 'textarea' | 'number' | 'select' | 'boolean'>('text')
+  const [qTipus, setQTipus] = useState<'text' | 'textarea' | 'number' | 'select' | 'multiselect' | 'boolean'>('text')
   const [qOpcions, setQOpcions] = useState('')
+  const [qPermetAltres, setQPermetAltres] = useState(false)
   const [qObligatori, setQObligatori] = useState(true)
   const [savingQuestion, setSavingQuestion] = useState(false)
 
@@ -143,6 +144,7 @@ export const FormBuilderPage: React.FC = () => {
     setQPregunta('')
     setQTipus('text')
     setQOpcions('')
+    setQPermetAltres(false)
     setQObligatori(true)
     setQuestionModalOpen(true)
   }
@@ -153,6 +155,7 @@ export const FormBuilderPage: React.FC = () => {
     setQPregunta(q.pregunta)
     setQTipus(q.tipus)
     setQOpcions(q.opcions || '')
+    setQPermetAltres(Boolean(q.permet_altres))
     setQObligatori(q.obligatori)
     setQuestionModalOpen(true)
   }
@@ -161,6 +164,7 @@ export const FormBuilderPage: React.FC = () => {
     e.preventDefault()
     if (!form || !qPregunta.trim()) return
 
+    const isChoiceType = qTipus === 'select' || qTipus === 'multiselect'
     setSavingQuestion(true)
     try {
       if (editingQuestion) {
@@ -168,7 +172,8 @@ export const FormBuilderPage: React.FC = () => {
         await updateFormQuestion(form.id, editingQuestion.id, {
           pregunta: qPregunta.trim(),
           tipus: qTipus,
-          opcions: qTipus === 'select' ? qOpcions.trim() : null,
+          opcions: isChoiceType ? qOpcions.trim() : null,
+          permet_altres: isChoiceType ? qPermetAltres : false,
           obligatori: qObligatori,
           ordre: editingQuestion.ordre,
           imatges: editingQuestion.imatges || []
@@ -180,7 +185,8 @@ export const FormBuilderPage: React.FC = () => {
         await addFormQuestion(form.id, {
           pregunta: qPregunta.trim(),
           tipus: qTipus,
-          opcions: qTipus === 'select' ? qOpcions.trim() : null,
+          opcions: isChoiceType ? qOpcions.trim() : null,
+          permet_altres: isChoiceType ? qPermetAltres : false,
           obligatori: qObligatori,
           ordre: newOrdre,
           imatges: []
@@ -489,18 +495,24 @@ export const FormBuilderPage: React.FC = () => {
                       )}
                     </div>
 
-                    <div className="flex items-center gap-3 text-xs text-text-muted">
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-text-muted">
                       <span className="font-semibold text-brand-600">
                         {q.tipus === 'text' && 'Text curt'}
                         {q.tipus === 'textarea' && 'Text llarg (Paràgraf)'}
                         {q.tipus === 'number' && 'Número'}
-                        {q.tipus === 'select' && 'Desplegable amb opcions'}
+                        {q.tipus === 'select' && 'Desplegable (opció única)'}
+                        {q.tipus === 'multiselect' && 'Selecció múltiple (vàries opcions)'}
                         {q.tipus === 'boolean' && 'Sí / No (Booleà)'}
                       </span>
 
-                      {q.tipus === 'select' && q.opcions && (
+                      {(q.tipus === 'select' || q.tipus === 'multiselect') && q.opcions && (
                         <span className="text-text-muted truncate max-w-xs">
                           Opcions: {q.opcions}
+                        </span>
+                      )}
+                      {(q.tipus === 'select' || q.tipus === 'multiselect') && q.permet_altres && (
+                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-bold">
+                          + Altres (obligatori)
                         </span>
                       )}
                     </div>
@@ -593,27 +605,45 @@ export const FormBuilderPage: React.FC = () => {
                   <option value="text">Text curt (una línia)</option>
                   <option value="textarea">Text llarg (paràgraf)</option>
                   <option value="number">Número (enter o decimal)</option>
-                  <option value="select">Desplegable (llista d'opcions)</option>
+                  <option value="select">Desplegable (una sola opció)</option>
+                  <option value="multiselect">Selecció múltiple (vàries opcions)</option>
                   <option value="boolean">Sí / No (Casella de verificació)</option>
                 </select>
               </div>
 
-              {qTipus === 'select' && (
-                <div>
-                  <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
-                    Opcions del Desplegable (separades per comes) *
+              {(qTipus === 'select' || qTipus === 'multiselect') && (
+                <div className="space-y-3">
+                  <div>
+                    <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
+                      Opcions (separades per comes) *
+                    </label>
+                    <textarea
+                      rows={2}
+                      required
+                      placeholder="Matí, Tarda, Vespre, Flexible"
+                      value={qOpcions}
+                      onChange={e => setQOpcions(e.target.value)}
+                      className="w-full bg-bg-surface border border-border rounded-xl px-3.5 py-2 text-text-primary placeholder-text-muted focus:outline-none focus:border-brand-500 text-sm"
+                    />
+                    <p className="text-[11px] text-text-muted mt-1">
+                      Escriu les opcions separades per comes, ex: "Instagram, YouTube, Amic, Club".
+                    </p>
+                  </div>
+
+                  <label className="flex items-start gap-2.5 cursor-pointer select-none p-3 rounded-xl bg-amber-50/70 border border-amber-200">
+                    <input
+                      type="checkbox"
+                      checked={qPermetAltres}
+                      onChange={e => setQPermetAltres(e.target.checked)}
+                      className="w-4 h-4 mt-0.5 text-amber-600 rounded border-amber-300 focus:ring-0"
+                    />
+                    <div>
+                      <span className="text-xs font-bold text-amber-900">Habilitar opció «Altres» (amb text obligatori)</span>
+                      <p className="text-[11px] text-amber-800/80">
+                        Si el candidat marca «Altres», s'obrirà un camp de text obligatori per especificar la resposta.
+                      </p>
+                    </div>
                   </label>
-                  <textarea
-                    rows={2}
-                    required
-                    placeholder="Matí, Tarda, Vespre, Flexible"
-                    value={qOpcions}
-                    onChange={e => setQOpcions(e.target.value)}
-                    className="w-full bg-bg-surface border border-border rounded-xl px-3.5 py-2 text-text-primary placeholder-text-muted focus:outline-none focus:border-brand-500 text-sm"
-                  />
-                  <p className="text-[11px] text-text-muted mt-1">
-                    Escriu les opcions separades per comes, ex: "Trail, Asfalt, Pista, Ultratrail".
-                  </p>
                 </div>
               )}
 

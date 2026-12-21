@@ -264,6 +264,83 @@ func (h *MissatgesHandler) NotifyAcademiaLessonCompleted(ctx context.Context, ll
 	}(llicoID, athleteUserID)
 }
 
+func (h *MissatgesHandler) NotifyOnboardingMilestone(ctx context.Context, athleteUserID, milestone string) {
+	if h == nil || h.Store == nil || athleteUserID == "" || milestone == "" {
+		return
+	}
+
+	go func(uid, step string) {
+		bgCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+
+		usr, errU := h.Store.GetUsuariByID(bgCtx, uid)
+		if errU != nil || usr == nil || !usr.Actiu || usr.Rol == "entrenador" {
+			return
+		}
+
+		atleta, errA := h.Store.GetAtletaByUsuariID(bgCtx, uid)
+		if errA != nil || atleta == nil || atleta.EntrenadorID == "" {
+			return
+		}
+
+		coach, errC := h.Store.GetUsuariByEntrenadorID(bgCtx, atleta.EntrenadorID)
+		if errC != nil || coach == nil || !coach.Actiu {
+			return
+		}
+
+		claimed, errClaim := h.Store.ClaimOnboardingMilestoneNotification(bgCtx, uid, step)
+		if errClaim != nil || !claimed {
+			return
+		}
+
+		athleteName := strings.TrimSpace(usr.Nom + " " + usr.Cognoms)
+		if athleteName == "" {
+			athleteName = "Un nou atleta"
+		}
+
+		var title, cos string
+		switch step {
+		case "activated":
+			title = fmt.Sprintf("🚀 Nou atleta activat · %s", athleteName)
+			cos = fmt.Sprintf("🚀 Nou atleta activat\n%s ha iniciat sessió per primera vegada i ja ha canviat la seva contrasenya temporal.", athleteName)
+		case "profile_completed":
+			title = fmt.Sprintf("📋 Perfil completat · %s", athleteName)
+			cos = fmt.Sprintf("📋 Dades de perfil i facturació completades\n%s ja ha omplert les seves dades de perfil / facturació.", athleteName)
+		default:
+			_ = h.Store.ResetOnboardingMilestoneNotification(bgCtx, uid, step)
+			return
+		}
+
+		if coach.ID == uid {
+			relURL := "/atletes"
+			actionURL := relURL
+			if h.FrontendURL != "" {
+				actionURL = h.FrontendURL + relURL
+			}
+			if h.Mailer != nil && coach.Email != "" {
+				toName := strings.TrimSpace(coach.Nom + " " + coach.Cognoms)
+				_ = h.Mailer.SendInternalMessageNotification(coach.Email, toName, athleteName, truncateRunes(cos, 240), actionURL, coach.Idioma)
+			}
+			if h.Push != nil {
+				h.Push.NotifyUser(coach.ID, webpush.PushPayload{
+					Title: title,
+					Body:  truncateRunes(cos, 240),
+					URL:   relURL,
+					Tag:   "onboarding-" + step + "-" + uid,
+				})
+			}
+			return
+		}
+
+		if _, err := h.SendAndNotifyMessage(bgCtx, uid, coach.ID, cos, "normal", "onboarding_"+step, nil, nil, ""); err != nil {
+			_ = h.Store.ResetOnboardingMilestoneNotification(bgCtx, uid, step)
+			log.Printf("[ONBOARDING NOTIFY] Error enviant notificació (%s) a l'entrenador %s per l'atleta %s: %v", step, coach.ID, uid, err)
+			return
+		}
+		log.Printf("[ONBOARDING NOTIFY] Fita '%s' notificada a l'entrenador %s per l'atleta %s", step, coach.ID, uid)
+	}(athleteUserID, milestone)
+}
+
 func (h *MissatgesHandler) SearchUsers(c *gin.Context) {
 	uid := c.GetString("user_id")
 	q := c.Query("q")

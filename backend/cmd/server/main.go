@@ -122,7 +122,9 @@ func main() {
 	clubSortidesHandler.Notifier = missatgesHandler
 	clubCarpoolHandler.Notifier = missatgesHandler
 	academiaHandler.Notifier = missatgesHandler
+	financesHandler.Notifier = missatgesHandler
 	h.Notifier = missatgesHandler
+	statisticsHandler := handlers.NewStatisticsHandler(s)
 
 	if cfg.Env == "production" {
 		gin.SetMode(gin.ReleaseMode)
@@ -301,6 +303,7 @@ func main() {
 		entrenadorRoutes.PUT("/responses/:responseId/status", h.UpdateResponseStatus)
 		entrenadorRoutes.PUT("/responses/:responseId", h.UpdateFormResponseDetails)
 		entrenadorRoutes.PUT("/responses/:responseId/assign", h.AssignFormResponseEntrenador)
+		entrenadorRoutes.POST("/responses/:responseId/create-user", h.CreateUserFromFormResponse)
 		entrenadorRoutes.PUT("/answers/:answerId", h.UpdateFormAnswer)
 
 		// Settings
@@ -326,6 +329,7 @@ func main() {
 		adminRoutes.GET("/usuaris", adminHandler.GetUsuaris)
 		adminRoutes.PATCH("/usuaris/:id/administracio", adminHandler.ToggleUsuariAdministracio)
 		adminRoutes.PATCH("/usuaris/:id/editor-academia", adminHandler.ToggleUsuariEditorAcademia)
+		adminRoutes.PATCH("/usuaris/:id/estadistiques", adminHandler.ToggleUsuariEstadistiques)
 		adminRoutes.PATCH("/usuaris/:id/compromis-wellness", adminHandler.ToggleUsuariCompromisWellness)
 		adminRoutes.POST("/impersonate/:id", adminHandler.Impersonate)
 		adminRoutes.POST("/usuaris/:id/reset-password", adminHandler.ResetPassword)
@@ -334,6 +338,13 @@ func main() {
 		adminRoutes.POST("/forms/facturacio-sync/aplicar", adminHandler.ApplyBillingFormSync)
 		adminRoutes.GET("/r2-storage", adminHandler.GetR2StorageStats)
 		adminRoutes.DELETE("/r2-storage/object", adminHandler.DeleteR2StorageObject)
+	}
+
+	// Mòdul d'Estadístiques (Protegit: Admin o usuari amb es_estadistiques=true)
+	statisticsRoutes := api.Group("/estadistiques")
+	statisticsRoutes.Use(middleware.JWTAuth(cfg.JWTSecret), middleware.RequireConsent(s, "v1.0"), middleware.RequireStatistics(s))
+	{
+		statisticsRoutes.GET("/dashboard", statisticsHandler.GetDashboard)
 	}
 
 	// Mòdul d'Administració i Finances (Protegit: Admin o Entrenador amb es_administracio=true)

@@ -134,8 +134,13 @@ export async function toggleAtletaCompromisWellness(id: string, compromis_wellne
   return res.data
 }
 
-export async function toggleAtletaStatus(id: string, actiu: boolean): Promise<void> {
-  await api.patch(`/entrenador/atletes/${id}/status`, { actiu })
+export async function toggleAtletaStatus(
+  id: string,
+  actiu: boolean,
+  motiu?: string,
+  observacions?: string
+): Promise<void> {
+  await api.patch(`/entrenador/atletes/${id}/status`, { actiu, motiu, observacions })
 }
 
 export async function getAtletaStatusHistory(id: string): Promise<UserStatusHistory[]> {

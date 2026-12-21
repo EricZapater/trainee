@@ -16,7 +16,8 @@ import {
   Eye, 
   Check, 
   X,
-  XCircle
+  XCircle,
+  UserPlus
 } from 'lucide-react'
 import { 
   getFormResponses, 
@@ -24,9 +25,11 @@ import {
   updateResponseStatus, 
   updateFormResponseDetails, 
   assignFormResponse, 
+  createUserFromFormResponse,
   type FormResponseWithAnswers, 
   type FormWithQuestions 
 } from '../api/forms'
+import { getEntrenadorsList } from '../api/entrenador'
 import { useAuth } from '../context/AuthContext'
 
 export const FormResponsesPage: React.FC = () => {
@@ -48,6 +51,19 @@ export const FormResponsesPage: React.FC = () => {
   const [commentText, setCommentText] = useState('')
   const [savingComment, setSavingComment] = useState(false)
 
+  // Coaches list + Create User on Accept modal
+  const [coaches, setCoaches] = useState<{ id: string; nom: string }[]>([])
+  const [acceptModalResp, setAcceptModalResp] = useState<FormResponseWithAnswers | null>(null)
+  const [wantCreateUser, setWantCreateUser] = useState<'si' | 'no'>('si')
+  const [newUserNom, setNewUserNom] = useState('')
+  const [newUserCognoms, setNewUserCognoms] = useState('')
+  const [newUserEmail, setNewUserEmail] = useState('')
+  const [newUserCoachId, setNewUserCoachId] = useState('')
+  const [newUserIdioma, setNewUserIdioma] = useState<'CAT' | 'ESP' | 'ENG'>('CAT')
+  const [newUserWellness, setNewUserWellness] = useState(false)
+  const [creatingUser, setCreatingUser] = useState(false)
+  const [createUserError, setCreateUserError] = useState('')
+
   const showToast = (message: string, type: 'success' | 'error' = 'success') => {
     setToast({ message, type })
     setTimeout(() => setToast(null), 3500)
@@ -57,12 +73,14 @@ export const FormResponsesPage: React.FC = () => {
     if (!id) return
     setLoading(true)
     try {
-      const [formData, responsesData] = await Promise.all([
+      const [formData, responsesData, coachesData] = await Promise.all([
         getFormDetails(id),
-        getFormResponses(id)
+        getFormResponses(id),
+        getEntrenadorsList().catch(() => [])
       ])
       setForm(formData)
       setResponses(responsesData)
+      setCoaches(coachesData)
     } catch {
       showToast('Error en carregar les respostes del formulari', 'error')
     } finally {
@@ -74,16 +92,96 @@ export const FormResponsesPage: React.FC = () => {
     loadData()
   }, [loadData])
 
+  const openAcceptCreateUserModal = (r: FormResponseWithAnswers) => {
+    const parts = (r.nom_candidat || '').trim().split(/\s+/)
+    const first = parts[0] || ''
+    const rest = parts.slice(1).join(' ')
+    setAcceptModalResp(r)
+    setWantCreateUser('si')
+    setNewUserNom(first)
+    setNewUserCognoms(rest)
+    setNewUserEmail(r.email_candidat || '')
+    setNewUserCoachId(r.entrenador_id || coaches[0]?.id || '')
+    setNewUserIdioma('CAT')
+    setNewUserWellness(false)
+    setCreateUserError('')
+  }
+
   const handleStatusChange = async (responseId: string, newStatus: string) => {
     try {
       await updateResponseStatus(responseId, newStatus)
+      const target = responses.find(r => r.id === responseId)
       setResponses(prev => prev.map(r => r.id === responseId ? { ...r, estat: newStatus as any } : r))
       if (selectedResponse?.id === responseId) {
         setSelectedResponse(prev => prev ? { ...prev, estat: newStatus as any } : null)
       }
       showToast('Estat actualitzat correctament')
+
+      if (newStatus === 'acceptat' && target && !target.atleta_id) {
+        openAcceptCreateUserModal({ ...target, estat: 'acceptat' })
+      }
     } catch {
       showToast('Error en actualitzar l\'estat', 'error')
+    }
+  }
+
+  const handleSubmitCreateUser = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!acceptModalResp) return
+    if (wantCreateUser === 'no') {
+      setAcceptModalResp(null)
+      return
+    }
+    if (!newUserNom.trim() || !newUserEmail.trim() || !newUserCoachId) {
+      setCreateUserError('Omple el nom, el correu electrònic i selecciona un entrenador.')
+      return
+    }
+
+    setCreatingUser(true)
+    setCreateUserError('')
+    try {
+      const res = await createUserFromFormResponse(acceptModalResp.id, {
+        nom: newUserNom.trim(),
+        cognoms: newUserCognoms.trim(),
+        email: newUserEmail.trim().toLowerCase(),
+        entrenador_id: newUserCoachId,
+        idioma: newUserIdioma,
+        compromis_wellness: newUserWellness
+      })
+      setResponses(prev =>
+        prev.map(item =>
+          item.id === acceptModalResp.id
+            ? {
+                ...item,
+                estat: 'acceptat',
+                atleta_id: res.atleta_id,
+                atleta_nom: `${newUserNom.trim()} ${newUserCognoms.trim()}`.trim(),
+                entrenador_id: res.entrenador_id,
+                entrenador_nom: res.entrenador_nom || item.entrenador_nom
+              }
+            : item
+        )
+      )
+      if (selectedResponse?.id === acceptModalResp.id) {
+        setSelectedResponse(prev =>
+          prev
+            ? {
+                ...prev,
+                estat: 'acceptat',
+                atleta_id: res.atleta_id,
+                atleta_nom: `${newUserNom.trim()} ${newUserCognoms.trim()}`.trim(),
+                entrenador_id: res.entrenador_id,
+                entrenador_nom: res.entrenador_nom || prev.entrenador_nom
+              }
+            : null
+        )
+      }
+      setAcceptModalResp(null)
+      showToast(`Usuari creat per a ${res.email}! S'ha enviat el correu amb contrasenya temporal.`)
+    } catch (err: any) {
+      setCreateUserError(err.response?.data?.error || 'No s’ha pogut crear l’usuari.')
+    } finally {
+      setCreatingUser(false)
     }
   }
 
@@ -367,7 +465,14 @@ export const FormResponsesPage: React.FC = () => {
                     </td>
 
                     <td className="py-3 px-4">
-                      <div className="font-bold text-text-primary">{r.nom_candidat}</div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-bold text-text-primary">{r.nom_candidat}</span>
+                        {r.atleta_id && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-extrabold">
+                            <CheckCircle2 className="w-3 h-3" /> Usuari creat
+                          </span>
+                        )}
+                      </div>
                       {r.comentari && (
                         <div className="text-[11px] text-brand-600 italic mt-0.5 line-clamp-1">
                           Nota: {r.comentari}
@@ -458,6 +563,17 @@ export const FormResponsesPage: React.FC = () => {
                             className="px-2.5 py-1 text-xs text-brand-600 hover:bg-brand-50 rounded-lg transition font-semibold"
                           >
                             Assignar-me
+                          </button>
+                        )}
+
+                        {r.estat === 'acceptat' && !r.atleta_id && (
+                          <button
+                            onClick={() => openAcceptCreateUserModal(r)}
+                            className="px-2.5 py-1 text-xs bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition font-bold inline-flex items-center gap-1"
+                            title="Crear usuari a TrainEE"
+                          >
+                            <UserPlus className="w-3.5 h-3.5" />
+                            <span>Crear usuari</span>
                           </button>
                         )}
 
@@ -573,6 +689,25 @@ export const FormResponsesPage: React.FC = () => {
                                 <XCircle className="w-3.5 h-3.5" /> No
                               </span>
                             )
+                          ) : q.tipus === 'multiselect' ? (
+                            <div className="flex flex-wrap gap-1.5 pt-0.5">
+                              {ans.valor
+                                .split(',')
+                                .map(s => s.trim())
+                                .filter(Boolean)
+                                .map((tag, i) => (
+                                  <span
+                                    key={i}
+                                    className={`px-2 py-0.5 rounded-full text-[11px] font-bold border ${
+                                      tag.toLowerCase().startsWith('altres:')
+                                        ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                        : 'bg-brand-50 text-brand-700 border-brand-200'
+                                    }`}
+                                  >
+                                    {tag}
+                                  </span>
+                                ))}
+                            </div>
                           ) : (
                             <span className="whitespace-pre-line text-text-primary">{ans.valor}</span>
                           )
@@ -633,6 +768,157 @@ export const FormResponsesPage: React.FC = () => {
                 Tancar
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Acceptat -> Crear usuari nou a TrainEE */}
+      {acceptModalResp && (
+        <div className="fixed inset-0 z-[90] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm animate-fade-in">
+          <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden">
+            <div className="p-5 border-b border-slate-200 flex items-start justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 border border-emerald-200 flex items-center justify-center shrink-0">
+                  <UserPlus className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-black text-slate-900">Candidatura acceptada!</h3>
+                  <p className="text-xs text-slate-600 mt-0.5">
+                    Has marcat <strong>{acceptModalResp.nom_candidat}</strong> com a acceptat.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAcceptModalResp(null)}
+                className="text-slate-400 hover:text-slate-700 p-1 rounded-lg"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmitCreateUser} className="p-5 space-y-4">
+              {createUserError && (
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{createUserError}</span>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                  Vols crear l'usuari ara a TrainEE?
+                </label>
+                <select
+                  value={wantCreateUser}
+                  onChange={e => setWantCreateUser(e.target.value as 'si' | 'no')}
+                  className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-bold text-slate-900 focus:outline-none focus:border-brand-500"
+                >
+                  <option value="si">Sí, crear usuari i enviar correu amb contrasenya temporal</option>
+                  <option value="no">No, només mantenir l'estat com a Acceptat</option>
+                </select>
+              </div>
+
+              {wantCreateUser === 'si' && (
+                <div className="space-y-3 pt-2 border-t border-slate-100">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-600 mb-1">Nom *</label>
+                      <input
+                        type="text"
+                        required
+                        value={newUserNom}
+                        onChange={e => setNewUserNom(e.target.value)}
+                        className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-brand-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-600 mb-1">Cognoms</label>
+                      <input
+                        type="text"
+                        value={newUserCognoms}
+                        onChange={e => setNewUserCognoms(e.target.value)}
+                        className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-brand-500"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-600 mb-1">Correu electrònic *</label>
+                    <input
+                      type="email"
+                      required
+                      value={newUserEmail}
+                      onChange={e => setNewUserEmail(e.target.value)}
+                      className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-brand-500"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-600 mb-1">Entrenador assignat *</label>
+                      <select
+                        required
+                        value={newUserCoachId}
+                        onChange={e => setNewUserCoachId(e.target.value)}
+                        className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-sm font-semibold focus:outline-none focus:border-brand-500"
+                      >
+                        <option value="">Selecciona entrenador...</option>
+                        {coaches.map(c => (
+                          <option key={c.id} value={c.id}>
+                            {c.nom}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-600 mb-1">Idioma del correu *</label>
+                      <select
+                        value={newUserIdioma}
+                        onChange={e => setNewUserIdioma(e.target.value as 'CAT' | 'ESP' | 'ENG')}
+                        className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-sm font-semibold focus:outline-none focus:border-brand-500"
+                      >
+                        <option value="CAT">Català (CAT)</option>
+                        <option value="ESP">Castellano (ESP)</option>
+                        <option value="ENG">English (ENG)</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <label className="flex items-center gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={newUserWellness}
+                      onChange={e => setNewUserWellness(e.target.checked)}
+                      className="w-4 h-4 text-brand-500 rounded border-slate-300"
+                    />
+                    <span className="text-xs font-bold text-slate-700">Activar compromís Wellness</span>
+                  </label>
+
+                  <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-2.5 leading-snug">
+                    Es generarà una contrasenya temporal i s'enviarà per correu electrònic. Quan l'usuari entri per primera vegada haurà de canviar-la obligatòriament i rebràs un missatge intern automàtic quan s'activi i quan ompli el seu perfil/facturació.
+                  </p>
+                </div>
+              )}
+
+              <div className="flex justify-end gap-2 pt-3 border-t border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => setAcceptModalResp(null)}
+                  className="px-4 py-2 rounded-xl text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 transition"
+                >
+                  Cancel·lar
+                </button>
+                <button
+                  type="submit"
+                  disabled={creatingUser}
+                  className="px-5 py-2 rounded-xl text-xs font-extrabold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 inline-flex items-center gap-1.5 shadow-sm transition"
+                >
+                  {creatingUser && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>{wantCreateUser === 'si' ? 'Crear usuari i enviar correu' : 'Guardar i tancar'}</span>
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

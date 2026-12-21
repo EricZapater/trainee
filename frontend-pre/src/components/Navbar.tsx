@@ -46,7 +46,7 @@ import {
 import { getUnreadMessagesCount } from '../api/missatges'
 
 export const Navbar: React.FC = () => {
-  const { user, isAuthenticated, isEntrenador, isAtleta, isAdmin, hasFinanceAccess, hasAcademiaEditAccess, logout } = useAuth()
+  const { user, isAuthenticated, isEntrenador, isAtleta, isAdmin, hasFinanceAccess, hasAcademiaEditAccess, hasStatisticsAccess, logout } = useAuth()
   const [mobileOpen, setMobileOpen] = useState(false)
   const [openDropdown, setOpenDropdown] = useState<string | null>(null)
   const [unreadMessages, setUnreadMessages] = useState<number>(0)
@@ -108,7 +108,7 @@ export const Navbar: React.FC = () => {
   const clubPaths = ['/club/sortides', '/club/sortides/gestio', '/club/camps', '/club/camps/gestio', '/club/externs', '/club/cotxes', '/team-races', '/anuncis', '/material', '/feedback']
   const planningPaths = ['/planning', '/competicions/entrenador', '/tests', '/weeks']
   const coachPaths = ['/dashboard', '/atletes', '/nutricio', '/entrenador/forms', '/forms']
-  const adminPaths = ['/admin', '/admin/sync-facturacio', '/admin/r2-storage', '/activitats', '/forms', '/settings', '/logs']
+  const adminPaths = ['/admin', '/admin/sync-facturacio', '/admin/r2-storage', '/estadistiques', '/activitats', '/forms', '/settings', '/logs']
   const financePaths = ['/finances']
 
   const financeSubmenu = [
@@ -743,6 +743,19 @@ export const Navbar: React.FC = () => {
                   </Link>
 
                   <Link
+                    to="/estadistiques"
+                    className={`px-3 py-2.5 rounded-xl flex items-center gap-2.5 transition-colors ${
+                      isActive('/estadistiques') ? 'bg-indigo-50 text-indigo-700 font-bold' : 'text-text-secondary hover:bg-bg-hover hover:text-text-primary'
+                    }`}
+                  >
+                    <BarChart3 className="w-4 h-4 text-indigo-600" />
+                    <div>
+                      <p className="font-bold text-text-primary leading-tight">Estadístiques</p>
+                      <p className="text-[11px] text-text-muted">Onboarding, retenció, baixes i MRR</p>
+                    </div>
+                  </Link>
+
+                  <Link
                     to="/settings"
                     className={`px-3 py-2.5 rounded-xl flex items-center gap-2.5 transition-colors ${
                       isActive('/settings') ? 'bg-purple-50 text-purple-700 font-bold' : 'text-text-secondary hover:bg-bg-hover hover:text-text-primary'
@@ -775,6 +788,20 @@ export const Navbar: React.FC = () => {
 
         {/* User Profile & Actions */}
         <div className="hidden lg:flex items-center gap-2">
+          {hasStatisticsAccess && !isAdmin && (
+            <Link
+              to="/estadistiques"
+              title="Estadístiques"
+              className={`px-2.5 py-2 rounded-xl transition-colors inline-flex items-center gap-1.5 text-xs font-bold ${
+                isActive('/estadistiques')
+                  ? 'bg-indigo-50 text-indigo-700'
+                  : 'text-text-secondary hover:text-indigo-600 hover:bg-indigo-50'
+              }`}
+            >
+              <BarChart3 className="w-4 h-4" />
+              <span className="hidden xl:inline">Estadístiques</span>
+            </Link>
+          )}
           <Link
             to="/missatges"
             title="Missatgeria Interna"
@@ -1134,6 +1161,21 @@ export const Navbar: React.FC = () => {
             </div>
           )}
 
+          {/* Estadístiques (mòbil per no-admin amb permís) */}
+          {hasStatisticsAccess && !isAdmin && (
+            <div className="space-y-1 pt-2 border-t border-border">
+              <Link
+                to="/estadistiques"
+                onClick={() => setMobileOpen(false)}
+                className={`px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-2.5 transition-colors ${
+                  isActive('/estadistiques') ? 'bg-indigo-100 text-indigo-800' : 'text-text-secondary hover:bg-bg-hover'
+                }`}
+              >
+                <BarChart3 className="w-4 h-4 text-indigo-600" /> Estadístiques
+              </Link>
+            </div>
+          )}
+
           {/* Section: Administració i Finances (Si té permís) */}
           {hasFinanceAccess && (
             <div className="space-y-1 pt-2 border-t border-border">
@@ -1209,6 +1251,14 @@ export const Navbar: React.FC = () => {
                 }`}
               >
                 <HardDrive className="w-4 h-4 text-orange-500" /> Monitor d'Emmagatzematge
+              </Link>
+              <Link
+                to="/estadistiques"
+                className={`px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-2.5 transition-colors ${
+                  isActive('/estadistiques') ? 'bg-indigo-100 text-indigo-800' : 'text-text-secondary hover:bg-bg-hover'
+                }`}
+              >
+                <BarChart3 className="w-4 h-4 text-indigo-600" /> Estadístiques
               </Link>
               <Link
                 to="/settings"

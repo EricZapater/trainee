@@ -22,6 +22,7 @@ type FinancesHandler struct {
 	Store    store.Store
 	Uploader *uploader.Uploader
 	Mail     mailer.Mailer
+	Notifier *MissatgesHandler
 }
 
 func NewFinancesHandler(s store.Store, u *uploader.Uploader, m mailer.Mailer) *FinancesHandler {
@@ -645,6 +646,9 @@ func (h *FinancesHandler) UpdateMyFacturacio(c *gin.Context) {
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
+	}
+	if h.Notifier != nil {
+		h.Notifier.NotifyOnboardingMilestone(c.Request.Context(), userID, "profile_completed")
 	}
 	c.JSON(http.StatusOK, client)
 }

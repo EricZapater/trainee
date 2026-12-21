@@ -42,6 +42,8 @@ import { ClubTrainingCampsManagerPage } from './pages/ClubTrainingCampsManagerPa
 import { ClubExternsCrmPage } from './pages/ClubExternsCrmPage'
 import { ClubCarpoolHubPage } from './pages/ClubCarpoolHubPage'
 import { MissatgesPage } from './pages/MissatgesPage'
+import { StatisticsPage } from './pages/StatisticsPage'
+import { ForceChangePasswordModal } from './components/ForceChangePasswordModal'
 import { AlertTriangle, Undo2 } from 'lucide-react'
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -59,7 +61,20 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) =
     return <Navigate to="/login" replace />
   }
 
-  return <>{children}</>
+  return (
+    <>
+      <ForceChangePasswordModal />
+      {children}
+    </>
+  )
+}
+
+const StatisticsRoute: React.FC = () => {
+  const { hasStatisticsAccess } = useAuth()
+  if (!hasStatisticsAccess) {
+    return <Navigate to="/" replace />
+  }
+  return <StatisticsPage />
 }
 
 const ImpersonationBanner: React.FC = () => {
@@ -495,6 +510,14 @@ const AppContent: React.FC = () => {
             element={
               <ProtectedRoute>
                 <MissatgesPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/estadistiques"
+            element={
+              <ProtectedRoute>
+                <StatisticsRoute />
               </ProtectedRoute>
             }
           />

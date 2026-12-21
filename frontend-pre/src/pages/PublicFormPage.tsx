@@ -9,6 +9,7 @@ import {
 } from 'lucide-react'
 import { getPublicForm, submitFormResponse, type FormWithQuestions } from '../api/forms'
 import { useAuth } from '../context/AuthContext'
+import { FormChoiceField, validateChoiceQuestion } from '../components/FormChoiceField'
 
 export const PublicFormPage: React.FC = () => {
   const { id } = useParams<{ id: string }>()
@@ -79,9 +80,15 @@ export const PublicFormPage: React.FC = () => {
       return
     }
 
-    // Check required questions
+    // Check required questions and mandatory "Altres" text
     for (const q of form.questions) {
-      if (q.obligatori) {
+      if (q.tipus === 'select' || q.tipus === 'multiselect') {
+        const errChoice = validateChoiceQuestion(q, answers[q.id])
+        if (errChoice) {
+          setSubmitError(errChoice)
+          return
+        }
+      } else if (q.obligatori) {
         const val = answers[q.id]
         if (val === undefined || val === null || val === '') {
           setSubmitError(`La pregunta "${q.pregunta}" és obligatòria.`)
@@ -253,7 +260,6 @@ export const PublicFormPage: React.FC = () => {
             </h3>
 
             {form.questions.map((q, idx) => {
-              const opts = q.tipus === 'select' && q.opcions ? q.opcions.split(',').map(s => s.trim()).filter(Boolean) : []
               return (
                 <div key={q.id} className="space-y-1.5">
                   <div className="flex items-baseline justify-between gap-2">
@@ -298,20 +304,13 @@ export const PublicFormPage: React.FC = () => {
                     />
                   )}
 
-                  {q.tipus === 'select' && (
-                    <select
-                      required={q.obligatori}
-                      value={answers[q.id] || ''}
-                      onChange={e => handleAnswerChange(q.id, e.target.value)}
-                      className="w-full bg-bg-surface border border-border rounded-xl px-4 py-2.5 text-text-primary focus:outline-none focus:border-brand-500 text-sm font-semibold"
-                    >
-                      <option value="">Selecciona una opció...</option>
-                      {opts.map((opt, i) => (
-                        <option key={i} value={opt}>
-                          {opt}
-                        </option>
-                      ))}
-                    </select>
+                  {(q.tipus === 'select' || q.tipus === 'multiselect') && (
+                    <FormChoiceField
+                      question={q}
+                      value={String(answers[q.id] || '')}
+                      onChange={val => handleAnswerChange(q.id, val)}
+                      accent="brand"
+                    />
                   )}
 
                   {q.tipus === 'boolean' && (

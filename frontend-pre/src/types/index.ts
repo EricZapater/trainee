@@ -6,6 +6,8 @@ export interface Usuari {
   rol: 'atleta' | 'entrenador' | 'admin'
   es_administracio?: boolean
   es_editor_academia?: boolean
+  es_estadistiques?: boolean
+  must_change_password?: boolean
   actiu: boolean
   idioma?: string
   notificacions_tauler?: boolean
@@ -195,6 +197,8 @@ export interface UserStatusHistory {
   usuari_id: string
   accio: 'activate' | 'deactivate'
   changed_by: string | null
+  motiu?: string
+  observacions?: string
   created_at: string
 }
 

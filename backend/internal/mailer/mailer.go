@@ -110,6 +110,7 @@ type Mailer interface {
 	SendPolitePaymentReminder(atletaEmail, atletaNom, numFactura, concepte string, totalFactura, importPendent float64, dataVenciment, ibanEmpresa, nomComercial, idioma string) error
 	SendClubSortidaConfirmation(toEmail, toName, sortidaTitol, dataHoraLabel, puntTrobada, googleMapsURL, modalitatNom, transportResum, manageURL string) error
 	SendInternalMessageNotification(toEmail, toName, fromName, preview, actionURL, idioma string) error
+	SendOnboardingWelcomeEmail(toEmail, toName, tempPassword, loginURL, idioma string) error
 }
 
 type LogMailer struct{}
@@ -186,6 +187,11 @@ func (m *LogMailer) SendClubSortidaConfirmation(toEmail, toName, sortidaTitol, d
 
 func (m *LogMailer) SendInternalMessageNotification(toEmail, toName, fromName, preview, actionURL, idioma string) error {
 	log.Printf("[LOG-MAILER] Nou missatge intern de %s cap a %s (%s) [idioma=%s]: %s | URL=%s", fromName, toName, toEmail, idioma, preview, actionURL)
+	return nil
+}
+
+func (m *LogMailer) SendOnboardingWelcomeEmail(toEmail, toName, tempPassword, loginURL, idioma string) error {
+	log.Printf("[LOG-MAILER] Benvinguda onboarding a %s (%s) [idioma=%s] | loginURL=%s", toName, toEmail, idioma, loginURL)
 	return nil
 }
 
@@ -1218,6 +1224,105 @@ func (m *SMTPMailer) SendInternalMessageNotification(toEmail, toName, fromName, 
 		FromName:  fromName,
 		Preview:   preview,
 		ActionURL: actionURL,
+	}
+	var body bytes.Buffer
+	if err := tmpl.Execute(&body, data); err != nil {
+		return err
+	}
+	return m.sendRawEmail(toEmail, subject, body.String())
+}
+
+const onboardingWelcomeCATHTML = `<!DOCTYPE html>
+<html lang="ca">
+<head><meta charset="UTF-8"><title>Benvingut/da a TrainEE</title></head>
+<body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background:#f8fafc; color:#0f172a; padding:24px;">
+  <div style="max-width:560px; margin:0 auto; background:#ffffff; border-radius:16px; border:1px solid #e2e8f0; padding:28px;">
+    <h2 style="margin:0 0 12px 0; color:#0f172a;">Benvingut/da a TrainEE, {{.ToName}}!</h2>
+    <p style="font-size:14px; line-height:1.6; color:#334155;">La teva sol·licitud ha estat acceptada i ja hem creat el teu compte a la plataforma.</p>
+    <div style="background:#f1f5f9; border:1px solid #cbd5e1; border-radius:12px; padding:16px; margin:18px 0;">
+      <p style="margin:0 0 6px 0; font-size:13px; color:#475569;"><strong>Correu d'accés:</strong> {{.ToEmail}}</p>
+      <p style="margin:0; font-size:13px; color:#475569;"><strong>Contrasenya temporal:</strong> <code style="background:#ffffff; padding:3px 8px; border-radius:6px; border:1px solid #cbd5e1; font-size:14px; font-weight:700; color:#0f172a;">{{.TempPassword}}</code></p>
+    </div>
+    <p style="font-size:13px; line-height:1.5; color:#b45309; background:#fffbeb; border:1px solid #fde68a; border-radius:10px; padding:12px;">
+      Per seguretat, quan iniciïs sessió per primera vegada se't demanarà que canviïs aquesta contrasenya temporal per una de pròpia.
+    </p>
+    <div style="margin-top:22px;">
+      <a href="{{.LoginURL}}" style="display:inline-block; background:#0ea5e9; color:#ffffff; text-decoration:none; font-weight:700; font-size:14px; padding:12px 22px; border-radius:10px;">Accedir a TrainEE</a>
+    </div>
+    <p style="margin-top:24px; color:#64748b; font-size:12px;">Fins aviat,<br>L'equip de TrainEE</p>
+  </div>
+</body>
+</html>`
+
+const onboardingWelcomeESPHTML = `<!DOCTYPE html>
+<html lang="es">
+<head><meta charset="UTF-8"><title>Bienvenido/a a TrainEE</title></head>
+<body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background:#f8fafc; color:#0f172a; padding:24px;">
+  <div style="max-width:560px; margin:0 auto; background:#ffffff; border-radius:16px; border:1px solid #e2e8f0; padding:28px;">
+    <h2 style="margin:0 0 12px 0; color:#0f172a;">¡Bienvenido/a a TrainEE, {{.ToName}}!</h2>
+    <p style="font-size:14px; line-height:1.6; color:#334155;">Tu solicitud ha sido aceptada y ya hemos creado tu cuenta en la plataforma.</p>
+    <div style="background:#f1f5f9; border:1px solid #cbd5e1; border-radius:12px; padding:16px; margin:18px 0;">
+      <p style="margin:0 0 6px 0; font-size:13px; color:#475569;"><strong>Correo de acceso:</strong> {{.ToEmail}}</p>
+      <p style="margin:0; font-size:13px; color:#475569;"><strong>Contraseña temporal:</strong> <code style="background:#ffffff; padding:3px 8px; border-radius:6px; border:1px solid #cbd5e1; font-size:14px; font-weight:700; color:#0f172a;">{{.TempPassword}}</code></p>
+    </div>
+    <p style="font-size:13px; line-height:1.5; color:#b45309; background:#fffbeb; border:1px solid #fde68a; border-radius:10px; padding:12px;">
+      Por seguridad, al iniciar sesión por primera vez deberás cambiar esta contraseña temporal por una propia.
+    </p>
+    <div style="margin-top:22px;">
+      <a href="{{.LoginURL}}" style="display:inline-block; background:#0ea5e9; color:#ffffff; text-decoration:none; font-weight:700; font-size:14px; padding:12px 22px; border-radius:10px;">Acceder a TrainEE</a>
+    </div>
+    <p style="margin-top:24px; color:#64748b; font-size:12px;">Un saludo,<br>El equipo de TrainEE</p>
+  </div>
+</body>
+</html>`
+
+const onboardingWelcomeENGHTML = `<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"><title>Welcome to TrainEE</title></head>
+<body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background:#f8fafc; color:#0f172a; padding:24px;">
+  <div style="max-width:560px; margin:0 auto; background:#ffffff; border-radius:16px; border:1px solid #e2e8f0; padding:28px;">
+    <h2 style="margin:0 0 12px 0; color:#0f172a;">Welcome to TrainEE, {{.ToName}}!</h2>
+    <p style="font-size:14px; line-height:1.6; color:#334155;">Your application has been accepted and your account has been created.</p>
+    <div style="background:#f1f5f9; border:1px solid #cbd5e1; border-radius:12px; padding:16px; margin:18px 0;">
+      <p style="margin:0 0 6px 0; font-size:13px; color:#475569;"><strong>Email:</strong> {{.ToEmail}}</p>
+      <p style="margin:0; font-size:13px; color:#475569;"><strong>Temporary password:</strong> <code style="background:#ffffff; padding:3px 8px; border-radius:6px; border:1px solid #cbd5e1; font-size:14px; font-weight:700; color:#0f172a;">{{.TempPassword}}</code></p>
+    </div>
+    <p style="font-size:13px; line-height:1.5; color:#b45309; background:#fffbeb; border:1px solid #fde68a; border-radius:10px; padding:12px;">
+      For your security, you will be required to change this temporary password upon your first login.
+    </p>
+    <div style="margin-top:22px;">
+      <a href="{{.LoginURL}}" style="display:inline-block; background:#0ea5e9; color:#ffffff; text-decoration:none; font-weight:700; font-size:14px; padding:12px 22px; border-radius:10px;">Sign in to TrainEE</a>
+    </div>
+    <p style="margin-top:24px; color:#64748b; font-size:12px;">Best regards,<br>TrainEE Team</p>
+  </div>
+</body>
+</html>`
+
+func (m *SMTPMailer) SendOnboardingWelcomeEmail(toEmail, toName, tempPassword, loginURL, idioma string) error {
+	rawHTML := onboardingWelcomeCATHTML
+	subject := "Benvingut/da a TrainEE · Les teves credencials d'accés"
+	switch idioma {
+	case "ESP":
+		rawHTML = onboardingWelcomeESPHTML
+		subject = "Bienvenido/a a TrainEE · Tus credenciales de acceso"
+	case "ENG":
+		rawHTML = onboardingWelcomeENGHTML
+		subject = "Welcome to TrainEE · Your login credentials"
+	}
+	tmpl, err := template.New("onboarding_welcome").Parse(rawHTML)
+	if err != nil {
+		return err
+	}
+	data := struct {
+		ToName       string
+		ToEmail      string
+		TempPassword string
+		LoginURL     string
+	}{
+		ToName:       toName,
+		ToEmail:      toEmail,
+		TempPassword: tempPassword,
+		LoginURL:     loginURL,
 	}
 	var body bytes.Buffer
 	if err := tmpl.Execute(&body, data); err != nil {
