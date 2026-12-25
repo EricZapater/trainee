@@ -141,8 +141,8 @@ export const FinanceMastersModals: React.FC<FinanceMastersModalsProps> = ({
             </div>
             <form onSubmit={onSaveUnitat} className="space-y-3 text-xs">
               <div>
-                <label className="font-bold text-slate-700">{t('financeAdmin.modals.unitat.codeLabel')}</label>
-                <input
+                <label htmlFor="finance-masters-modals-unitat-code-label" className="font-bold text-slate-700">{t('financeAdmin.modals.unitat.codeLabel')}</label>
+                <input id="finance-masters-modals-unitat-code-label"
                   type="text"
                   required
                   placeholder={t('financeAdmin.modals.unitat.codePlaceholder')}
@@ -152,8 +152,8 @@ export const FinanceMastersModals: React.FC<FinanceMastersModalsProps> = ({
                 />
               </div>
               <div>
-                <label className="font-bold text-slate-700">{t('financeAdmin.modals.unitat.nameLabel')}</label>
-                <input
+                <label htmlFor="finance-masters-modals-unitat-name-label" className="font-bold text-slate-700">{t('financeAdmin.modals.unitat.nameLabel')}</label>
+                <input id="finance-masters-modals-unitat-name-label"
                   type="text"
                   required
                   placeholder={t('financeAdmin.modals.unitat.namePlaceholder')}
@@ -163,8 +163,8 @@ export const FinanceMastersModals: React.FC<FinanceMastersModalsProps> = ({
                 />
               </div>
               <div>
-                <label className="font-bold text-slate-700">{t('financeAdmin.modals.unitat.descLabel')}</label>
-                <textarea
+                <label htmlFor="finance-masters-modals-unitat-desc-label" className="font-bold text-slate-700">{t('financeAdmin.modals.unitat.descLabel')}</label>
+                <textarea id="finance-masters-modals-unitat-desc-label"
                   rows={2}
                   placeholder={t('financeAdmin.modals.unitat.descPlaceholder')}
                   value={newUnitat.descripcio}
@@ -173,8 +173,8 @@ export const FinanceMastersModals: React.FC<FinanceMastersModalsProps> = ({
                 />
               </div>
               <div>
-                <label className="font-bold text-slate-700">{t('financeAdmin.modals.unitat.defaultSeriesLabel')}</label>
-                <select
+                <label htmlFor="finance-masters-modals-unitat-default-series-label" className="font-bold text-slate-700">{t('financeAdmin.modals.unitat.defaultSeriesLabel')}</label>
+                <select id="finance-masters-modals-unitat-default-series-label"
                   value={newUnitat.serie_defecte_id || ''}
                   onChange={e => setNewUnitat({ ...newUnitat, serie_defecte_id: e.target.value })}
                   className="w-full mt-1 p-2 border rounded-xl font-medium"
@@ -245,8 +245,8 @@ export const FinanceMastersModals: React.FC<FinanceMastersModalsProps> = ({
             <form onSubmit={onSaveSerie} className="space-y-3 text-xs">
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="font-bold text-slate-700">{t('financeAdmin.modals.serie.codeLabel')}</label>
-                  <input
+                  <label htmlFor="finance-masters-modals-serie-code-label" className="font-bold text-slate-700">{t('financeAdmin.modals.serie.codeLabel')}</label>
+                  <input id="finance-masters-modals-serie-code-label"
                     type="text"
                     required
                     placeholder={t('financeAdmin.modals.serie.codePlaceholder')}
@@ -256,8 +256,8 @@ export const FinanceMastersModals: React.FC<FinanceMastersModalsProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="font-bold text-slate-700">{t('financeAdmin.modals.serie.typeLabel')}</label>
-                  <select
+                  <label htmlFor="finance-masters-modals-serie-type-label" className="font-bold text-slate-700">{t('financeAdmin.modals.serie.typeLabel')}</label>
+                  <select id="finance-masters-modals-serie-type-label"
                     value={newSerie.tipus}
                     onChange={e => setNewSerie({ ...newSerie, tipus: e.target.value as 'ordinaria' | 'rectificativa' })}
                     className="w-full mt-1 p-2 border rounded-xl font-bold"
@@ -269,8 +269,8 @@ export const FinanceMastersModals: React.FC<FinanceMastersModalsProps> = ({
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="font-bold text-slate-700">{t('financeAdmin.modals.serie.fiscalYearLabel')}</label>
-                  <input
+                  <label htmlFor="finance-masters-modals-serie-fiscal-year-label" className="font-bold text-slate-700">{t('financeAdmin.modals.serie.fiscalYearLabel')}</label>
+                  <input id="finance-masters-modals-serie-fiscal-year-label"
                     type="number"
                     required
                     value={newSerie.any_fiscal}
@@ -279,8 +279,8 @@ export const FinanceMastersModals: React.FC<FinanceMastersModalsProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="font-bold text-slate-700">{t('financeAdmin.modals.serie.prefixLabel')}</label>
-                  <input
+                  <label htmlFor="finance-masters-modals-serie-prefix-label" className="font-bold text-slate-700">{t('financeAdmin.modals.serie.prefixLabel')}</label>
+                  <input id="finance-masters-modals-serie-prefix-label"
                     type="text"
                     placeholder={t('financeAdmin.modals.serie.prefixPlaceholder')}
                     value={newSerie.prefix}
@@ -291,8 +291,8 @@ export const FinanceMastersModals: React.FC<FinanceMastersModalsProps> = ({
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="font-bold text-slate-700">{t('financeAdmin.modals.serie.lastNumLabel')}</label>
-                  <input
+                  <label htmlFor="finance-masters-modals-serie-last-num-label" className="font-bold text-slate-700">{t('financeAdmin.modals.serie.lastNumLabel')}</label>
+                  <input id="finance-masters-modals-serie-last-num-label"
                     type="number"
                     value={newSerie.ultim_numero || 0}
                     onChange={e => setNewSerie({ ...newSerie, ultim_numero: parseInt(e.target.value) || 0 })}
@@ -312,8 +312,8 @@ export const FinanceMastersModals: React.FC<FinanceMastersModalsProps> = ({
                 </div>
               </div>
               <div>
-                <label className="font-bold text-slate-700">{t('financeAdmin.modals.serie.descLabel')}</label>
-                <input
+                <label htmlFor="finance-masters-modals-serie-desc-label" className="font-bold text-slate-700">{t('financeAdmin.modals.serie.descLabel')}</label>
+                <input id="finance-masters-modals-serie-desc-label"
                   type="text"
                   placeholder={t('financeAdmin.modals.serie.descPlaceholder')}
                   value={newSerie.descripcio}
@@ -350,8 +350,8 @@ export const FinanceMastersModals: React.FC<FinanceMastersModalsProps> = ({
             </div>
             <form onSubmit={onSaveImpost} className="space-y-3 text-xs">
               <div>
-                <label className="font-bold text-slate-700">{t('financeAdmin.modals.impost.nameLabel')}</label>
-                <input
+                <label htmlFor="finance-masters-modals-impost-name-label" className="font-bold text-slate-700">{t('financeAdmin.modals.impost.nameLabel')}</label>
+                <input id="finance-masters-modals-impost-name-label"
                   type="text"
                   required
                   placeholder={t('financeAdmin.modals.impost.namePlaceholder')}
@@ -362,8 +362,8 @@ export const FinanceMastersModals: React.FC<FinanceMastersModalsProps> = ({
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="font-bold text-slate-700">{t('financeAdmin.modals.impost.typeLabel')}</label>
-                  <select
+                  <label htmlFor="finance-masters-modals-impost-type-label" className="font-bold text-slate-700">{t('financeAdmin.modals.impost.typeLabel')}</label>
+                  <select id="finance-masters-modals-impost-type-label"
                     value={newImpost.tipus}
                     onChange={e => setNewImpost({ ...newImpost, tipus: e.target.value as 'iva' | 'irpf' })}
                     className="w-full mt-1 p-2 border rounded-xl font-bold"
@@ -373,8 +373,8 @@ export const FinanceMastersModals: React.FC<FinanceMastersModalsProps> = ({
                   </select>
                 </div>
                 <div>
-                  <label className="font-bold text-slate-700">{t('financeAdmin.modals.impost.pctLabel')}</label>
-                  <input
+                  <label htmlFor="finance-masters-modals-impost-pct-label" className="font-bold text-slate-700">{t('financeAdmin.modals.impost.pctLabel')}</label>
+                  <input id="finance-masters-modals-impost-pct-label"
                     type="number"
                     step="0.01"
                     required
@@ -385,8 +385,8 @@ export const FinanceMastersModals: React.FC<FinanceMastersModalsProps> = ({
                 </div>
               </div>
               <div>
-                <label className="font-bold text-slate-700">{t('financeAdmin.modals.impost.exemptionLabel')}</label>
-                <input
+                <label htmlFor="finance-masters-modals-impost-exemption-label" className="font-bold text-slate-700">{t('financeAdmin.modals.impost.exemptionLabel')}</label>
+                <input id="finance-masters-modals-impost-exemption-label"
                   type="text"
                   placeholder={t('financeAdmin.modals.impost.exemptionPlaceholder')}
                   value={newImpost.causa_exempcio}
@@ -444,8 +444,8 @@ export const FinanceMastersModals: React.FC<FinanceMastersModalsProps> = ({
             <form onSubmit={onSaveArticle} className="space-y-3 text-xs">
               <div className="grid grid-cols-3 gap-2">
                 <div>
-                  <label className="font-bold text-slate-700">{t('financeAdmin.modals.article.codeLabel')}</label>
-                  <input
+                  <label htmlFor="finance-masters-modals-article-code-label" className="font-bold text-slate-700">{t('financeAdmin.modals.article.codeLabel')}</label>
+                  <input id="finance-masters-modals-article-code-label"
                     type="text"
                     placeholder={t('financeAdmin.modals.article.codePlaceholder')}
                     value={newArticle.codi}
@@ -454,8 +454,8 @@ export const FinanceMastersModals: React.FC<FinanceMastersModalsProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="font-bold text-slate-700">{t('financeAdmin.modals.article.useLabel')}</label>
-                  <select
+                  <label htmlFor="finance-masters-modals-article-use-label" className="font-bold text-slate-700">{t('financeAdmin.modals.article.useLabel')}</label>
+                  <select id="finance-masters-modals-article-use-label"
                     value={newArticle.tipus}
                     onChange={e => setNewArticle({ ...newArticle, tipus: e.target.value as 'venda' | 'compra' | 'ambdos' })}
                     className="w-full mt-1 p-2 border rounded-xl font-bold"
@@ -466,8 +466,8 @@ export const FinanceMastersModals: React.FC<FinanceMastersModalsProps> = ({
                   </select>
                 </div>
                 <div>
-                  <label className="font-bold text-slate-700">{t('financeAdmin.modals.article.categoryLabel')}</label>
-                  <select
+                  <label htmlFor="finance-masters-modals-article-category-label" className="font-bold text-slate-700">{t('financeAdmin.modals.article.categoryLabel')}</label>
+                  <select id="finance-masters-modals-article-category-label"
                     value={newArticle.categoria}
                     onChange={e => setNewArticle({ ...newArticle, categoria: e.target.value })}
                     className="w-full mt-1 p-2 border rounded-xl font-bold"
@@ -499,8 +499,8 @@ export const FinanceMastersModals: React.FC<FinanceMastersModalsProps> = ({
 
                 {newArticle.es_recurrent && (
                   <div>
-                    <label className="font-bold text-slate-700 block mb-1">{t('financeAdmin.modals.article.periodicityLabel')}</label>
-                    <select
+                    <label htmlFor="finance-masters-modals-article-periodicity-label" className="font-bold text-slate-700 block mb-1">{t('financeAdmin.modals.article.periodicityLabel')}</label>
+                    <select id="finance-masters-modals-article-periodicity-label"
                       value={newArticle.periodicitat_mesos}
                       onChange={e => setNewArticle({ ...newArticle, periodicitat_mesos: (parseInt(e.target.value) || 1) as 1 | 3 | 6 | 12 })}
                       className="w-full p-2 border border-slate-300 rounded-xl font-bold bg-white text-slate-900"
@@ -514,8 +514,8 @@ export const FinanceMastersModals: React.FC<FinanceMastersModalsProps> = ({
                 )}
               </div>
               <div>
-                <label className="font-bold text-slate-700">{t('financeAdmin.modals.article.nameLabel')}</label>
-                <input
+                <label htmlFor="finance-masters-modals-article-name-label" className="font-bold text-slate-700">{t('financeAdmin.modals.article.nameLabel')}</label>
+                <input id="finance-masters-modals-article-name-label"
                   type="text"
                   required
                   placeholder={t('financeAdmin.modals.article.namePlaceholder')}
@@ -525,8 +525,8 @@ export const FinanceMastersModals: React.FC<FinanceMastersModalsProps> = ({
                 />
               </div>
               <div>
-                <label className="font-bold text-slate-700">{t('financeAdmin.modals.article.unitLabel')}</label>
-                <select
+                <label htmlFor="finance-masters-modals-article-unit-label" className="font-bold text-slate-700">{t('financeAdmin.modals.article.unitLabel')}</label>
+                <select id="finance-masters-modals-article-unit-label"
                   value={newArticle.unitat_negoci_id}
                   onChange={e => {
                     const nextUnId = e.target.value
@@ -562,8 +562,8 @@ export const FinanceMastersModals: React.FC<FinanceMastersModalsProps> = ({
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="font-bold text-emerald-800">{t('financeAdmin.modals.article.finalPriceLabel')}</label>
-                  <input
+                  <label htmlFor="finance-masters-modals-article-final-price-label" className="font-bold text-emerald-800">{t('financeAdmin.modals.article.finalPriceLabel')}</label>
+                  <input id="finance-masters-modals-article-final-price-label"
                     type="number"
                     step="0.01"
                     required
@@ -577,8 +577,8 @@ export const FinanceMastersModals: React.FC<FinanceMastersModalsProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="font-bold text-slate-700">{t('financeAdmin.modals.article.vatLabel')}</label>
-                  <select
+                  <label htmlFor="finance-masters-modals-article-vat-label" className="font-bold text-slate-700">{t('financeAdmin.modals.article.vatLabel')}</label>
+                  <select id="finance-masters-modals-article-vat-label"
                     value={newArticle.iva_percentatge}
                     onChange={e => {
                       const iva = parseFloat(e.target.value) || 0
@@ -614,8 +614,8 @@ export const FinanceMastersModals: React.FC<FinanceMastersModalsProps> = ({
               })()}
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="font-bold text-slate-700">{t('financeAdmin.modals.article.irpfLabel')}</label>
-                  <input
+                  <label htmlFor="finance-masters-modals-article-irpf-label" className="font-bold text-slate-700">{t('financeAdmin.modals.article.irpfLabel')}</label>
+                  <input id="finance-masters-modals-article-irpf-label"
                     type="number"
                     step="0.01"
                     value={newArticle.irpf_percentatge || 0}
@@ -636,8 +636,8 @@ export const FinanceMastersModals: React.FC<FinanceMastersModalsProps> = ({
                 </div>
               </div>
               <div>
-                <label className="font-bold text-slate-700">{t('financeAdmin.modals.article.descLabel')}</label>
-                <textarea
+                <label htmlFor="finance-masters-modals-article-desc-label" className="font-bold text-slate-700">{t('financeAdmin.modals.article.descLabel')}</label>
+                <textarea id="finance-masters-modals-article-desc-label"
                   rows={2}
                   placeholder={t('financeAdmin.modals.article.descPlaceholder')}
                   value={newArticle.descripcio}
@@ -681,8 +681,8 @@ export const FinanceMastersModals: React.FC<FinanceMastersModalsProps> = ({
 
             <form onSubmit={onSaveComissio} className="space-y-3.5 text-xs">
               <div>
-                <label className="font-bold text-slate-700">{t('financeAdmin.modals.comissio.originCoachLabel')}</label>
-                <select
+                <label htmlFor="finance-masters-modals-comissio-origin-coach-label" className="font-bold text-slate-700">{t('financeAdmin.modals.comissio.originCoachLabel')}</label>
+                <select id="finance-masters-modals-comissio-origin-coach-label"
                   value={newComissio.entrenador_origen_id}
                   onChange={e => setNewComissio({ ...newComissio, entrenador_origen_id: e.target.value })}
                   className="w-full mt-1 p-2 border rounded-xl font-bold text-slate-900"
@@ -697,7 +697,7 @@ export const FinanceMastersModals: React.FC<FinanceMastersModalsProps> = ({
 
               <div className="p-3 bg-purple-50/50 border border-purple-200 rounded-xl space-y-3">
                 <div>
-                  <label className="font-bold text-purple-950 block mb-1.5">{t('financeAdmin.modals.comissio.beneficiaryTypeLabel')}</label>
+                  <span className="font-bold text-purple-950 block mb-1.5">{t('financeAdmin.modals.comissio.beneficiaryTypeLabel')}</span>
                   <div className="grid grid-cols-2 gap-2">
                     <button
                       type="button"
@@ -726,8 +726,8 @@ export const FinanceMastersModals: React.FC<FinanceMastersModalsProps> = ({
 
                 {newComissio.tipus_beneficiari === 'entrenador' && (
                   <div>
-                    <label className="font-bold text-slate-700">{t('financeAdmin.modals.comissio.beneficiaryCoachLabel')}</label>
-                    <select
+                    <label htmlFor="finance-masters-modals-comissio-beneficiary-coach-label" className="font-bold text-slate-700">{t('financeAdmin.modals.comissio.beneficiaryCoachLabel')}</label>
+                    <select id="finance-masters-modals-comissio-beneficiary-coach-label"
                       value={newComissio.entrenador_beneficiari_id}
                       onChange={e => setNewComissio({ ...newComissio, entrenador_beneficiari_id: e.target.value })}
                       className="w-full mt-1 p-2 border border-purple-300 bg-white rounded-xl font-bold text-slate-900"
@@ -746,8 +746,8 @@ export const FinanceMastersModals: React.FC<FinanceMastersModalsProps> = ({
 
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="font-bold text-purple-900">{t('financeAdmin.modals.comissio.pctLabel')}</label>
-                  <input
+                  <label htmlFor="finance-masters-modals-comissio-pct-label" className="font-bold text-purple-900">{t('financeAdmin.modals.comissio.pctLabel')}</label>
+                  <input id="finance-masters-modals-comissio-pct-label"
                     type="number"
                     step="0.01"
                     min="0.01"
@@ -759,8 +759,8 @@ export const FinanceMastersModals: React.FC<FinanceMastersModalsProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="font-bold text-slate-700">{t('financeAdmin.modals.comissio.baseLabel')}</label>
-                  <select
+                  <label htmlFor="finance-masters-modals-comissio-base-label" className="font-bold text-slate-700">{t('financeAdmin.modals.comissio.baseLabel')}</label>
+                  <select id="finance-masters-modals-comissio-base-label"
                     value={newComissio.base_calcul}
                     onChange={e => setNewComissio({ ...newComissio, base_calcul: e.target.value as 'ambdues' | 'total' | 'base' })}
                     className="w-full mt-1 p-2 border rounded-xl font-bold"
@@ -773,8 +773,8 @@ export const FinanceMastersModals: React.FC<FinanceMastersModalsProps> = ({
               </div>
 
               <div className="space-y-2">
-                <label className="font-bold text-slate-700 block">{t('financeAdmin.modals.comissio.scopeLabel')}</label>
-                <select
+                <label htmlFor="finance-masters-modals-comissio-scope-label" className="font-bold text-slate-700 block">{t('financeAdmin.modals.comissio.scopeLabel')}</label>
+                <select id="finance-masters-modals-comissio-scope-label"
                   value={newComissio.ambit}
                   onChange={e => setNewComissio({ ...newComissio, ambit: e.target.value as 'tot_comissionable' | 'unitat_negoci' | 'article' })}
                   className="w-full p-2 border rounded-xl font-bold"
@@ -786,8 +786,8 @@ export const FinanceMastersModals: React.FC<FinanceMastersModalsProps> = ({
 
                 {newComissio.ambit === 'unitat_negoci' && (
                   <div>
-                    <label className="font-bold text-slate-600">{t('financeAdmin.modals.comissio.unitLabel')}</label>
-                    <select
+                    <label htmlFor="finance-masters-modals-comissio-unit-label" className="font-bold text-slate-600">{t('financeAdmin.modals.comissio.unitLabel')}</label>
+                    <select id="finance-masters-modals-comissio-unit-label"
                       value={newComissio.unitat_negoci_id}
                       onChange={e => setNewComissio({ ...newComissio, unitat_negoci_id: e.target.value })}
                       className="w-full mt-1 p-2 border rounded-xl"
@@ -803,8 +803,8 @@ export const FinanceMastersModals: React.FC<FinanceMastersModalsProps> = ({
 
                 {newComissio.ambit === 'article' && (
                   <div>
-                    <label className="font-bold text-slate-600">{t('financeAdmin.modals.comissio.articleLabel')}</label>
-                    <select
+                    <label htmlFor="finance-masters-modals-comissio-article-label" className="font-bold text-slate-600">{t('financeAdmin.modals.comissio.articleLabel')}</label>
+                    <select id="finance-masters-modals-comissio-article-label"
                       value={newComissio.article_id}
                       onChange={e => setNewComissio({ ...newComissio, article_id: e.target.value })}
                       className="w-full mt-1 p-2 border rounded-xl"
@@ -821,8 +821,8 @@ export const FinanceMastersModals: React.FC<FinanceMastersModalsProps> = ({
 
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="font-bold text-slate-700">{t('financeAdmin.modals.comissio.startMonthLabel')}</label>
-                  <input
+                  <label htmlFor="finance-masters-modals-comissio-start-month-label" className="font-bold text-slate-700">{t('financeAdmin.modals.comissio.startMonthLabel')}</label>
+                  <input id="finance-masters-modals-comissio-start-month-label"
                     type="month"
                     required
                     value={newComissio.mes_inici}
@@ -831,8 +831,8 @@ export const FinanceMastersModals: React.FC<FinanceMastersModalsProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="font-bold text-slate-700">{t('financeAdmin.modals.comissio.endMonthLabel')}</label>
-                  <input
+                  <label htmlFor="finance-masters-modals-comissio-end-month-label" className="font-bold text-slate-700">{t('financeAdmin.modals.comissio.endMonthLabel')}</label>
+                  <input id="finance-masters-modals-comissio-end-month-label"
                     type="month"
                     value={newComissio.mes_fi}
                     onChange={e => setNewComissio({ ...newComissio, mes_fi: e.target.value })}
@@ -843,8 +843,8 @@ export const FinanceMastersModals: React.FC<FinanceMastersModalsProps> = ({
               </div>
 
               <div>
-                <label className="font-bold text-slate-700">{t('financeAdmin.modals.comissio.notesLabel')}</label>
-                <input
+                <label htmlFor="finance-masters-modals-comissio-notes-label" className="font-bold text-slate-700">{t('financeAdmin.modals.comissio.notesLabel')}</label>
+                <input id="finance-masters-modals-comissio-notes-label"
                   type="text"
                   placeholder={t('financeAdmin.modals.comissio.notesPlaceholder')}
                   value={newComissio.notes}
@@ -894,8 +894,8 @@ export const FinanceMastersModals: React.FC<FinanceMastersModalsProps> = ({
             </div>
             <form onSubmit={onSaveClient} className="space-y-3 text-xs">
               <div>
-                <label className="font-bold text-slate-700">{t('financeAdmin.modals.client.nameLabel')}</label>
-                <input
+                <label htmlFor="finance-masters-modals-client-name-label" className="font-bold text-slate-700">{t('financeAdmin.modals.client.nameLabel')}</label>
+                <input id="finance-masters-modals-client-name-label"
                   type="text"
                   required
                   placeholder={t('financeAdmin.modals.client.namePlaceholder')}
@@ -906,8 +906,8 @@ export const FinanceMastersModals: React.FC<FinanceMastersModalsProps> = ({
               </div>
               <div className="grid grid-cols-3 gap-2">
                 <div>
-                  <label className="font-bold text-slate-700">{t('financeAdmin.modals.client.idTypeLabel')}</label>
-                  <select
+                  <label htmlFor="finance-masters-modals-client-id-type-label" className="font-bold text-slate-700">{t('financeAdmin.modals.client.idTypeLabel')}</label>
+                  <select id="finance-masters-modals-client-id-type-label"
                     value={newClient.tipus_id_fiscal}
                     onChange={e => setNewClient({ ...newClient, tipus_id_fiscal: e.target.value })}
                     className="w-full mt-1 p-2 border rounded-xl"
@@ -919,8 +919,8 @@ export const FinanceMastersModals: React.FC<FinanceMastersModalsProps> = ({
                   </select>
                 </div>
                 <div className="col-span-2">
-                  <label className="font-bold text-slate-700">{t('financeAdmin.modals.client.taxIdLabel')}</label>
-                  <input
+                  <label htmlFor="finance-masters-modals-client-tax-id-label" className="font-bold text-slate-700">{t('financeAdmin.modals.client.taxIdLabel')}</label>
+                  <input id="finance-masters-modals-client-tax-id-label"
                     type="text"
                     required
                     placeholder="12345678Z"
@@ -932,8 +932,8 @@ export const FinanceMastersModals: React.FC<FinanceMastersModalsProps> = ({
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="font-bold text-slate-700">{t('financeAdmin.modals.client.emailLabel')}</label>
-                  <input
+                  <label htmlFor="finance-masters-modals-client-email-label" className="font-bold text-slate-700">{t('financeAdmin.modals.client.emailLabel')}</label>
+                  <input id="finance-masters-modals-client-email-label"
                     type="email"
                     placeholder={t('financeAdmin.modals.client.emailPlaceholder')}
                     value={newClient.email}
@@ -942,8 +942,8 @@ export const FinanceMastersModals: React.FC<FinanceMastersModalsProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="font-bold text-slate-700">{t('financeAdmin.modals.client.phoneLabel')}</label>
-                  <input
+                  <label htmlFor="finance-masters-modals-client-phone-label" className="font-bold text-slate-700">{t('financeAdmin.modals.client.phoneLabel')}</label>
+                  <input id="finance-masters-modals-client-phone-label"
                     type="text"
                     placeholder="+34 600..."
                     value={newClient.telefon}
@@ -953,8 +953,8 @@ export const FinanceMastersModals: React.FC<FinanceMastersModalsProps> = ({
                 </div>
               </div>
               <div>
-                <label className="font-bold text-slate-700">{t('financeAdmin.modals.client.addressLabel')}</label>
-                <input
+                <label htmlFor="finance-masters-modals-client-address-label" className="font-bold text-slate-700">{t('financeAdmin.modals.client.addressLabel')}</label>
+                <input id="finance-masters-modals-client-address-label"
                   type="text"
                   placeholder={t('financeAdmin.modals.client.addressPlaceholder')}
                   value={newClient.adreca}
@@ -964,8 +964,8 @@ export const FinanceMastersModals: React.FC<FinanceMastersModalsProps> = ({
               </div>
               <div className="grid grid-cols-3 gap-2">
                 <div>
-                  <label className="font-bold text-slate-700">{t('financeAdmin.modals.client.postalCodeLabel')}</label>
-                  <input
+                  <label htmlFor="finance-masters-modals-client-postal-code-label" className="font-bold text-slate-700">{t('financeAdmin.modals.client.postalCodeLabel')}</label>
+                  <input id="finance-masters-modals-client-postal-code-label"
                     type="text"
                     placeholder="08001"
                     value={newClient.cp}
@@ -974,8 +974,8 @@ export const FinanceMastersModals: React.FC<FinanceMastersModalsProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="font-bold text-slate-700">{t('financeAdmin.modals.client.cityLabel')}</label>
-                  <input
+                  <label htmlFor="finance-masters-modals-client-city-label" className="font-bold text-slate-700">{t('financeAdmin.modals.client.cityLabel')}</label>
+                  <input id="finance-masters-modals-client-city-label"
                     type="text"
                     placeholder="Barcelona"
                     value={newClient.poblacio}
@@ -984,8 +984,8 @@ export const FinanceMastersModals: React.FC<FinanceMastersModalsProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="font-bold text-slate-700">{t('financeAdmin.modals.client.provinceLabel')}</label>
-                  <input
+                  <label htmlFor="finance-masters-modals-client-province-label" className="font-bold text-slate-700">{t('financeAdmin.modals.client.provinceLabel')}</label>
+                  <input id="finance-masters-modals-client-province-label"
                     type="text"
                     placeholder="Barcelona"
                     value={newClient.provincia}
@@ -1034,8 +1034,8 @@ export const FinanceMastersModals: React.FC<FinanceMastersModalsProps> = ({
             </div>
             <form onSubmit={onSaveProveidor} className="space-y-3 text-xs">
               <div>
-                <label className="font-bold text-slate-700">{t('financeAdmin.modals.proveidor.nameLabel')}</label>
-                <input
+                <label htmlFor="finance-masters-modals-proveidor-name-label" className="font-bold text-slate-700">{t('financeAdmin.modals.proveidor.nameLabel')}</label>
+                <input id="finance-masters-modals-proveidor-name-label"
                   type="text"
                   required
                   placeholder={t('financeAdmin.modals.proveidor.namePlaceholder')}
@@ -1046,8 +1046,8 @@ export const FinanceMastersModals: React.FC<FinanceMastersModalsProps> = ({
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="font-bold text-slate-700">{t('financeAdmin.modals.proveidor.taxIdLabel')}</label>
-                  <input
+                  <label htmlFor="finance-masters-modals-proveidor-tax-id-label" className="font-bold text-slate-700">{t('financeAdmin.modals.proveidor.taxIdLabel')}</label>
+                  <input id="finance-masters-modals-proveidor-tax-id-label"
                     type="text"
                     placeholder="B12345678"
                     value={newProveidor.nif_cif}
@@ -1056,8 +1056,8 @@ export const FinanceMastersModals: React.FC<FinanceMastersModalsProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="font-bold text-slate-700">{t('financeAdmin.modals.proveidor.defaultVatLabel')}</label>
-                  <input
+                  <label htmlFor="finance-masters-modals-proveidor-default-vat-label" className="font-bold text-slate-700">{t('financeAdmin.modals.proveidor.defaultVatLabel')}</label>
+                  <input id="finance-masters-modals-proveidor-default-vat-label"
                     type="number"
                     step="0.01"
                     value={newProveidor.iva_defecte}
@@ -1068,8 +1068,8 @@ export const FinanceMastersModals: React.FC<FinanceMastersModalsProps> = ({
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="font-bold text-slate-700">{t('financeAdmin.modals.proveidor.emailLabel')}</label>
-                  <input
+                  <label htmlFor="finance-masters-modals-proveidor-email-label" className="font-bold text-slate-700">{t('financeAdmin.modals.proveidor.emailLabel')}</label>
+                  <input id="finance-masters-modals-proveidor-email-label"
                     type="email"
                     placeholder={t('financeAdmin.modals.proveidor.emailPlaceholder')}
                     value={newProveidor.email}
@@ -1078,8 +1078,8 @@ export const FinanceMastersModals: React.FC<FinanceMastersModalsProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="font-bold text-slate-700">{t('financeAdmin.modals.proveidor.phoneLabel')}</label>
-                  <input
+                  <label htmlFor="finance-masters-modals-proveidor-phone-label" className="font-bold text-slate-700">{t('financeAdmin.modals.proveidor.phoneLabel')}</label>
+                  <input id="finance-masters-modals-proveidor-phone-label"
                     type="text"
                     placeholder="+34 93..."
                     value={newProveidor.telefon}
@@ -1089,8 +1089,8 @@ export const FinanceMastersModals: React.FC<FinanceMastersModalsProps> = ({
                 </div>
               </div>
               <div>
-                <label className="font-bold text-slate-700">{t('financeAdmin.modals.proveidor.ibanLabel')}</label>
-                <input
+                <label htmlFor="finance-masters-modals-proveidor-iban-label" className="font-bold text-slate-700">{t('financeAdmin.modals.proveidor.ibanLabel')}</label>
+                <input id="finance-masters-modals-proveidor-iban-label"
                   type="text"
                   placeholder="ES00 0000 0000 0000 0000 0000"
                   value={newProveidor.iban}
@@ -1099,8 +1099,8 @@ export const FinanceMastersModals: React.FC<FinanceMastersModalsProps> = ({
                 />
               </div>
               <div>
-                <label className="font-bold text-slate-700">{t('financeAdmin.modals.proveidor.addressLabel')}</label>
-                <input
+                <label htmlFor="finance-masters-modals-proveidor-address-label" className="font-bold text-slate-700">{t('financeAdmin.modals.proveidor.addressLabel')}</label>
+                <input id="finance-masters-modals-proveidor-address-label"
                   type="text"
                   placeholder={t('financeAdmin.modals.proveidor.addressPlaceholder')}
                   value={newProveidor.adreca}
@@ -1110,8 +1110,8 @@ export const FinanceMastersModals: React.FC<FinanceMastersModalsProps> = ({
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="font-bold text-slate-700">{t('financeAdmin.modals.proveidor.postalCodeLabel')}</label>
-                  <input
+                  <label htmlFor="finance-masters-modals-proveidor-postal-code-label" className="font-bold text-slate-700">{t('financeAdmin.modals.proveidor.postalCodeLabel')}</label>
+                  <input id="finance-masters-modals-proveidor-postal-code-label"
                     type="text"
                     placeholder="08220"
                     value={newProveidor.cp}
@@ -1120,8 +1120,8 @@ export const FinanceMastersModals: React.FC<FinanceMastersModalsProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="font-bold text-slate-700">{t('financeAdmin.modals.proveidor.cityLabel')}</label>
-                  <input
+                  <label htmlFor="finance-masters-modals-proveidor-city-label" className="font-bold text-slate-700">{t('financeAdmin.modals.proveidor.cityLabel')}</label>
+                  <input id="finance-masters-modals-proveidor-city-label"
                     type="text"
                     placeholder="Terrassa"
                     value={newProveidor.poblacio}

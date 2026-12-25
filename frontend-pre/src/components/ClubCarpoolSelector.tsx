@@ -65,7 +65,7 @@ export const ClubCarpoolSelector: React.FC<ClubCarpoolSelectorProps> = ({
 
   return (
     <div className="space-y-2.5">
-      <label className="block text-xs font-extrabold text-text-secondary">{t('clubCarpoolSelector.question')}</label>
+      <span className="block text-xs font-extrabold text-text-secondary">{t('clubCarpoolSelector.question')}</span>
 
       <div className="grid grid-cols-3 gap-1.5 text-[11px] font-extrabold">
         <button
@@ -113,10 +113,10 @@ export const ClubCarpoolSelector: React.FC<ClubCarpoolSelectorProps> = ({
         <div className="p-3.5 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-2.5 text-xs">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <div className="sm:col-span-2">
-              <label className="block text-[11px] font-bold text-emerald-950 mb-1">{t('clubCarpoolSelector.originLabel')}</label>
+              <label htmlFor="club-carpool-selector-club-carpool-selector-origin-lab" className="block text-[11px] font-bold text-emerald-950 mb-1">{t('clubCarpoolSelector.originLabel')}</label>
               <div className="relative">
                 <MapPin className="w-3.5 h-3.5 text-emerald-600 absolute left-2.5 top-1/2 -translate-y-1/2" />
-                <input
+                <input id="club-carpool-selector-club-carpool-selector-origin-lab"
                   type="text"
                   required
                   value={cotxeOrigen}
@@ -127,8 +127,8 @@ export const ClubCarpoolSelector: React.FC<ClubCarpoolSelectorProps> = ({
               </div>
             </div>
             <div>
-              <label className="block text-[11px] font-bold text-emerald-950 mb-1">{t('clubCarpoolSelector.seatsLabel')}</label>
-              <select
+              <label htmlFor="club-carpool-selector-club-carpool-selector-seats-labe" className="block text-[11px] font-bold text-emerald-950 mb-1">{t('clubCarpoolSelector.seatsLabel')}</label>
+              <select id="club-carpool-selector-club-carpool-selector-seats-labe"
                 value={cotxePlacesTotals}
                 onChange={e => onChangeCotxePlacesTotals(Number(e.target.value))}
                 className="w-full bg-white border border-emerald-300 rounded-xl px-2.5 py-1.5 font-extrabold text-slate-900"
@@ -144,8 +144,8 @@ export const ClubCarpoolSelector: React.FC<ClubCarpoolSelectorProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <div>
-              <label className="block text-[11px] font-bold text-emerald-950 mb-1">{t('clubCarpoolSelector.departureTimeLabel')}</label>
-              <input
+              <label htmlFor="club-carpool-selector-club-carpool-selector-departure-" className="block text-[11px] font-bold text-emerald-950 mb-1">{t('clubCarpoolSelector.departureTimeLabel')}</label>
+              <input id="club-carpool-selector-club-carpool-selector-departure-"
                 type="text"
                 value={cotxeHora}
                 onChange={e => onChangeCotxeHora(e.target.value)}
@@ -154,8 +154,8 @@ export const ClubCarpoolSelector: React.FC<ClubCarpoolSelectorProps> = ({
               />
             </div>
             <div className="sm:col-span-2">
-              <label className="block text-[11px] font-bold text-emerald-950 mb-1">{t('clubCarpoolSelector.noteLabel')}</label>
-              <input
+              <label htmlFor="club-carpool-selector-club-carpool-selector-note-label" className="block text-[11px] font-bold text-emerald-950 mb-1">{t('clubCarpoolSelector.noteLabel')}</label>
+              <input id="club-carpool-selector-club-carpool-selector-note-label"
                 type="text"
                 value={cotxeNotes}
                 onChange={e => onChangeCotxeNotes(e.target.value)}
@@ -263,12 +263,12 @@ export const ClubCarpoolSelector: React.FC<ClubCarpoolSelectorProps> = ({
             {transportTipus === 'pendent_cotxe' && (
               <div className="px-3 pb-3 pt-1 grid grid-cols-1 sm:grid-cols-2 gap-2 border-t border-amber-200/70">
                 <div>
-                  <label className="block text-[11px] font-bold text-amber-950 mb-1">
+                  <label htmlFor="club-carpool-selector-club-carpool-selector-pending-or" className="block text-[11px] font-bold text-amber-950 mb-1">
                     {t('clubCarpoolSelector.pendingOriginLabel')}
                   </label>
                   <div className="relative">
                     <MapPin className="w-3.5 h-3.5 text-amber-700 absolute left-2.5 top-1/2 -translate-y-1/2" />
-                    <input
+                    <input id="club-carpool-selector-club-carpool-selector-pending-or"
                       type="text"
                       required
                       value={cotxeOrigen}
@@ -279,8 +279,8 @@ export const ClubCarpoolSelector: React.FC<ClubCarpoolSelectorProps> = ({
                   </div>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-amber-950 mb-1">{t('clubCarpoolSelector.noteLabel')}</label>
-                  <input
+                  <label htmlFor="club-carpool-selector-club-carpool-selector-note-label-2" className="block text-[11px] font-bold text-amber-950 mb-1">{t('clubCarpoolSelector.noteLabel')}</label>
+                  <input id="club-carpool-selector-club-carpool-selector-note-label-2"
                     type="text"
                     value={cotxeNotes}
                     onChange={e => onChangeCotxeNotes(e.target.value)}

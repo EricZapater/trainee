@@ -92,8 +92,8 @@ export const FinanceWorkflowModals: React.FC<FinanceWorkflowModalsProps> = ({
             </div>
             <form onSubmit={onSubmitConciliar} className="space-y-4 text-xs">
               <div>
-                <label className="font-bold text-slate-700">{t('financeAdmin.modals.conciliar.dateLabel')}</label>
-                <input
+                <label htmlFor="finance-workflow-modals-conciliar-date-label" className="font-bold text-slate-700">{t('financeAdmin.modals.conciliar.dateLabel')}</label>
+                <input id="finance-workflow-modals-conciliar-date-label"
                   type="date"
                   required
                   value={conciliarModal.dataConciliacio}
@@ -141,8 +141,8 @@ export const FinanceWorkflowModals: React.FC<FinanceWorkflowModalsProps> = ({
             </div>
             <form onSubmit={onSubmitImpagat} className="space-y-4 text-xs">
               <div>
-                <label className="font-bold text-slate-700">{t('financeAdmin.modals.impagat.reasonLabel')}</label>
-                <textarea
+                <label htmlFor="finance-workflow-modals-impagat-reason-label" className="font-bold text-slate-700">{t('financeAdmin.modals.impagat.reasonLabel')}</label>
+                <textarea id="finance-workflow-modals-impagat-reason-label"
                   rows={3}
                   required
                   placeholder={t('financeAdmin.modals.impagat.reasonPlaceholder')}
@@ -280,8 +280,8 @@ export const FinanceWorkflowModals: React.FC<FinanceWorkflowModalsProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   <div>
-                    <label className="font-bold text-slate-700">{t('financeAdmin.modals.cobraments.amountLabel')}</label>
-                    <input
+                    <label htmlFor="finance-workflow-modals-cobraments-amount-label" className="font-bold text-slate-700">{t('financeAdmin.modals.cobraments.amountLabel')}</label>
+                    <input id="finance-workflow-modals-cobraments-amount-label"
                       type="number"
                       step="0.01"
                       min="0.01"
@@ -293,8 +293,8 @@ export const FinanceWorkflowModals: React.FC<FinanceWorkflowModalsProps> = ({
                     />
                   </div>
                   <div>
-                    <label className="font-bold text-slate-700">{t('financeAdmin.modals.cobraments.dateLabel')}</label>
-                    <input
+                    <label htmlFor="finance-workflow-modals-cobraments-date-label" className="font-bold text-slate-700">{t('financeAdmin.modals.cobraments.dateLabel')}</label>
+                    <input id="finance-workflow-modals-cobraments-date-label"
                       type="date"
                       required
                       value={newCobrament.data_cobrament}
@@ -303,8 +303,8 @@ export const FinanceWorkflowModals: React.FC<FinanceWorkflowModalsProps> = ({
                     />
                   </div>
                   <div>
-                    <label className="font-bold text-slate-700">{t('financeAdmin.modals.cobraments.methodLabel')}</label>
-                    <select
+                    <label htmlFor="finance-workflow-modals-cobraments-method-label" className="font-bold text-slate-700">{t('financeAdmin.modals.cobraments.methodLabel')}</label>
+                    <select id="finance-workflow-modals-cobraments-method-label"
                       value={newCobrament.metode_pagament}
                       onChange={e => setNewCobrament({ ...newCobrament, metode_pagament: e.target.value })}
                       className="w-full mt-1 p-2 border rounded-xl bg-white font-semibold"
@@ -319,8 +319,8 @@ export const FinanceWorkflowModals: React.FC<FinanceWorkflowModalsProps> = ({
                 </div>
 
                 <div>
-                  <label className="font-bold text-slate-700">{t('financeAdmin.modals.cobraments.notesLabel')}</label>
-                  <input
+                  <label htmlFor="finance-workflow-modals-cobraments-notes-label" className="font-bold text-slate-700">{t('financeAdmin.modals.cobraments.notesLabel')}</label>
+                  <input id="finance-workflow-modals-cobraments-notes-label"
                     type="text"
                     placeholder={t('financeAdmin.modals.cobraments.notesPlaceholder')}
                     value={newCobrament.notes}
@@ -511,8 +511,8 @@ export const FinanceWorkflowModals: React.FC<FinanceWorkflowModalsProps> = ({
               </div>
 
               <div>
-                <label className="font-bold text-slate-700">{t('financeAdmin.modals.tancarLiquidacio.dateLabel')}</label>
-                <input
+                <label htmlFor="finance-workflow-modals-tancar-liquidacio-date-label" className="font-bold text-slate-700">{t('financeAdmin.modals.tancarLiquidacio.dateLabel')}</label>
+                <input id="finance-workflow-modals-tancar-liquidacio-date-label"
                   type="date"
                   required
                   value={tancarLiquidacioModal.dataLiquidacio}
@@ -522,8 +522,8 @@ export const FinanceWorkflowModals: React.FC<FinanceWorkflowModalsProps> = ({
               </div>
 
               <div>
-                <label className="font-bold text-slate-700">{t('financeAdmin.modals.tancarLiquidacio.notesLabel')}</label>
-                <input
+                <label htmlFor="finance-workflow-modals-tancar-liquidacio-notes-label" className="font-bold text-slate-700">{t('financeAdmin.modals.tancarLiquidacio.notesLabel')}</label>
+                <input id="finance-workflow-modals-tancar-liquidacio-notes-label"
                   type="text"
                   placeholder={t('financeAdmin.modals.tancarLiquidacio.notesPlaceholder')}
                   value={tancarLiquidacioModal.notes}

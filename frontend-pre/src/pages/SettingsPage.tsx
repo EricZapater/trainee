@@ -194,11 +194,11 @@ export const SettingsPage: React.FC = () => {
 
             <div className={`grid grid-cols-1 sm:grid-cols-2 gap-4 ${!settings.week_generator.enabled ? 'opacity-50 pointer-events-none' : ''}`}>
               <div>
-                <label className="block text-xs font-bold text-text-secondary uppercase mb-1.5 flex items-center gap-1">
+                <label htmlFor="settings-page-settings-execution-time" className="block text-xs font-bold text-text-secondary uppercase mb-1.5 flex items-center gap-1">
                   <Clock className="w-3.5 h-3.5" />
                   {t('settings.executionTime')}
                 </label>
-                <input
+                <input id="settings-page-settings-execution-time"
                   type="time"
                   value={settings.week_generator.time}
                   onChange={e => setSettings(prev => ({
@@ -210,9 +210,9 @@ export const SettingsPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-text-secondary uppercase mb-1.5">
+                <span className="block text-xs font-bold text-text-secondary uppercase mb-1.5">
                   {t('settings.daysOfWeek')}
-                </label>
+                </span>
                 <div className="flex flex-wrap gap-1.5">
                   {dayOptions.map(day => {
                     const active = (settings.week_generator.days || []).includes(day.value)
@@ -270,11 +270,11 @@ export const SettingsPage: React.FC = () => {
 
             <div className={`grid grid-cols-1 sm:grid-cols-2 gap-4 ${!settings.reminder_cron.enabled ? 'opacity-50 pointer-events-none' : ''}`}>
               <div>
-                <label className="block text-xs font-bold text-text-secondary uppercase mb-1.5 flex items-center gap-1">
+                <label htmlFor="settings-page-settings-execution-time-2" className="block text-xs font-bold text-text-secondary uppercase mb-1.5 flex items-center gap-1">
                   <Clock className="w-3.5 h-3.5" />
                   {t('settings.executionTime')}
                 </label>
-                <input
+                <input id="settings-page-settings-execution-time-2"
                   type="time"
                   value={settings.reminder_cron.time}
                   onChange={e => setSettings(prev => ({
@@ -286,9 +286,9 @@ export const SettingsPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-text-secondary uppercase mb-1.5">
+                <span className="block text-xs font-bold text-text-secondary uppercase mb-1.5">
                   {t('settings.daysOfWeek')}
-                </label>
+                </span>
                 <div className="flex flex-wrap gap-1.5">
                   {dayOptions.map(day => {
                     const active = (settings.reminder_cron.days || []).includes(day.value)

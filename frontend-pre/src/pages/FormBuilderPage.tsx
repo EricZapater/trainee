@@ -361,10 +361,10 @@ export const FormBuilderPage: React.FC = () => {
         <form onSubmit={handleSaveHeader} className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="md:col-span-2">
-              <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1.5">
+              <label htmlFor="form-builder-page-form-builder-title-label" className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1.5">
                 {t('formBuilder.titleLabel')}
               </label>
-              <input
+              <input id="form-builder-page-form-builder-title-label"
                 type="text"
                 required
                 value={title}
@@ -374,9 +374,9 @@ export const FormBuilderPage: React.FC = () => {
             </div>
 
             <div className="md:col-span-2">
-              <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1.5">
+              <span className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1.5">
                 {t('formBuilder.categoryTagsLabel')}
-              </label>
+              </span>
               <FormTagsInput
                 tags={tags}
                 onChange={setTags}
@@ -385,10 +385,10 @@ export const FormBuilderPage: React.FC = () => {
             </div>
 
             <div className="md:col-span-2">
-              <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1.5">
+              <label htmlFor="form-builder-page-form-builder-desc-label" className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1.5">
                 {t('formBuilder.descLabel')}
               </label>
-              <textarea
+              <textarea id="form-builder-page-form-builder-desc-label"
                 rows={3}
                 value={desc}
                 onChange={e => setDesc(e.target.value)}
@@ -586,10 +586,10 @@ export const FormBuilderPage: React.FC = () => {
 
             <form onSubmit={handleSaveQuestion} className="space-y-4">
               <div>
-                <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
+                <label htmlFor="form-builder-page-form-builder-question-label" className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
                   {t('formBuilder.questionLabel')}
                 </label>
-                <input
+                <input id="form-builder-page-form-builder-question-label"
                   type="text"
                   required
                   placeholder={t('formBuilder.questionPlaceholder')}
@@ -600,10 +600,10 @@ export const FormBuilderPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
+                <label htmlFor="form-builder-page-form-builder-response-type-label" className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
                   {t('formBuilder.responseTypeLabel')}
                 </label>
-                <select
+                <select id="form-builder-page-form-builder-response-type-label"
                   value={qTipus}
                   onChange={e => setQTipus(e.target.value as 'text' | 'textarea' | 'number' | 'select' | 'multiselect' | 'boolean')}
                   className="w-full bg-bg-surface border border-border rounded-xl px-3.5 py-2 text-text-primary focus:outline-none focus:border-brand-500 text-sm font-semibold"
@@ -620,10 +620,10 @@ export const FormBuilderPage: React.FC = () => {
               {(qTipus === 'select' || qTipus === 'multiselect') && (
                 <div className="space-y-3">
                   <div>
-                    <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
+                    <label htmlFor="form-builder-page-form-builder-options-label" className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
                       {t('formBuilder.optionsLabel')}
                     </label>
-                    <textarea
+                    <textarea id="form-builder-page-form-builder-options-label"
                       rows={2}
                       required
                       placeholder={t('formBuilder.optionsPlaceholder')}

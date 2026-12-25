@@ -835,10 +835,10 @@ export const CalendarPage: React.FC = () => {
 
       {/* Week Notes */}
       <div className="glass-card p-4 sm:p-6 space-y-2">
-        <label className="block text-sm font-bold text-text-primary">
+        <label htmlFor="calendar-page-calendar-week-notes-label" className="block text-sm font-bold text-text-primary">
           {t('calendar.weekNotesLabel')}
         </label>
-        <textarea
+        <textarea id="calendar-page-calendar-week-notes-label"
           rows={3}
           value={notesSetmana}
           onChange={(e) => setNotesSetmana(e.target.value)}

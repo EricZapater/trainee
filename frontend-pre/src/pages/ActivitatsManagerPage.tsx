@@ -308,10 +308,10 @@ export const ActivitatsManagerPage: React.FC = () => {
 
             <form onSubmit={handleSave} className="space-y-4 pt-1">
               <div>
-                <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
+                <label htmlFor="activitats-manager-page-activities-manager-name-label" className="block text-xs font-bold text-text-secondary uppercase mb-1">
                   {t('activitiesManager.nameLabel')} <span className="text-rose-500">*</span>
                 </label>
-                <input
+                <input id="activitats-manager-page-activities-manager-name-label"
                   type="text"
                   required
                   placeholder={t('activitiesManager.namePlaceholder')}
@@ -322,9 +322,9 @@ export const ActivitatsManagerPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
+                <span className="block text-xs font-bold text-text-secondary uppercase mb-1">
                   {t('activitiesManager.colorLabel')}
-                </label>
+                </span>
                 <div className="flex items-center gap-3">
                   <input
                     type="color"

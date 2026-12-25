@@ -615,10 +615,10 @@ export const WellnessPage: React.FC = () => {
 
               {/* Free notes */}
               <div className="glass-card p-4 sm:p-6 space-y-3">
-                <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider">
+                <label htmlFor="wellness-page-wellness-notes-label" className="block text-xs font-bold text-text-secondary uppercase tracking-wider">
                   {t('wellness.notesLabel')}
                 </label>
-                <textarea
+                <textarea id="wellness-page-wellness-notes-label"
                   rows={3}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}

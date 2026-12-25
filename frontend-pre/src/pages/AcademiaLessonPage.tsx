@@ -351,10 +351,10 @@ export const AcademiaLessonPage: React.FC<{ isPublicMagic?: boolean }> = ({ isPu
 
                 <form onSubmit={handleUnlockSubmit} className="space-y-3.5">
                   <div>
-                    <label className="block text-xs font-bold text-text-secondary mb-1">{t('academiaLesson.fullNameLabel')}</label>
+                    <label htmlFor="academia-lesson-page-academia-lesson-full-name-label" className="block text-xs font-bold text-text-secondary mb-1">{t('academiaLesson.fullNameLabel')}</label>
                     <div className="relative">
                       <User className="w-4 h-4 text-text-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
-                      <input
+                      <input id="academia-lesson-page-academia-lesson-full-name-label"
                         type="text"
                         required
                         value={visitorNom}
@@ -366,10 +366,10 @@ export const AcademiaLessonPage: React.FC<{ isPublicMagic?: boolean }> = ({ isPu
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-text-secondary mb-1">{t('academiaLesson.emailLabel')}</label>
+                    <label htmlFor="academia-lesson-page-academia-lesson-email-label" className="block text-xs font-bold text-text-secondary mb-1">{t('academiaLesson.emailLabel')}</label>
                     <div className="relative">
                       <Mail className="w-4 h-4 text-text-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
-                      <input
+                      <input id="academia-lesson-page-academia-lesson-email-label"
                         type="email"
                         required
                         value={visitorEmail}

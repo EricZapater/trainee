@@ -494,7 +494,7 @@ export const TeamPlanningPage: React.FC = () => {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
               {/* Filtre Estat Atletes */}
               <div>
-                <label className="block text-xs font-bold text-text-muted mb-1.5">{t('teamPlanning.filterAthleteStatus')}</label>
+                <span className="block text-xs font-bold text-text-muted mb-1.5">{t('teamPlanning.filterAthleteStatus')}</span>
                 <div className="flex p-0.5 bg-black/5 dark:bg-white/5 rounded-xl border border-border">
                   <button
                     type="button"
@@ -529,9 +529,9 @@ export const TeamPlanningPage: React.FC = () => {
               {/* Selector d'Atleta amb Cerca */}
               <div>
                 <div className="flex items-center justify-between mb-1.5">
-                  <label className="block text-xs font-bold text-text-muted">
+                  <span className="block text-xs font-bold text-text-muted">
                     {t('teamPlanning.athleteCount', { count: filteredAtletes.length })}
-                  </label>
+                  </span>
                   {atletaSearchQuery && (
                     <button 
                       onClick={() => setAtletaSearchQuery('')}
@@ -569,8 +569,8 @@ export const TeamPlanningPage: React.FC = () => {
 
               {/* Data d'Inici */}
               <div>
-                <label className="block text-xs font-bold text-text-muted mb-1.5">{t('teamPlanning.startDateLabel')}</label>
-                <input
+                <label htmlFor="team-planning-page-team-planning-start-date-label" className="block text-xs font-bold text-text-muted mb-1.5">{t('teamPlanning.startDateLabel')}</label>
+                <input id="team-planning-page-team-planning-start-date-label"
                   type="date"
                   value={startDateStr}
                   onChange={(e) => setStartDateStr(e.target.value)}
@@ -580,7 +580,7 @@ export const TeamPlanningPage: React.FC = () => {
 
               {/* Període en Mesos & Checkbox */}
               <div>
-                <label className="block text-xs font-bold text-text-muted mb-1.5">{t('teamPlanning.periodLabel')}</label>
+                <span className="block text-xs font-bold text-text-muted mb-1.5">{t('teamPlanning.periodLabel')}</span>
                 <div className="flex gap-1.5">
                   {[3, 6, 9, 12].map(m => (
                     <button

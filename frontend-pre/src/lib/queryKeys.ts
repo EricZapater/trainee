@@ -7,6 +7,15 @@ export const queryKeys = {
     factures: () => [...queryKeys.finances.all, 'factures'] as const,
     compres: () => [...queryKeys.finances.all, 'compres'] as const,
     despeses: () => [...queryKeys.finances.all, 'despeses'] as const,
+    graella: (mes: string) => [...queryKeys.finances.all, 'graella', mes] as const,
+    report: (start: string, end: string, mode: string) =>
+      [...queryKeys.finances.all, 'report', start, end, mode] as const,
+    cashflow: (horizonDies: number, inclouEndarrerits: boolean) =>
+      [...queryKeys.finances.all, 'cashflow', horizonDies, inclouEndarrerits] as const,
+    dynamicCashflow: (pastMonths: number, futureMonths: number) =>
+      [...queryKeys.finances.all, 'dynamic-cashflow', pastMonths, futureMonths] as const,
+    liquidacio: (mes: string, mode: string) =>
+      [...queryKeys.finances.all, 'liquidacio', mes, mode] as const,
   },
   academia: {
     all: ['academia'] as const,

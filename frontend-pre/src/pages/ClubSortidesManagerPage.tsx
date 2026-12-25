@@ -484,8 +484,8 @@ export const ClubSortidesManagerPage: React.FC = () => {
 
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
                 <div className="sm:col-span-6">
-                  <label className="block text-xs font-extrabold text-text-secondary mb-1">{t('clubSortidesManager.fieldTitle')}</label>
-                  <input
+                  <label htmlFor="club-sortides-manager-page-club-sortides-manager-field-titl" className="block text-xs font-extrabold text-text-secondary mb-1">{t('clubSortidesManager.fieldTitle')}</label>
+                  <input id="club-sortides-manager-page-club-sortides-manager-field-titl"
                     type="text"
                     required
                     value={titol}
@@ -495,8 +495,8 @@ export const ClubSortidesManagerPage: React.FC = () => {
                   />
                 </div>
                 <div className="sm:col-span-3">
-                  <label className="block text-xs font-extrabold text-text-secondary mb-1">{t('clubSortidesManager.fieldDateTime')}</label>
-                  <input
+                  <label htmlFor="club-sortides-manager-page-club-sortides-manager-field-date" className="block text-xs font-extrabold text-text-secondary mb-1">{t('clubSortidesManager.fieldDateTime')}</label>
+                  <input id="club-sortides-manager-page-club-sortides-manager-field-date"
                     type="datetime-local"
                     required
                     value={dataHoraLocal}
@@ -505,8 +505,8 @@ export const ClubSortidesManagerPage: React.FC = () => {
                   />
                 </div>
                 <div className="sm:col-span-3">
-                  <label className="block text-xs font-extrabold text-text-secondary mb-1">{t('clubSortidesManager.fieldStatus')}</label>
-                  <select
+                  <label htmlFor="club-sortides-manager-page-club-sortides-manager-field-stat" className="block text-xs font-extrabold text-text-secondary mb-1">{t('clubSortidesManager.fieldStatus')}</label>
+                  <select id="club-sortides-manager-page-club-sortides-manager-field-stat"
                     value={estat}
                     onChange={e => setEstat(e.target.value as 'esborrany' | 'oberta' | 'tancada' | 'realitzada')}
                     className="w-full bg-bg-surface border border-border rounded-xl px-3 py-2 text-xs font-extrabold"
@@ -521,8 +521,8 @@ export const ClubSortidesManagerPage: React.FC = () => {
 
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
                 <div className="sm:col-span-4">
-                  <label className="block text-xs font-extrabold text-text-secondary mb-1">{t('clubSortidesManager.fieldMeetingPoint')}</label>
-                  <input
+                  <label htmlFor="club-sortides-manager-page-club-sortides-manager-field-meet" className="block text-xs font-extrabold text-text-secondary mb-1">{t('clubSortidesManager.fieldMeetingPoint')}</label>
+                  <input id="club-sortides-manager-page-club-sortides-manager-field-meet"
                     type="text"
                     value={puntTrobada}
                     onChange={e => setPuntTrobada(e.target.value)}
@@ -531,8 +531,8 @@ export const ClubSortidesManagerPage: React.FC = () => {
                   />
                 </div>
                 <div className="sm:col-span-4">
-                  <label className="block text-xs font-extrabold text-text-secondary mb-1">{t('clubSortidesManager.fieldMapsUrl')}</label>
-                  <input
+                  <label htmlFor="club-sortides-manager-page-club-sortides-manager-field-maps" className="block text-xs font-extrabold text-text-secondary mb-1">{t('clubSortidesManager.fieldMapsUrl')}</label>
+                  <input id="club-sortides-manager-page-club-sortides-manager-field-maps"
                     type="url"
                     value={googleMapsUrl}
                     onChange={e => setGoogleMapsUrl(e.target.value)}
@@ -541,8 +541,8 @@ export const ClubSortidesManagerPage: React.FC = () => {
                   />
                 </div>
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-extrabold text-text-secondary mb-1">{t('clubSortidesManager.fieldSport')}</label>
-                  <input
+                  <label htmlFor="club-sortides-manager-page-club-sortides-manager-field-spor" className="block text-xs font-extrabold text-text-secondary mb-1">{t('clubSortidesManager.fieldSport')}</label>
+                  <input id="club-sortides-manager-page-club-sortides-manager-field-spor"
                     type="text"
                     value={esport}
                     onChange={e => setEsport(e.target.value)}
@@ -550,8 +550,8 @@ export const ClubSortidesManagerPage: React.FC = () => {
                   />
                 </div>
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-extrabold text-text-secondary mb-1">{t('clubSortidesManager.fieldLimit')}</label>
-                  <input
+                  <label htmlFor="club-sortides-manager-page-club-sortides-manager-field-limi" className="block text-xs font-extrabold text-text-secondary mb-1">{t('clubSortidesManager.fieldLimit')}</label>
+                  <input id="club-sortides-manager-page-club-sortides-manager-field-limi"
                     type="number"
                     min="1"
                     value={limitPlaces}
@@ -566,7 +566,7 @@ export const ClubSortidesManagerPage: React.FC = () => {
               <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
                 <div className="md:col-span-8 space-y-1.5">
                   <div className="flex items-center justify-between">
-                    <label className="text-xs font-extrabold text-text-secondary">{t('clubSortidesManager.fieldDescription')}</label>
+                    <span className="text-xs font-extrabold text-text-secondary">{t('clubSortidesManager.fieldDescription')}</span>
                     <button
                       type="button"
                       onClick={() => setMdPreview(v => !v)}
@@ -592,7 +592,7 @@ export const ClubSortidesManagerPage: React.FC = () => {
 
                 <div className="md:col-span-4 space-y-1.5">
                   <div className="flex items-center justify-between">
-                    <label className="text-xs font-extrabold text-text-secondary">{t('clubSortidesManager.fieldCover')}</label>
+                    <span className="text-xs font-extrabold text-text-secondary">{t('clubSortidesManager.fieldCover')}</span>
                     <label className="text-xs font-extrabold text-brand-600 hover:underline cursor-pointer">
                       {uploadingCover ? t('clubSortidesManager.uploading') : t('clubSortidesManager.uploadShort')}
                       <input type="file" accept="image/*" onChange={handleUploadCover} className="hidden" />
@@ -657,8 +657,8 @@ export const ClubSortidesManagerPage: React.FC = () => {
                     <div key={idx} className="bg-white p-3.5 rounded-2xl border border-border space-y-2.5">
                       <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
                         <div className="sm:col-span-4">
-                          <label className="block text-[10px] font-bold text-text-muted">{t('clubSortidesManager.modNameLabel')}</label>
-                          <input
+                          <label htmlFor={`club-sortides-manager-page-club-sortides-manager-mod-name-l-${idx}`} className="block text-[10px] font-bold text-text-muted">{t('clubSortidesManager.modNameLabel')}</label>
+                          <input id={`club-sortides-manager-page-club-sortides-manager-mod-name-l-${idx}`}
                             type="text"
                             value={m.nom}
                             onChange={e =>
@@ -668,8 +668,8 @@ export const ClubSortidesManagerPage: React.FC = () => {
                           />
                         </div>
                         <div className="sm:col-span-2">
-                          <label className="block text-[10px] font-bold text-text-muted">{t('clubSortidesManager.modTagLabel')}</label>
-                          <input
+                          <label htmlFor={`club-sortides-manager-page-club-sortides-manager-mod-tag-la-${idx}`} className="block text-[10px] font-bold text-text-muted">{t('clubSortidesManager.modTagLabel')}</label>
+                          <input id={`club-sortides-manager-page-club-sortides-manager-mod-tag-la-${idx}`}
                             type="text"
                             value={m.etiqueta}
                             onChange={e =>
@@ -682,8 +682,8 @@ export const ClubSortidesManagerPage: React.FC = () => {
                           />
                         </div>
                         <div className="sm:col-span-2">
-                          <label className="block text-[10px] font-bold text-text-muted">{t('clubSortidesManager.modKmLabel')}</label>
-                          <input
+                          <label htmlFor={`club-sortides-manager-page-club-sortides-manager-mod-km-lab-${idx}`} className="block text-[10px] font-bold text-text-muted">{t('clubSortidesManager.modKmLabel')}</label>
+                          <input id={`club-sortides-manager-page-club-sortides-manager-mod-km-lab-${idx}`}
                             type="number"
                             step="0.1"
                             value={m.distancia_km}
@@ -696,8 +696,8 @@ export const ClubSortidesManagerPage: React.FC = () => {
                           />
                         </div>
                         <div className="sm:col-span-2">
-                          <label className="block text-[10px] font-bold text-text-muted">{t('clubSortidesManager.modGainLabel')}</label>
-                          <input
+                          <label htmlFor={`club-sortides-manager-page-club-sortides-manager-mod-gain-l-${idx}`} className="block text-[10px] font-bold text-text-muted">{t('clubSortidesManager.modGainLabel')}</label>
+                          <input id={`club-sortides-manager-page-club-sortides-manager-mod-gain-l-${idx}`}
                             type="number"
                             value={m.desnivell_positiu}
                             onChange={e =>
@@ -712,8 +712,8 @@ export const ClubSortidesManagerPage: React.FC = () => {
                         </div>
                         <div className="sm:col-span-2 flex items-end gap-2">
                           <div className="flex-1">
-                            <label className="block text-[10px] font-bold text-text-muted">{t('clubSortidesManager.modColorLabel')}</label>
-                            <input
+                            <label htmlFor={`club-sortides-manager-page-club-sortides-manager-mod-color--${idx}`} className="block text-[10px] font-bold text-text-muted">{t('clubSortidesManager.modColorLabel')}</label>
+                            <input id={`club-sortides-manager-page-club-sortides-manager-mod-color--${idx}`}
                               type="color"
                               value={m.color_hex || '#ea580c'}
                               onChange={e =>

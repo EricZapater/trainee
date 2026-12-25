@@ -168,8 +168,8 @@ export const FinanceConfigTab: React.FC<FinanceConfigTabProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
             <div>
-              <label className="font-bold text-slate-700">{t('financeAdmin.config.empresa.legalName')}</label>
-              <input
+              <label htmlFor="finance-config-tab-empresa-legal-name" className="font-bold text-slate-700">{t('financeAdmin.config.empresa.legalName')}</label>
+              <input id="finance-config-tab-empresa-legal-name"
                 type="text"
                 value={config.rao_social}
                 onChange={e => setConfig({ ...config, rao_social: e.target.value })}
@@ -177,8 +177,8 @@ export const FinanceConfigTab: React.FC<FinanceConfigTabProps> = ({
               />
             </div>
             <div>
-              <label className="font-bold text-slate-700">{t('financeAdmin.config.empresa.tradeName')}</label>
-              <input
+              <label htmlFor="finance-config-tab-empresa-trade-name" className="font-bold text-slate-700">{t('financeAdmin.config.empresa.tradeName')}</label>
+              <input id="finance-config-tab-empresa-trade-name"
                 type="text"
                 value={config.nom_comercial}
                 onChange={e => setConfig({ ...config, nom_comercial: e.target.value })}
@@ -186,8 +186,8 @@ export const FinanceConfigTab: React.FC<FinanceConfigTabProps> = ({
               />
             </div>
             <div>
-              <label className="font-bold text-slate-700">{t('financeAdmin.config.empresa.taxId')}</label>
-              <input
+              <label htmlFor="finance-config-tab-empresa-tax-id" className="font-bold text-slate-700">{t('financeAdmin.config.empresa.taxId')}</label>
+              <input id="finance-config-tab-empresa-tax-id"
                 type="text"
                 value={config.nif_cif}
                 onChange={e => setConfig({ ...config, nif_cif: e.target.value })}
@@ -195,8 +195,8 @@ export const FinanceConfigTab: React.FC<FinanceConfigTabProps> = ({
               />
             </div>
             <div>
-              <label className="font-bold text-slate-700">{t('financeAdmin.config.empresa.fiscalAddress')}</label>
-              <input
+              <label htmlFor="finance-config-tab-empresa-fiscal-address" className="font-bold text-slate-700">{t('financeAdmin.config.empresa.fiscalAddress')}</label>
+              <input id="finance-config-tab-empresa-fiscal-address"
                 type="text"
                 value={config.adreca}
                 onChange={e => setConfig({ ...config, adreca: e.target.value })}
@@ -204,8 +204,8 @@ export const FinanceConfigTab: React.FC<FinanceConfigTabProps> = ({
               />
             </div>
             <div>
-              <label className="font-bold text-slate-700">{t('financeAdmin.config.empresa.cityProvince')}</label>
-              <input
+              <label htmlFor="finance-config-tab-empresa-city-province" className="font-bold text-slate-700">{t('financeAdmin.config.empresa.cityProvince')}</label>
+              <input id="finance-config-tab-empresa-city-province"
                 type="text"
                 value={config.poblacio}
                 onChange={e => setConfig({ ...config, poblacio: e.target.value })}
@@ -213,8 +213,8 @@ export const FinanceConfigTab: React.FC<FinanceConfigTabProps> = ({
               />
             </div>
             <div>
-              <label className="font-bold text-slate-700">{t('financeAdmin.config.empresa.postalCode')}</label>
-              <input
+              <label htmlFor="finance-config-tab-empresa-postal-code" className="font-bold text-slate-700">{t('financeAdmin.config.empresa.postalCode')}</label>
+              <input id="finance-config-tab-empresa-postal-code"
                 type="text"
                 value={config.cp}
                 onChange={e => setConfig({ ...config, cp: e.target.value })}
@@ -222,8 +222,8 @@ export const FinanceConfigTab: React.FC<FinanceConfigTabProps> = ({
               />
             </div>
             <div>
-              <label className="font-bold text-slate-700">{t('financeAdmin.config.empresa.adminEmail')}</label>
-              <input
+              <label htmlFor="finance-config-tab-empresa-admin-email" className="font-bold text-slate-700">{t('financeAdmin.config.empresa.adminEmail')}</label>
+              <input id="finance-config-tab-empresa-admin-email"
                 type="email"
                 value={config.email_administracio}
                 onChange={e => setConfig({ ...config, email_administracio: e.target.value })}
@@ -231,8 +231,8 @@ export const FinanceConfigTab: React.FC<FinanceConfigTabProps> = ({
               />
             </div>
             <div>
-              <label className="font-bold text-slate-700">{t('financeAdmin.config.empresa.phone')}</label>
-              <input
+              <label htmlFor="finance-config-tab-empresa-phone" className="font-bold text-slate-700">{t('financeAdmin.config.empresa.phone')}</label>
+              <input id="finance-config-tab-empresa-phone"
                 type="text"
                 value={config.telefon}
                 onChange={e => setConfig({ ...config, telefon: e.target.value })}
@@ -240,8 +240,8 @@ export const FinanceConfigTab: React.FC<FinanceConfigTabProps> = ({
               />
             </div>
             <div>
-              <label className="font-bold text-slate-700">{t('financeAdmin.config.empresa.mainIban')}</label>
-              <input
+              <label htmlFor="finance-config-tab-empresa-main-iban" className="font-bold text-slate-700">{t('financeAdmin.config.empresa.mainIban')}</label>
+              <input id="finance-config-tab-empresa-main-iban"
                 type="text"
                 value={config.iban_principal}
                 onChange={e => setConfig({ ...config, iban_principal: e.target.value })}
@@ -249,8 +249,8 @@ export const FinanceConfigTab: React.FC<FinanceConfigTabProps> = ({
               />
             </div>
             <div className="sm:col-span-3">
-              <label className="font-bold text-slate-700">{t('financeAdmin.config.empresa.legalFooter')}</label>
-              <textarea
+              <label htmlFor="finance-config-tab-empresa-legal-footer" className="font-bold text-slate-700">{t('financeAdmin.config.empresa.legalFooter')}</label>
+              <textarea id="finance-config-tab-empresa-legal-footer"
                 rows={2}
                 value={config.peu_legal}
                 onChange={e => setConfig({ ...config, peu_legal: e.target.value })}
@@ -285,7 +285,7 @@ export const FinanceConfigTab: React.FC<FinanceConfigTabProps> = ({
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
               <div className="bg-slate-50 p-4 rounded-xl border border-slate-200">
-                <label className="font-bold text-slate-800 block">{t('financeAdmin.config.empresa.limitDayLabel')}</label>
+                <span className="font-bold text-slate-800 block">{t('financeAdmin.config.empresa.limitDayLabel')}</span>
                 <div className="flex items-center gap-2 mt-2">
                   <span className="text-slate-500 font-semibold">{t('financeAdmin.config.empresa.dayPrefix')}</span>
                   <input

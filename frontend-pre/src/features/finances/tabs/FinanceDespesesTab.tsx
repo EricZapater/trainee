@@ -114,23 +114,23 @@ export const FinanceDespesesTab: React.FC<FinanceDespesesTabProps> = ({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
           <div>
-            <label className="text-[10px] uppercase font-bold text-slate-400">{t('financeAdmin.despeses.dateFrom')}</label>
-            <input type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)} className="w-full mt-0.5 p-1.5 border border-slate-200 rounded-lg bg-white" />
+            <label htmlFor="finance-despeses-tab-despeses-date-from" className="text-[10px] uppercase font-bold text-slate-400">{t('financeAdmin.despeses.dateFrom')}</label>
+            <input id="finance-despeses-tab-despeses-date-from" type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)} className="w-full mt-0.5 p-1.5 border border-slate-200 rounded-lg bg-white" />
           </div>
           <div>
-            <label className="text-[10px] uppercase font-bold text-slate-400">{t('financeAdmin.despeses.dateTo')}</label>
-            <input type="date" value={dateTo} onChange={e => setDateTo(e.target.value)} className="w-full mt-0.5 p-1.5 border border-slate-200 rounded-lg bg-white" />
+            <label htmlFor="finance-despeses-tab-despeses-date-to" className="text-[10px] uppercase font-bold text-slate-400">{t('financeAdmin.despeses.dateTo')}</label>
+            <input id="finance-despeses-tab-despeses-date-to" type="date" value={dateTo} onChange={e => setDateTo(e.target.value)} className="w-full mt-0.5 p-1.5 border border-slate-200 rounded-lg bg-white" />
           </div>
           <div>
-            <label className="text-[10px] uppercase font-bold text-slate-400">{t('financeAdmin.despeses.beneficiaryLabel')}</label>
-            <select value={beneficiari} onChange={e => setBeneficiari(e.target.value)} className="w-full mt-0.5 p-1.5 border border-slate-200 rounded-lg bg-white">
+            <label htmlFor="finance-despeses-tab-despeses-beneficiary-label" className="text-[10px] uppercase font-bold text-slate-400">{t('financeAdmin.despeses.beneficiaryLabel')}</label>
+            <select id="finance-despeses-tab-despeses-beneficiary-label" value={beneficiari} onChange={e => setBeneficiari(e.target.value)} className="w-full mt-0.5 p-1.5 border border-slate-200 rounded-lg bg-white">
               <option value="">{t('financeAdmin.despeses.allBeneficiaries')}</option>
               {distinctBeneficiaris.map(b => <option key={b} value={b}>{b}</option>)}
             </select>
           </div>
           <div>
-            <label className="text-[10px] uppercase font-bold text-slate-400">{t('financeAdmin.despeses.categoryLabel')}</label>
-            <select value={categoria} onChange={e => setCategoria(e.target.value)} className="w-full mt-0.5 p-1.5 border border-slate-200 rounded-lg bg-white">
+            <label htmlFor="finance-despeses-tab-despeses-category-label" className="text-[10px] uppercase font-bold text-slate-400">{t('financeAdmin.despeses.categoryLabel')}</label>
+            <select id="finance-despeses-tab-despeses-category-label" value={categoria} onChange={e => setCategoria(e.target.value)} className="w-full mt-0.5 p-1.5 border border-slate-200 rounded-lg bg-white">
               <option value="">{t('financeAdmin.despeses.allCategories')}</option>
               <option value="nomina">{t('financeAdmin.despeses.catNomina')}</option>
               <option value="seguretat_social">{t('financeAdmin.despeses.catSS')}</option>
@@ -141,10 +141,10 @@ export const FinanceDespesesTab: React.FC<FinanceDespesesTabProps> = ({
             </select>
           </div>
           <div>
-            <label className="text-[10px] uppercase font-bold text-slate-400">{t('financeAdmin.despeses.searchLabel')}</label>
+            <label htmlFor="finance-despeses-tab-despeses-search-label" className="text-[10px] uppercase font-bold text-slate-400">{t('financeAdmin.despeses.searchLabel')}</label>
             <div className="relative mt-0.5">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" />
-              <input
+              <input id="finance-despeses-tab-despeses-search-label"
                 type="text"
                 value={search}
                 onChange={e => setSearch(e.target.value)}

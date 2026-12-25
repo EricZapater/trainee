@@ -427,10 +427,10 @@ export const WeeksManagerPage: React.FC = () => {
 
             <form onSubmit={handleCreateWeek} className="space-y-4">
               <div>
-                <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
+                <label htmlFor="weeks-manager-page-weeks-manager-start-date-label" className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
                   {t('weeksManager.startDateLabel')}
                 </label>
-                <input 
+                <input id="weeks-manager-page-weeks-manager-start-date-label" 
                   type="date"
                   required
                   value={newWeekDate}

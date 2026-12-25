@@ -632,8 +632,8 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
               {/* Dades Bàsiques */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-black mb-1">{t('clubCampsManager.fieldTitle')}</label>
-                  <input
+                  <label htmlFor="club-training-camps-manager-page-club-camps-manager-field-title" className="block text-xs font-black mb-1">{t('clubCampsManager.fieldTitle')}</label>
+                  <input id="club-training-camps-manager-page-club-camps-manager-field-title"
                     type="text"
                     required
                     value={titol}
@@ -643,8 +643,8 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-black mb-1">{t('clubCampsManager.fieldStartDate')}</label>
-                  <input
+                  <label htmlFor="club-training-camps-manager-page-club-camps-manager-field-start-d" className="block text-xs font-black mb-1">{t('clubCampsManager.fieldStartDate')}</label>
+                  <input id="club-training-camps-manager-page-club-camps-manager-field-start-d"
                     type="date"
                     required
                     value={dataInici}
@@ -653,8 +653,8 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-black mb-1">{t('clubCampsManager.fieldEndDate')}</label>
-                  <input
+                  <label htmlFor="club-training-camps-manager-page-club-camps-manager-field-end-dat" className="block text-xs font-black mb-1">{t('clubCampsManager.fieldEndDate')}</label>
+                  <input id="club-training-camps-manager-page-club-camps-manager-field-end-dat"
                     type="date"
                     required
                     value={dataFi}
@@ -663,8 +663,8 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-black mb-1">{t('clubCampsManager.fieldSport')}</label>
-                  <input
+                  <label htmlFor="club-training-camps-manager-page-club-camps-manager-field-sport" className="block text-xs font-black mb-1">{t('clubCampsManager.fieldSport')}</label>
+                  <input id="club-training-camps-manager-page-club-camps-manager-field-sport"
                     type="text"
                     value={esport}
                     onChange={e => setEsport(e.target.value)}
@@ -672,8 +672,8 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-black mb-1">{t('clubCampsManager.fieldStatus')}</label>
-                  <select
+                  <label htmlFor="club-training-camps-manager-page-club-camps-manager-field-status" className="block text-xs font-black mb-1">{t('clubCampsManager.fieldStatus')}</label>
+                  <select id="club-training-camps-manager-page-club-camps-manager-field-status"
                     value={estat}
                     onChange={e => setEstat(e.target.value)}
                     className="w-full bg-bg-surface border border-border rounded-xl px-3 py-2 text-xs font-bold"
@@ -685,8 +685,8 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-black mb-1">{t('clubCampsManager.fieldLocation')}</label>
-                  <input
+                  <label htmlFor="club-training-camps-manager-page-club-camps-manager-field-locatio" className="block text-xs font-black mb-1">{t('clubCampsManager.fieldLocation')}</label>
+                  <input id="club-training-camps-manager-page-club-camps-manager-field-locatio"
                     type="text"
                     value={ubicacio}
                     onChange={e => setUbicacio(e.target.value)}
@@ -695,8 +695,8 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-black mb-1">{t('clubCampsManager.fieldLimit')}</label>
-                  <input
+                  <label htmlFor="club-training-camps-manager-page-club-camps-manager-field-limit" className="block text-xs font-black mb-1">{t('clubCampsManager.fieldLimit')}</label>
+                  <input id="club-training-camps-manager-page-club-camps-manager-field-limit"
                     type="number"
                     min="1"
                     value={limitPlaces}
@@ -705,8 +705,8 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                   />
                 </div>
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-black mb-1">{t('clubCampsManager.fieldMapsUrl')}</label>
-                  <input
+                  <label htmlFor="club-training-camps-manager-page-club-camps-manager-field-maps-ur" className="block text-xs font-black mb-1">{t('clubCampsManager.fieldMapsUrl')}</label>
+                  <input id="club-training-camps-manager-page-club-camps-manager-field-maps-ur"
                     type="text"
                     value={googleMapsUrl}
                     onChange={e => setGoogleMapsUrl(e.target.value)}
@@ -715,8 +715,8 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                   />
                 </div>
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-black mb-1">{t('clubCampsManager.fieldDescription')}</label>
-                  <textarea
+                  <label htmlFor="club-training-camps-manager-page-club-camps-manager-field-descrip" className="block text-xs font-black mb-1">{t('clubCampsManager.fieldDescription')}</label>
+                  <textarea id="club-training-camps-manager-page-club-camps-manager-field-descrip"
                     rows={4}
                     value={descripcio}
                     onChange={e => setDescripcio(e.target.value)}
@@ -743,8 +743,8 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                 </h3>
                 <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                   <div className="sm:col-span-2">
-                    <label className="block text-[11px] font-bold mb-1">{t('clubCampsManager.fieldArticle')}</label>
-                    <select
+                    <label htmlFor="club-training-camps-manager-page-club-camps-manager-field-article" className="block text-[11px] font-bold mb-1">{t('clubCampsManager.fieldArticle')}</label>
+                    <select id="club-training-camps-manager-page-club-camps-manager-field-article"
                       value={articleId}
                       onChange={e => {
                         const val = e.target.value
@@ -772,8 +772,8 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                     </select>
                   </div>
                   <div className="sm:col-span-2">
-                    <label className="block text-[11px] font-bold mb-1">{t('clubCampsManager.fieldBusinessUnit')}</label>
-                    <select
+                    <label htmlFor="club-training-camps-manager-page-club-camps-manager-field-busines" className="block text-[11px] font-bold mb-1">{t('clubCampsManager.fieldBusinessUnit')}</label>
+                    <select id="club-training-camps-manager-page-club-camps-manager-field-busines"
                       value={unitatNegociId}
                       onChange={e => setUnitatNegociId(e.target.value)}
                       className="w-full bg-white border border-border rounded-xl px-3 py-2 text-xs"
@@ -787,8 +787,8 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                     </select>
                   </div>
                   <div className="sm:col-span-2">
-                    <label className="block text-[11px] font-bold text-emerald-800 mb-1">{t('clubCampsManager.fieldPrice')}</label>
-                    <input
+                    <label htmlFor="club-training-camps-manager-page-club-camps-manager-field-price" className="block text-[11px] font-bold text-emerald-800 mb-1">{t('clubCampsManager.fieldPrice')}</label>
+                    <input id="club-training-camps-manager-page-club-camps-manager-field-price"
                       type="number"
                       step="0.01"
                       min="0"
@@ -798,8 +798,8 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                     />
                   </div>
                   <div className="sm:col-span-2">
-                    <label className="block text-[11px] font-bold mb-1">{t('clubCampsManager.fieldVatPct')}</label>
-                    <input
+                    <label htmlFor="club-training-camps-manager-page-club-camps-manager-field-vat-pct" className="block text-[11px] font-bold mb-1">{t('clubCampsManager.fieldVatPct')}</label>
+                    <input id="club-training-camps-manager-page-club-camps-manager-field-vat-pct"
                       type="number"
                       step="0.5"
                       min="0"
@@ -1311,8 +1311,8 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                     {showNewCompra && (
                       <form onSubmit={handleCreateCompra} className="p-4 rounded-2xl bg-slate-50/80 border border-slate-200 grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <div>
-                          <label className="block text-[11px] font-bold mb-1">{t('clubCampsManager.fieldSupplier')}</label>
-                          <select
+                          <label htmlFor="club-training-camps-manager-page-club-camps-manager-field-supplie" className="block text-[11px] font-bold mb-1">{t('clubCampsManager.fieldSupplier')}</label>
+                          <select id="club-training-camps-manager-page-club-camps-manager-field-supplie"
                             required
                             value={compraProveidorId}
                             onChange={e => setCompraProveidorId(e.target.value)}
@@ -1327,8 +1327,8 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                           </select>
                         </div>
                         <div>
-                          <label className="block text-[11px] font-bold mb-1">{t('clubCampsManager.fieldSupplierInvNum')}</label>
-                          <input
+                          <label htmlFor="club-training-camps-manager-page-club-camps-manager-field-supplie-2" className="block text-[11px] font-bold mb-1">{t('clubCampsManager.fieldSupplierInvNum')}</label>
+                          <input id="club-training-camps-manager-page-club-camps-manager-field-supplie-2"
                             type="text"
                             required
                             value={compraNumFac}
@@ -1337,8 +1337,8 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                           />
                         </div>
                         <div>
-                          <label className="block text-[11px] font-bold mb-1">{t('clubCampsManager.fieldConcept')}</label>
-                          <input
+                          <label htmlFor="club-training-camps-manager-page-club-camps-manager-field-concept" className="block text-[11px] font-bold mb-1">{t('clubCampsManager.fieldConcept')}</label>
+                          <input id="club-training-camps-manager-page-club-camps-manager-field-concept"
                             type="text"
                             required
                             value={compraConcepte}
@@ -1348,8 +1348,8 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                           />
                         </div>
                         <div>
-                          <label className="block text-[11px] font-bold text-rose-800 mb-1">{t('clubCampsManager.fieldAmountVat')}</label>
-                          <input
+                          <label htmlFor="club-training-camps-manager-page-club-camps-manager-field-amount-" className="block text-[11px] font-bold text-rose-800 mb-1">{t('clubCampsManager.fieldAmountVat')}</label>
+                          <input id="club-training-camps-manager-page-club-camps-manager-field-amount-"
                             type="number"
                             step="0.01"
                             min="0"
@@ -1360,7 +1360,7 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                           />
                         </div>
                         <div>
-                          <label className="block text-[11px] font-bold mb-1">{t('clubCampsManager.fieldVatIrpf')}</label>
+                          <span className="block text-[11px] font-bold mb-1">{t('clubCampsManager.fieldVatIrpf')}</span>
                           <div className="flex gap-2">
                             <input
                               type="number"
@@ -1379,7 +1379,7 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                           </div>
                         </div>
                         <div>
-                          <label className="block text-[11px] font-bold mb-1">{t('clubCampsManager.fieldDatePaymentStatus')}</label>
+                          <span className="block text-[11px] font-bold mb-1">{t('clubCampsManager.fieldDatePaymentStatus')}</span>
                           <div className="flex gap-2">
                             <input
                               type="date"

@@ -853,9 +853,9 @@ export const TeamRacesPage: React.FC = () => {
               {/* Selecció de modalitat */}
               {(selectedRaceForJoin.modalitats || []).length > 0 ? (
                 <div>
-                  <label className="block text-xs font-bold text-text-secondary uppercase mb-1.5">
+                  <span className="block text-xs font-bold text-text-secondary uppercase mb-1.5">
                     {t('teamRaces.fieldModalityDistance')}
-                  </label>
+                  </span>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     {selectedRaceForJoin.modalitats!.map((m, idx) => {
                       const active = selectedModalitatId === m.id
@@ -888,10 +888,10 @@ export const TeamRacesPage: React.FC = () => {
                 </div>
               ) : (
                 <div>
-                  <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
+                  <label htmlFor="team-races-page-team-races-field-planned-distanc" className="block text-xs font-bold text-text-secondary uppercase mb-1">
                     {t('teamRaces.fieldPlannedDistance')}
                   </label>
-                  <input
+                  <input id="team-races-page-team-races-field-planned-distanc"
                     type="number"
                     value={kms}
                     onChange={e => setKms(Number(e.target.value))}
@@ -901,9 +901,9 @@ export const TeamRacesPage: React.FC = () => {
               )}
 
               <div>
-                <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
+                <span className="block text-xs font-bold text-text-secondary uppercase mb-1">
                   {t('teamRaces.fieldPersonalObjective')}
-                </label>
+                </span>
                 <div className="grid grid-cols-3 gap-2">
                   {(['A', 'B', 'C'] as const).map(obj => (
                     <button
@@ -1015,10 +1015,10 @@ export const TeamRacesPage: React.FC = () => {
 
             <form onSubmit={handleSaveRaceSubmit} className="space-y-4 pt-1">
               <div>
-                <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
+                <label htmlFor="team-races-page-team-races-field-race-name" className="block text-xs font-bold text-text-secondary uppercase mb-1">
                   {t('teamRaces.fieldRaceName')} <span className="text-rose-500">*</span>
                 </label>
-                <input
+                <input id="team-races-page-team-races-field-race-name"
                   type="text"
                   required
                   placeholder={t('teamRaces.fieldRaceNamePlaceholder')}
@@ -1030,10 +1030,10 @@ export const TeamRacesPage: React.FC = () => {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
+                  <label htmlFor="team-races-page-team-races-field-date" className="block text-xs font-bold text-text-secondary uppercase mb-1">
                     {t('teamRaces.fieldDate')} <span className="text-rose-500">*</span>
                   </label>
-                  <input
+                  <input id="team-races-page-team-races-field-date"
                     type="date"
                     required
                     value={raceForm.data}
@@ -1043,10 +1043,10 @@ export const TeamRacesPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
+                  <label htmlFor="team-races-page-team-races-field-location" className="block text-xs font-bold text-text-secondary uppercase mb-1">
                     {t('teamRaces.fieldLocation')}
                   </label>
-                  <input
+                  <input id="team-races-page-team-races-field-location"
                     type="text"
                     placeholder={t('teamRaces.fieldLocationPlaceholder')}
                     value={raceForm.poblacio}
@@ -1057,10 +1057,10 @@ export const TeamRacesPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
+                <label htmlFor="team-races-page-team-races-field-official-url" className="block text-xs font-bold text-text-secondary uppercase mb-1">
                   {t('teamRaces.fieldOfficialUrl')}
                 </label>
-                <input
+                <input id="team-races-page-team-races-field-official-url"
                   type="url"
                   placeholder="https://..."
                   value={raceForm.enllac_oficial}
@@ -1072,10 +1072,10 @@ export const TeamRacesPage: React.FC = () => {
               {/* Modalitats N */}
               <div className="space-y-3 pt-1">
                 <div className="flex items-center justify-between">
-                  <label className="text-xs font-black text-text-primary uppercase flex items-center gap-1.5">
+                  <span className="text-xs font-black text-text-primary uppercase flex items-center gap-1.5">
                     <Mountain className="w-4 h-4 text-brand-500" />
                     {t('teamRaces.modalitiesHeader', { count: modalitatsDraft.length })}
-                  </label>
+                  </span>
                   <button
                     type="button"
                     onClick={() =>
@@ -1131,8 +1131,8 @@ export const TeamRacesPage: React.FC = () => {
 
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                         <div>
-                          <label className="block text-[11px] font-bold text-text-secondary mb-1">{t('teamRaces.fieldModalityName')}</label>
-                          <input
+                          <label htmlFor="team-races-page-team-races-field-modality-name" className="block text-[11px] font-bold text-text-secondary mb-1">{t('teamRaces.fieldModalityName')}</label>
+                          <input id="team-races-page-team-races-field-modality-name"
                             type="text"
                             required
                             placeholder={t('teamRaces.fieldModalityNamePlaceholder')}
@@ -1146,8 +1146,8 @@ export const TeamRacesPage: React.FC = () => {
                           />
                         </div>
                         <div>
-                          <label className="block text-[11px] font-bold text-text-secondary mb-1">{t('teamRaces.fieldDistanceKm')}</label>
-                          <input
+                          <label htmlFor="team-races-page-team-races-field-distance-km" className="block text-[11px] font-bold text-text-secondary mb-1">{t('teamRaces.fieldDistanceKm')}</label>
+                          <input id="team-races-page-team-races-field-distance-km"
                             type="number"
                             step="0.1"
                             min="0"
@@ -1163,8 +1163,8 @@ export const TeamRacesPage: React.FC = () => {
                           />
                         </div>
                         <div>
-                          <label className="block text-[11px] font-bold text-text-secondary mb-1">{t('teamRaces.fieldElevationGain')}</label>
-                          <input
+                          <label htmlFor="team-races-page-team-races-field-elevation-gain" className="block text-[11px] font-bold text-text-secondary mb-1">{t('teamRaces.fieldElevationGain')}</label>
+                          <input id="team-races-page-team-races-field-elevation-gain"
                             type="number"
                             min="0"
                             value={m.desnivell_positiu}
@@ -1216,10 +1216,10 @@ export const TeamRacesPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
+                <label htmlFor="team-races-page-team-races-field-team-logistics" className="block text-xs font-bold text-text-secondary uppercase mb-1">
                   {t('teamRaces.fieldTeamLogistics')}
                 </label>
-                <textarea
+                <textarea id="team-races-page-team-races-field-team-logistics"
                   rows={3}
                   placeholder={t('teamRaces.fieldTeamLogisticsPlaceholder')}
                   value={raceForm.notes_equip}

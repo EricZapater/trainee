@@ -735,10 +735,10 @@ export const FormResponsesPage: React.FC = () => {
 
               {/* Coach Observations */}
               <div className="pt-4 space-y-2">
-                <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider">
+                <label htmlFor="form-responses-page-form-responses-coach-notes-label" className="block text-xs font-bold text-text-secondary uppercase tracking-wider">
                   {t('formResponses.coachNotesLabel')}
                 </label>
-                <textarea
+                <textarea id="form-responses-page-form-responses-coach-notes-label"
                   rows={3}
                   value={commentText}
                   onChange={e => setCommentText(e.target.value)}
@@ -820,10 +820,10 @@ export const FormResponsesPage: React.FC = () => {
               )}
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                <label htmlFor="form-responses-page-form-responses-want-create-user-" className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
                   {t('formResponses.wantCreateUserLabel')}
                 </label>
-                <select
+                <select id="form-responses-page-form-responses-want-create-user-"
                   value={wantCreateUser}
                   onChange={e => setWantCreateUser(e.target.value as 'si' | 'no')}
                   className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-bold text-slate-900 focus:outline-none focus:border-brand-500"
@@ -837,8 +837,8 @@ export const FormResponsesPage: React.FC = () => {
                 <div className="space-y-3 pt-2 border-t border-slate-100">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-xs font-bold text-slate-600 mb-1">{t('formResponses.firstNameLabel')}</label>
-                      <input
+                      <label htmlFor="form-responses-page-form-responses-first-name-label" className="block text-xs font-bold text-slate-600 mb-1">{t('formResponses.firstNameLabel')}</label>
+                      <input id="form-responses-page-form-responses-first-name-label"
                         type="text"
                         required
                         value={newUserNom}
@@ -847,8 +847,8 @@ export const FormResponsesPage: React.FC = () => {
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-bold text-slate-600 mb-1">{t('formResponses.lastNameLabel')}</label>
-                      <input
+                      <label htmlFor="form-responses-page-form-responses-last-name-label" className="block text-xs font-bold text-slate-600 mb-1">{t('formResponses.lastNameLabel')}</label>
+                      <input id="form-responses-page-form-responses-last-name-label"
                         type="text"
                         value={newUserCognoms}
                         onChange={e => setNewUserCognoms(e.target.value)}
@@ -858,8 +858,8 @@ export const FormResponsesPage: React.FC = () => {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-slate-600 mb-1">{t('formResponses.emailLabel')}</label>
-                    <input
+                    <label htmlFor="form-responses-page-form-responses-email-label" className="block text-xs font-bold text-slate-600 mb-1">{t('formResponses.emailLabel')}</label>
+                    <input id="form-responses-page-form-responses-email-label"
                       type="email"
                       required
                       value={newUserEmail}
@@ -870,8 +870,8 @@ export const FormResponsesPage: React.FC = () => {
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-xs font-bold text-slate-600 mb-1">{t('formResponses.assignedCoachLabel')}</label>
-                      <select
+                      <label htmlFor="form-responses-page-form-responses-assigned-coach-la" className="block text-xs font-bold text-slate-600 mb-1">{t('formResponses.assignedCoachLabel')}</label>
+                      <select id="form-responses-page-form-responses-assigned-coach-la"
                         required
                         value={newUserCoachId}
                         onChange={e => setNewUserCoachId(e.target.value)}
@@ -886,8 +886,8 @@ export const FormResponsesPage: React.FC = () => {
                       </select>
                     </div>
                     <div>
-                      <label className="block text-xs font-bold text-slate-600 mb-1">{t('formResponses.emailLanguageLabel')}</label>
-                      <select
+                      <label htmlFor="form-responses-page-form-responses-email-language-la" className="block text-xs font-bold text-slate-600 mb-1">{t('formResponses.emailLanguageLabel')}</label>
+                      <select id="form-responses-page-form-responses-email-language-la"
                         value={newUserIdioma}
                         onChange={e => setNewUserIdioma(e.target.value as 'CAT' | 'ESP' | 'ENG')}
                         className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-sm font-semibold focus:outline-none focus:border-brand-500"

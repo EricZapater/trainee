@@ -1,10 +1,10 @@
 # TrainEE — Especificació Tècnica de Correccions i Xarxes de Seguretat
 
-**Versió:** 3.16.0  
+**Versió:** 3.18.0  
 **Data:** 2026-12-25  
 **Branca base:** `pre`  
-**Abast:** `backend/` (Go + Gin + PostgreSQL), `frontend-pre/` (React 18 + TS + Vite), `frontend/` (Vue 3 + TS — mantingut segons Decisió C), `.github/workflows/`, Dockerfiles i Nginx.  
-**Estat global:** **Blocs 1, 2 i Waves 3–19 implementats i verificats** · Waves 1–18, Node 22 CI, fusió Entrenador/Planificació i fix Wellness desplegats a `origin/pre` (`6149cb9`) · **Bloc 4 Observabilitat (Wave 19) implementat en local:** `log/slog` JSON estructurat + endpoint `/metrics` dual (Prometheus `0.0.4` i `?format=json`) protegit per `METRICS_TOKEN` / xarxa interna · **100% d'i18n (`CA`/`ES`/`EN`) a `frontend-pre`** · **ESLint `0E/0W`**, **9/9 fitxers / 32 tests Vitest**, **10/10 paquets Go `-race` PASS** · Resta adoptar `useQuery`/`useMutation` a altres mòduls, `<label htmlFor>`, deploy per `sha-<short>` + rollback, `resolver 127.0.0.11`, `USER` no-root i backups xifrats.
+**Abast:** `backend/` (Go + Gin + PostgreSQL), `frontend-pre/` (React 18 + TS + Vite), `frontend/` (Vue 3 + TS — mantingut segons Decisió C), `.github/workflows/`, Dockerfiles, Nginx i `scripts/`.  
+**Estat global:** **Blocs 1, 2, 3 i Bloc 4 (Observabilitat + Resiliència Nginx/CD/Backups R2) completats (Waves 1–21)** · Waves 1–19 desplegades a `origin/pre` (`a6f8301`) · **Waves 20 i 21 llestes per desplegar:** `FinanceAdminPage` TanStack Query + `358 → 0` `<label>` sense associar + `labels.test.ts` + Nginx `resolver 127.0.0.11` + deploy immutable `sha-<short>` amb rollback automàtic post-`/health` + scripts/runbook de backups xifrats cap a Cloudflare R2 · `USER` no-root a Docker i retirada de `frontend/` (Vue) queden ajornats explícitament per decisió de producte.
 
 ---
 
@@ -30,8 +30,10 @@
 | **Wave 16** | **Bloc 3 — Etapa 2a (Descomposició `Navbar` + 6 pestanyes `FinanceAdminPage`):** configuració declarativa `src/config/navigation.ts` (+ 5 tests), `Navbar.tsx` reduït **1.301 → 464 LOC** (`index` **418.56 → 396.54 kB**), `getQuickDatePresetRange` a `financeUtils.ts` (+ 4 tests) i extracció de 6 pestanyes (`graella`, `resum`, `tresoreria`, `vendes`, `compres`, `despeses`) sota `src/features/finances/tabs/` (**7.603 → 5.901 LOC**) | **P2** | ✅ Implementat i verificat |
 | **Wave 17** | **Bloc 3 — Etapa 2b (Descomposició completa de `FinanceAdminPage`):** tipus compartits `src/features/finances/types.ts`, extracció de `FinanceLiquidacioTab` + `FinanceConfigTab` (8 subpestanyes) i els **16 modals** en 3 mòduls (`FinanceOperationsModals`, `FinanceMastersModals`, `FinanceWorkflowModals`); `FinanceAdminPage.tsx` reduït **5.901 → 1.990 LOC** (**−73.8%** acumulat des de `7.603 LOC`) | **P2** | ✅ Implementat i verificat |
 | **Wave 18** | **Bloc 3 — Etapa 2c (Descomposició `BankReconciliationTab` + `AcademiaManagerPage` + TanStack Query):** factory `src/lib/queryKeys.ts` (+ 3 tests), `reconciliationUtils.ts` (+ 4 tests), modals extrets de conciliació i acadèmia, adopció real de `useQuery`/`useMutation` + `invalidateQueries`; `BankReconciliationTab.tsx` **1.936 → 807 LOC** (**−58.3%**) i `AcademiaManagerPage.tsx` **1.681 → 456 LOC** (**−72.9%**) | **P2** | ✅ Desplegat a `pre` (`ce279d4`) |
-| **Wave 19** | **Bloc 4 — SRE Observabilitat (`slog` JSON + `/metrics` dual):** paquet stdlib `backend/internal/observability/` (logger JSON estructurat amb `service`/`env`/`request_id`, middleware HTTP RED, `/metrics` i `/api/metrics` en format Prometheus `0.0.4` i `?format=json` / `Accept: application/json`, protecció `METRICS_TOKEN` constant-time o xarxa interna directa), mètriques `pgxpool` i `WorkerPool`, `uptime_seconds` a `/health` (+ tests unitaris) | **P2** | ✅ Implementat i verificat (local) |
-| **Backlog** | Adopció addicional de `useQuery`/`useMutation` a altres mòduls, `<label htmlFor>`, deploy per `sha-<short>` / rollback, `resolver 127.0.0.11`, `USER` no-root, backups xifrats i jubilació futura de `frontend/` (Vue) | **P2 / P3** | 📋 Pendent incremental |
+| **Wave 19** | **Bloc 4 — SRE Observabilitat (`slog` JSON + `/metrics` dual):** paquet stdlib `backend/internal/observability/` (logger JSON estructurat amb `service`/`env`/`request_id`, middleware HTTP RED, `/metrics` i `/api/metrics` en format Prometheus `0.0.4` i `?format=json` / `Accept: application/json`, protecció `METRICS_TOKEN` constant-time o xarxa interna directa), mètriques `pgxpool` i `WorkerPool`, `uptime_seconds` a `/health` (+ tests unitaris) | **P2** | ✅ Desplegat a `pre` (`a6f8301`) |
+| **Wave 20** | **Bloc 3 — Tancament `FE-07` (`FinanceAdminPage` TanStack Query + `a11y` `<label>` 100%):** `queryKeys.ts` estès (+ 5 claus parametritzades), 9 `useQuery` + `invalidateQueries` a `FinanceAdminPage.tsx` (eliminats `useEffect`/`useRef`/`load*`), **358 → 0 `<label>` sense associar** a 37 fitxers (`324` IDs únics, `0` duplicats, `0` orfes) i guardrail permanent `src/a11y/labels.test.ts` | **P2** | ✅ Implementat i verificat |
+| **Wave 21** | **Bloc 4 — Resiliència SRE (Punts 1, 2 i 3):** `resolver 127.0.0.11` + `set $backend_upstream` a `frontend-pre/nginx.conf` i `frontend/nginx.conf`, tags immutables `sha-<short>` a `docker-compose*.yml` i `deploy.yml` amb healthcheck post-deploy i **rollback automàtic** a `.last_good_tag`, i scripts/runbook de backups xifrats de PostgreSQL cap a Cloudflare R2 (`scripts/backup_postgres_r2.sh`, `scripts/restore_postgres_r2.sh`, `docs/BACKUP_AND_RESTORE_R2.md`) | **P2** | ✅ Implementat i verificat |
+| **Ajornat** | `USER` no-root a `backend/Dockerfile` i jubilació futura de `frontend/` (Vue) — fora d'abast de moment per decisió de producte | **P3** | ⏸️ Ajornat |
 
 ---
 
@@ -566,11 +568,39 @@ Executar fora d'aquest sandbox abans del proper desplegament a producció:
   * [worker_pool.go](file:///Users/eric.zapater/Developer/trainee/backend/internal/jobs/worker_pool.go): comptadors atòmics (`submitted`, `fallbacks`, `panics`), `Stats() WorkerPoolStats` i logs `slog.Error`/`slog.Warn`.
   * [errors.go](file:///Users/eric.zapater/Developer/trainee/backend/internal/handlers/errors.go): `respondInternalError` ara emet `slog.Error("internal_error", ...)` amb `request_id`, `method`, `path`, `public_msg` i `error`.
   * [main.go](file:///Users/eric.zapater/Developer/trainee/backend/cmd/server/main.go): inicialització de `logger` i `metricsReg`, substitució de `gin.Default()` per `gin.New()` + `gin.Recovery()` + `RequestID()` + `GinMiddleware(logger)` + `SecurityHeaders()` + `CORS()`, registre de `GET /metrics` i `GET /api/metrics`, `uptime_seconds` a `/health` i `/api/health`, i logs estructurats d'arrencada/aturada.
-* **Nota de desplegament:** Wave 19 queda **local i verificada** (sense push) pendent que defineixis `METRICS_TOKEN` a `.env.backend` o indiquis desplegar a `pre`.
+* **Nota de desplegament:** Wave 19 (juntament amb el desplegable d'usuari a `Navbar`) ja s'ha desplegat a `origin/pre` (`a6f8301`).
 
 ---
 
-## 7. Matriu de Verificació Actualitzada (Wave 19)
+### 6.19 Wave 20 — Bloc 3: Tancament de `FE-07` (`FinanceAdminPage` TanStack Query + `a11y` `<label>`)
+* **Factory de claus estesa:** actualitzats [queryKeys.ts](file:///Users/eric.zapater/Developer/trainee/frontend-pre/src/lib/queryKeys.ts) i [queryKeys.test.ts](file:///Users/eric.zapater/Developer/trainee/frontend-pre/src/lib/queryKeys.test.ts) amb `graella(mes)`, `report(start, end, mode)`, `cashflow(horizonDies, inclouEndarrerits)`, `dynamicCashflow(pastMonths, futureMonths)` i `liquidacio(mes, mode)`.
+* **Migració completa de [FinanceAdminPage.tsx](file:///Users/eric.zapater/Developer/trainee/frontend-pre/src/pages/FinanceAdminPage.tsx) a TanStack Query:**
+  * 9 `useQuery` dedicats (`masters`, `factures`, `compres`, `despeses`, `report`, `cashflow`, `dynamicCashflow`, `liquidacio`, `graella`) amb `enabled` per pestanya i constants estables `EMPTY_*`.
+  * Eliminats `useEffect`, `useRef` (`graellaMesRef`, `liquidacioMesRef`, `liquidacioModeRef`), `setLoading` i totes les funcions manuals `load*`, substituïdes per `invalidateQueries` (i `setQueryData` per actualitzacions immediates de fila a `handleChangeFacturaEntrenador` / `handleToggleFacturaLiquidada` i setters `setConfig`/`setClients` compatibles amb `FinanceConfigTab`).
+  * Estat `graellaOverrides` derivat amb `useMemo` per `graellaMes` (sense efectes de sincronització) i banner d'error inline amb reintent per a la pestanya activa.
+* **Accessibilitat (`358 → 0` `<label>` sense associar a 37 fitxers `.tsx`):**
+  * **313** etiquetes directes i **8** dins `<div className="relative">` (amb icona) associades amb parelles úniques `htmlFor`/`id` (IDs dinàmics `${idx}` al bucle `modalitats.map` de [ClubSortidesManagerPage.tsx](file:///Users/eric.zapater/Developer/trainee/frontend-pre/src/pages/ClubSortidesManagerPage.tsx)).
+  * **37** capçaleres visuals sobre grups de ràdio, components personalitzats (`FormTagsInput`) o text de lectura convertides de `<label>` a `<span>` preservant exactament les classes Tailwind.
+  * Auditoria final verificada: **`324` IDs estàtics únics, `0` duplicats, `0` `htmlFor` orfes**.
+  * Nou guardrail permanent a CI: [labels.test.ts](file:///Users/eric.zapater/Developer/trainee/frontend-pre/src/a11y/labels.test.ts) (`// @vitest-environment node`).
+* **Nota de desplegament:** Waves 20 i 21 es despleguen conjuntament a `origin/pre`.
+
+---
+
+### 6.20 Wave 21 — Bloc 4: Resiliència SRE (Nginx DNS + Deploy immutable amb rollback + Backups R2)
+* **Nginx DNS dinàmic (`resolver 127.0.0.11`):**
+  * Actualitzats [frontend-pre/nginx.conf](file:///Users/eric.zapater/Developer/trainee/frontend-pre/nginx.conf) i [frontend/nginx.conf](file:///Users/eric.zapater/Developer/trainee/frontend/nginx.conf) amb `resolver 127.0.0.11 valid=30s ipv6=off;`, `resolver_timeout 5s;` i `set $backend_upstream http://...; proxy_pass $backend_upstream;` (sense path final per preservar `/api/...` i query string intactes), evitant `502 Bad Gateway` en reiniciar el backend.
+* **Desplegament immutable `sha-<short>` + rollback automàtic:**
+  * Parametritzades les imatges a [docker-compose.pre.yml](file:///Users/eric.zapater/Developer/trainee/docker-compose.pre.yml) i [docker-compose.yml](file:///Users/eric.zapater/Developer/trainee/docker-compose.yml) amb `:${IMAGE_TAG:-latest}`.
+  * Actualitzat [deploy.yml](file:///Users/eric.zapater/Developer/trainee/.github/workflows/deploy.yml) (tant `pre` com `pro`) per exportar el tag exacte `sha-<short>` des del job de build, desar `.last_good_tag` al VPS, verificar `http://127.0.0.1:8080/health` fins a 40 s (`20 × 2 s`) dins del contenidor backend i fer **rollback automàtic** al tag anterior si falla (mostrant els últims 60 logs i retornant `exit 1` perquè RawCraft Monitor registri `FAILED`).
+* **Backups xifrats de PostgreSQL cap a Cloudflare R2:**
+  * Creat [backup_postgres_r2.sh](file:///Users/eric.zapater/Developer/trainee/scripts/backup_postgres_r2.sh): `pg_dump -Fc --no-owner --no-privileges`, xifrat obligatori (`age` o `openssl enc -aes-256-cbc -pbkdf2 -iter 600000`), checksum `.sha256`, còpia diària (+ setmanal en diumenge) a R2 i poda automàtica (`14` dies / `60` dies).
+  * Creat [restore_postgres_r2.sh](file:///Users/eric.zapater/Developer/trainee/scripts/restore_postgres_r2.sh): descàrrega de R2 o fitxer local, verificació `.sha256`, desxifrat, mode segur `--verify-only` (`pg_restore --list`) i restauració explícita amb `--target-db <db> --i-know-what-i-am-doing`.
+  * Creat runbook [BACKUP_AND_RESTORE_R2.md](file:///Users/eric.zapater/Developer/trainee/docs/BACKUP_AND_RESTORE_R2.md).
+
+---
+
+## 7. Matriu de Verificació Actualitzada (Wave 21)
 
 | Comprovació | Comanda | Resultat verificat |
 |---|---|---|
@@ -584,14 +614,17 @@ Executar fora d'aquest sandbox abans del proper desplegament a producció:
 | Auditoria SQL `::text = ANY` i `TO_CHAR` *(Wave 12)* | `grep -rn "::text = ANY"` / `grep -rn "TO_CHAR([^)]*'YYYY-MM')"` | ✅ **0 `::text = ANY`**; **0 `WHERE TO_CHAR(..., 'YYYY-MM')` s/ paràmetre** |
 | Auditoria `rows.Err()` a `internal/store/` *(Wave 4)* | Script Python sobre tots els `for <var>.Next()` | ✅ **0 bucles sense `rows.Err()`** |
 | Auditoria `window.confirm` / `alert` *(Wave 15)* | `grep -rn -E "\b(window\.)?(confirm\|alert)\(" frontend-pre/src/ --exclude="*.test.*"` | ✅ **0 coincidències** |
-| ESLint estricte `frontend-pre` *(Wave 18 — CI)* | `npm --prefix frontend-pre run lint -- --max-warnings=0` | ✅ Exit `0` — **0 errors, 0 warnings** |
-| Auditoria `eslint-disable` `frontend-pre` *(Wave 18)* | `rg -n "eslint-disable" frontend-pre/src` | ✅ **0 coincidències** |
-| Frontend PRE unit tests *(Wave 18)* | `npm --prefix frontend-pre run test` | ✅ **9/9 fitxers, 32/32 tests PASS** (`vitest run`, `1.16s`) |
-| Frontend PRE typecheck & build *(Wave 18)* | `npm --prefix frontend-pre run build` | ✅ Exit `0`, **0 errors TS**, build `2.00s`, entry **`index` 396.78 kB (124.09 kB gz)**, `FinanceAdminPage` `331.26 kB (52.32 kB gz)`, `AcademiaManagerPage` `48.20 kB (10.67 kB gz)` *(0 avisos >500 kB)* |
+| Auditoria `<label>` / `htmlFor` *(Wave 20 — CI)* | `src/a11y/labels.test.ts` + script d'unicitat d'IDs | ✅ **0 `<label>` sense associar**, **`324` IDs únics**, **0 duplicats**, **0 orfes** |
+| Sintaxi scripts backup/restore *(Wave 21)* | `bash -n scripts/backup_postgres_r2.sh scripts/restore_postgres_r2.sh` | ✅ Exit `0` |
+| Validació YAML Compose & CD *(Wave 21)* | `ruby -ryaml` sobre `deploy.yml`, `docker-compose.yml`, `docker-compose.pre.yml` | ✅ Exit `0` |
+| ESLint estricte `frontend-pre` *(Wave 21 — CI)* | `npm --prefix frontend-pre run lint -- --max-warnings=0` | ✅ Exit `0` — **0 errors, 0 warnings** |
+| Auditoria `eslint-disable` `frontend-pre` *(Wave 20)* | `rg -n "eslint-disable" frontend-pre/src` | ✅ **0 coincidències** |
+| Frontend PRE unit tests *(Wave 21)* | `npm --prefix frontend-pre run test` | ✅ **10/10 fitxers, 33/33 tests PASS** (`vitest run`) |
+| Frontend PRE typecheck & build *(Wave 20)* | `npm --prefix frontend-pre run build` | ✅ Exit `0`, **0 errors TS**, entry **`index` 399.42 kB (124.44 kB gz)**, `FinanceAdminPage` `349.64 kB (54.79 kB gz)`, `AcademiaManagerPage` `48.60 kB (10.75 kB gz)` *(0 avisos >500 kB)* |
 
-### Pendent fora d'aquesta sessió (No bloquejant)
-* Configuració de `METRICS_TOKEN` a `.env.backend` (PRE/PRO) i push de Wave 19.
-* Integració de `/health` + `/metrics?format=json` a **RawCraft Monitor**.
-* Adopció progressiva de `useQuery`/`useMutation` a altres mòduls i associació `htmlFor`/`id` als `<label>` pendents.
-* Bloc 4 restant (P2/P3): deploy per `sha-<short>` + rollback automàtic, `USER` no-root a Docker, `resolver 127.0.0.11` a Nginx, backups xifrats i retirada futura de `frontend/` (Vue).
+### Pendent fora d'aquesta sessió (Operador / VPS)
+* Configurar `METRICS_TOKEN` a `.env.backend` (PRE/PRO) i connectar amb **RawCraft Monitor**.
+* Activar `/etc/trainee-backup.env` + cron diari seguint [BACKUP_AND_RESTORE_R2.md](file:///Users/eric.zapater/Developer/trainee/docs/BACKUP_AND_RESTORE_R2.md).
+* Checklist manual de seguretat (rotar contrasenya PostgreSQL, verificar `JWT_SECRET` ≥ 32 chars a PRO, `git rm --cached -r backend/uploads`, revisar `es_administracio` a `/admin`).
+* Ajornats de moment: `USER` no-root a Docker i jubilació futura de `frontend/` (Vue).
 * Nota menor `backend/go.mod`: un cop tinguis xarxa al host, pots executar `cd backend && go mod tidy` per promoure els 7 mòduls directes que encara estan marcats `// indirect`.

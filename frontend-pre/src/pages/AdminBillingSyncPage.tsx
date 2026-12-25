@@ -535,8 +535,8 @@ export const AdminBillingSyncPage: React.FC = () => {
                   {/* Fila inferior: Camps Fiscals Editables + Selecció 1..N UNEs */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 pl-0 lg:pl-7 text-xs">
                     <div className="lg:col-span-2">
-                      <label className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">{t('adminBillingSync.fiscalName')}</label>
-                      <input
+                      <label htmlFor="admin-billing-sync-page-admin-billing-sync-fiscal-name" className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">{t('adminBillingSync.fiscalName')}</label>
+                      <input id="admin-billing-sync-page-admin-billing-sync-fiscal-name"
                         type="text"
                         value={edit.nom_fiscal}
                         onChange={e => updateRowField(r.response_id, 'nom_fiscal', e.target.value)}
@@ -545,14 +545,14 @@ export const AdminBillingSyncPage: React.FC = () => {
                     </div>
 
                     <div>
-                      <label className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">
+                      <span className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">
                         {edit.tipus_id_fiscal} / {t('adminBillingSync.documentSuffix')}
                         {r.nif_actual_atleta && r.nif_actual_atleta !== edit.nif_cif && (
                           <span className="text-amber-700 ml-1" title={t('adminBillingSync.oldNifTooltip', { nif: r.nif_actual_atleta })}>
                             {t('adminBillingSync.oldNifTag', { nif: r.nif_actual_atleta })}
                           </span>
                         )}
-                      </label>
+                      </span>
                       <div className="flex gap-1">
                         <select
                           value={edit.tipus_id_fiscal}
@@ -575,8 +575,8 @@ export const AdminBillingSyncPage: React.FC = () => {
                     </div>
 
                     <div className="lg:col-span-2">
-                      <label className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">{t('adminBillingSync.fiscalAddress')}</label>
-                      <input
+                      <label htmlFor="admin-billing-sync-page-admin-billing-sync-fiscal-addres" className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">{t('adminBillingSync.fiscalAddress')}</label>
+                      <input id="admin-billing-sync-page-admin-billing-sync-fiscal-addres"
                         type="text"
                         value={edit.adreca}
                         onChange={e => updateRowField(r.response_id, 'adreca', e.target.value)}
@@ -586,8 +586,8 @@ export const AdminBillingSyncPage: React.FC = () => {
 
                     <div className="grid grid-cols-2 gap-1.5">
                       <div>
-                        <label className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">{t('adminBillingSync.postalCode')}</label>
-                        <input
+                        <label htmlFor="admin-billing-sync-page-admin-billing-sync-postal-code" className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">{t('adminBillingSync.postalCode')}</label>
+                        <input id="admin-billing-sync-page-admin-billing-sync-postal-code"
                           type="text"
                           value={edit.cp}
                           onChange={e => updateRowField(r.response_id, 'cp', e.target.value)}
@@ -595,8 +595,8 @@ export const AdminBillingSyncPage: React.FC = () => {
                         />
                       </div>
                       <div>
-                        <label className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">{t('adminBillingSync.country')}</label>
-                        <input
+                        <label htmlFor="admin-billing-sync-page-admin-billing-sync-country" className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">{t('adminBillingSync.country')}</label>
+                        <input id="admin-billing-sync-page-admin-billing-sync-country"
                           type="text"
                           value={edit.pais}
                           onChange={e => updateRowField(r.response_id, 'pais', e.target.value)}
@@ -606,8 +606,8 @@ export const AdminBillingSyncPage: React.FC = () => {
                     </div>
 
                     <div>
-                      <label className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">{t('adminBillingSync.city')}</label>
-                      <input
+                      <label htmlFor="admin-billing-sync-page-admin-billing-sync-city" className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">{t('adminBillingSync.city')}</label>
+                      <input id="admin-billing-sync-page-admin-billing-sync-city"
                         type="text"
                         value={edit.poblacio}
                         onChange={e => updateRowField(r.response_id, 'poblacio', e.target.value)}
@@ -616,8 +616,8 @@ export const AdminBillingSyncPage: React.FC = () => {
                     </div>
 
                     <div>
-                      <label className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">{t('adminBillingSync.province')}</label>
-                      <input
+                      <label htmlFor="admin-billing-sync-page-admin-billing-sync-province" className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">{t('adminBillingSync.province')}</label>
+                      <input id="admin-billing-sync-page-admin-billing-sync-province"
                         type="text"
                         value={edit.provincia}
                         onChange={e => updateRowField(r.response_id, 'provincia', e.target.value)}
@@ -626,8 +626,8 @@ export const AdminBillingSyncPage: React.FC = () => {
                     </div>
 
                     <div>
-                      <label className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">{t('adminBillingSync.phone')}</label>
-                      <input
+                      <label htmlFor="admin-billing-sync-page-admin-billing-sync-phone" className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">{t('adminBillingSync.phone')}</label>
+                      <input id="admin-billing-sync-page-admin-billing-sync-phone"
                         type="text"
                         value={edit.telefon}
                         onChange={e => updateRowField(r.response_id, 'telefon', e.target.value)}
@@ -636,9 +636,9 @@ export const AdminBillingSyncPage: React.FC = () => {
                     </div>
 
                     <div className="lg:col-span-3">
-                      <label className="block text-[10px] font-bold text-purple-800 uppercase mb-0.5">
+                      <span className="block text-[10px] font-bold text-purple-800 uppercase mb-0.5">
                         {t('adminBillingSync.athleteUnesLabel')} {r.activitat_raw ? `· ${t('adminBillingSync.responsePrefix')} «${r.activitat_raw}»` : ''}
-                      </label>
+                      </span>
                       <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
                         {data?.unitats_negoci.map(une => {
                           const active = edit.unitat_negoci_ids.includes(une.id)

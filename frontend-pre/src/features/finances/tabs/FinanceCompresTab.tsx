@@ -103,32 +103,32 @@ export const FinanceCompresTab: React.FC<FinanceCompresTabProps> = ({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
           <div>
-            <label className="text-[10px] uppercase font-bold text-slate-400">{t('financeAdmin.compres.dateFrom')}</label>
-            <input type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)} className="w-full mt-0.5 p-1.5 border border-slate-200 rounded-lg bg-white" />
+            <label htmlFor="finance-compres-tab-compres-date-from" className="text-[10px] uppercase font-bold text-slate-400">{t('financeAdmin.compres.dateFrom')}</label>
+            <input id="finance-compres-tab-compres-date-from" type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)} className="w-full mt-0.5 p-1.5 border border-slate-200 rounded-lg bg-white" />
           </div>
           <div>
-            <label className="text-[10px] uppercase font-bold text-slate-400">{t('financeAdmin.compres.dateTo')}</label>
-            <input type="date" value={dateTo} onChange={e => setDateTo(e.target.value)} className="w-full mt-0.5 p-1.5 border border-slate-200 rounded-lg bg-white" />
+            <label htmlFor="finance-compres-tab-compres-date-to" className="text-[10px] uppercase font-bold text-slate-400">{t('financeAdmin.compres.dateTo')}</label>
+            <input id="finance-compres-tab-compres-date-to" type="date" value={dateTo} onChange={e => setDateTo(e.target.value)} className="w-full mt-0.5 p-1.5 border border-slate-200 rounded-lg bg-white" />
           </div>
           <div>
-            <label className="text-[10px] uppercase font-bold text-slate-400">{t('financeAdmin.compres.supplierLabel')}</label>
-            <select value={proveidorId} onChange={e => setProveidorId(e.target.value)} className="w-full mt-0.5 p-1.5 border border-slate-200 rounded-lg bg-white">
+            <label htmlFor="finance-compres-tab-compres-supplier-label" className="text-[10px] uppercase font-bold text-slate-400">{t('financeAdmin.compres.supplierLabel')}</label>
+            <select id="finance-compres-tab-compres-supplier-label" value={proveidorId} onChange={e => setProveidorId(e.target.value)} className="w-full mt-0.5 p-1.5 border border-slate-200 rounded-lg bg-white">
               <option value="">{t('financeAdmin.compres.allSuppliers')}</option>
               {proveidors.map(p => <option key={p.id} value={p.id}>{p.nom_fiscal}</option>)}
             </select>
           </div>
           <div>
-            <label className="text-[10px] uppercase font-bold text-slate-400">{t('financeAdmin.compres.articleLabel')}</label>
-            <select value={articleId} onChange={e => setArticleId(e.target.value)} className="w-full mt-0.5 p-1.5 border border-slate-200 rounded-lg bg-white">
+            <label htmlFor="finance-compres-tab-compres-article-label" className="text-[10px] uppercase font-bold text-slate-400">{t('financeAdmin.compres.articleLabel')}</label>
+            <select id="finance-compres-tab-compres-article-label" value={articleId} onChange={e => setArticleId(e.target.value)} className="w-full mt-0.5 p-1.5 border border-slate-200 rounded-lg bg-white">
               <option value="">{t('financeAdmin.compres.allArticles')}</option>
               {articles.filter(a => a.tipus === 'compra' || a.tipus === 'ambdos').map(a => <option key={a.id} value={a.id}>{a.nom}</option>)}
             </select>
           </div>
           <div>
-            <label className="text-[10px] uppercase font-bold text-slate-400">{t('financeAdmin.compres.searchLabel')}</label>
+            <label htmlFor="finance-compres-tab-compres-search-label" className="text-[10px] uppercase font-bold text-slate-400">{t('financeAdmin.compres.searchLabel')}</label>
             <div className="relative mt-0.5">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" />
-              <input
+              <input id="finance-compres-tab-compres-search-label"
                 type="text"
                 value={search}
                 onChange={e => setSearch(e.target.value)}

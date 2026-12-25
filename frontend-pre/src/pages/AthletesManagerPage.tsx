@@ -762,10 +762,10 @@ export const AthletesManagerPage: React.FC = () => {
 
             <form onSubmit={handleSaveDetails} className="space-y-4 pt-1">
               <div>
-                <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
+                <label htmlFor="athletes-manager-page-athletes-manager-field-first-nam" className="block text-xs font-bold text-text-secondary uppercase mb-1">
                   {t('athletesManager.fieldFirstName')} <span className="text-rose-500">*</span>
                 </label>
-                <input
+                <input id="athletes-manager-page-athletes-manager-field-first-nam"
                   type="text"
                   required
                   value={editForm.nom}
@@ -776,10 +776,10 @@ export const AthletesManagerPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
+                <label htmlFor="athletes-manager-page-athletes-manager-field-last-name" className="block text-xs font-bold text-text-secondary uppercase mb-1">
                   {t('athletesManager.fieldLastName')}
                 </label>
-                <input
+                <input id="athletes-manager-page-athletes-manager-field-last-name"
                   type="text"
                   value={editForm.cognoms}
                   onChange={e => setEditForm(prev => ({ ...prev, cognoms: e.target.value }))}
@@ -955,10 +955,10 @@ export const AthletesManagerPage: React.FC = () => {
               </div>
 
               <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-text-secondary uppercase">
+                <label htmlFor="athletes-manager-page-athletes-manager-assigned-coach-" className="block text-xs font-bold text-text-secondary uppercase">
                   {t('athletesManager.assignedCoachLabel')}
                 </label>
-                <select
+                <select id="athletes-manager-page-athletes-manager-assigned-coach-"
                   value={selectedEntrenadorId}
                   onChange={e => setSelectedEntrenadorId(e.target.value)}
                   className="w-full px-3 py-2 bg-bg-base border border-border rounded-xl text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
@@ -1033,10 +1033,10 @@ export const AthletesManagerPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                  <label htmlFor="athletes-manager-page-athletes-manager-field-quota-art" className="block text-xs font-bold text-slate-700 uppercase mb-1">
                     {t('athletesManager.fieldQuotaArticle')}
                   </label>
-                  <select
+                  <select id="athletes-manager-page-athletes-manager-field-quota-art"
                     value={economicaData.article_quota_id || ''}
                     onChange={e => setEconomicaData({ ...economicaData, article_quota_id: e.target.value || null })}
                     className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-medium focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
@@ -1074,10 +1074,10 @@ export const AthletesManagerPage: React.FC = () => {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                    <label htmlFor="athletes-manager-page-athletes-manager-field-payment-m" className="block text-xs font-bold text-slate-700 uppercase mb-1">
                       {t('athletesManager.fieldPaymentMethod')}
                     </label>
-                    <select
+                    <select id="athletes-manager-page-athletes-manager-field-payment-m"
                       value={economicaData.forma_pagament || 'sepa_domiciliacio'}
                       onChange={e => setEconomicaData({ ...economicaData, forma_pagament: e.target.value })}
                       className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-medium"
@@ -1090,10 +1090,10 @@ export const AthletesManagerPage: React.FC = () => {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                    <label htmlFor="athletes-manager-page-athletes-manager-field-iban" className="block text-xs font-bold text-slate-700 uppercase mb-1">
                       {t('athletesManager.fieldIban')}
                     </label>
-                    <input
+                    <input id="athletes-manager-page-athletes-manager-field-iban"
                       type="text"
                       value={economicaData.iban || ''}
                       onChange={e => setEconomicaData({ ...economicaData, iban: e.target.value })}
@@ -1106,9 +1106,9 @@ export const AthletesManagerPage: React.FC = () => {
                 {/* UNITATS DE NEGOCI DE L'ATLETA (1 o N) */}
                 {economicaData.disponibles_unitats_negoci && economicaData.disponibles_unitats_negoci.length > 0 && (
                   <div className="p-3 bg-indigo-50/50 border border-indigo-200/80 rounded-xl space-y-2">
-                    <label className="block text-xs font-bold text-indigo-950 uppercase">
+                    <span className="block text-xs font-bold text-indigo-950 uppercase">
                       {t('athletesManager.fieldBusinessUnits')}
-                    </label>
+                    </span>
                     <div className="flex items-center gap-1.5 flex-wrap">
                       {economicaData.disponibles_unitats_negoci.map(une => {
                         const currentIDs = economicaData.unitat_negoci_ids || []
@@ -1157,8 +1157,8 @@ export const AthletesManagerPage: React.FC = () => {
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-slate-600 font-bold text-[11px] mb-1">{t('athletesManager.fieldTaxId')}</label>
-                      <input
+                      <label htmlFor="athletes-manager-page-athletes-manager-field-tax-id" className="block text-slate-600 font-bold text-[11px] mb-1">{t('athletesManager.fieldTaxId')}</label>
+                      <input id="athletes-manager-page-athletes-manager-field-tax-id"
                         type="text"
                         value={economicaData.nif_cif || ''}
                         onChange={e => setEconomicaData({ ...economicaData, nif_cif: e.target.value })}
@@ -1167,8 +1167,8 @@ export const AthletesManagerPage: React.FC = () => {
                       />
                     </div>
                     <div>
-                      <label className="block text-slate-600 font-bold text-[11px] mb-1">{t('athletesManager.fieldFiscalName')}</label>
-                      <input
+                      <label htmlFor="athletes-manager-page-athletes-manager-field-fiscal-na" className="block text-slate-600 font-bold text-[11px] mb-1">{t('athletesManager.fieldFiscalName')}</label>
+                      <input id="athletes-manager-page-athletes-manager-field-fiscal-na"
                         type="text"
                         value={economicaData.nom_fiscal || ''}
                         onChange={e => setEconomicaData({ ...economicaData, nom_fiscal: e.target.value })}
@@ -1180,8 +1180,8 @@ export const AthletesManagerPage: React.FC = () => {
 
                   <div className="grid grid-cols-3 gap-2">
                     <div className="col-span-2">
-                      <label className="block text-slate-600 font-bold text-[11px] mb-1">{t('athletesManager.fieldFiscalAddress')}</label>
-                      <input
+                      <label htmlFor="athletes-manager-page-athletes-manager-field-fiscal-ad" className="block text-slate-600 font-bold text-[11px] mb-1">{t('athletesManager.fieldFiscalAddress')}</label>
+                      <input id="athletes-manager-page-athletes-manager-field-fiscal-ad"
                         type="text"
                         value={economicaData.adreca || ''}
                         onChange={e => setEconomicaData({ ...economicaData, adreca: e.target.value })}
@@ -1190,8 +1190,8 @@ export const AthletesManagerPage: React.FC = () => {
                       />
                     </div>
                     <div>
-                      <label className="block text-slate-600 font-bold text-[11px] mb-1">{t('athletesManager.fieldPostalCode')}</label>
-                      <input
+                      <label htmlFor="athletes-manager-page-athletes-manager-field-postal-co" className="block text-slate-600 font-bold text-[11px] mb-1">{t('athletesManager.fieldPostalCode')}</label>
+                      <input id="athletes-manager-page-athletes-manager-field-postal-co"
                         type="text"
                         value={economicaData.cp || ''}
                         onChange={e => setEconomicaData({ ...economicaData, cp: e.target.value })}
@@ -1203,8 +1203,8 @@ export const AthletesManagerPage: React.FC = () => {
 
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     <div>
-                      <label className="block text-slate-600 font-bold text-[11px] mb-1">{t('athletesManager.fieldCity')}</label>
-                      <input
+                      <label htmlFor="athletes-manager-page-athletes-manager-field-city" className="block text-slate-600 font-bold text-[11px] mb-1">{t('athletesManager.fieldCity')}</label>
+                      <input id="athletes-manager-page-athletes-manager-field-city"
                         type="text"
                         value={economicaData.poblacio || ''}
                         onChange={e => setEconomicaData({ ...economicaData, poblacio: e.target.value })}
@@ -1213,8 +1213,8 @@ export const AthletesManagerPage: React.FC = () => {
                       />
                     </div>
                     <div>
-                      <label className="block text-slate-600 font-bold text-[11px] mb-1">{t('athletesManager.fieldProvince')}</label>
-                      <input
+                      <label htmlFor="athletes-manager-page-athletes-manager-field-province" className="block text-slate-600 font-bold text-[11px] mb-1">{t('athletesManager.fieldProvince')}</label>
+                      <input id="athletes-manager-page-athletes-manager-field-province"
                         type="text"
                         value={economicaData.provincia || ''}
                         onChange={e => setEconomicaData({ ...economicaData, provincia: e.target.value })}
@@ -1223,8 +1223,8 @@ export const AthletesManagerPage: React.FC = () => {
                       />
                     </div>
                     <div>
-                      <label className="block text-slate-600 font-bold text-[11px] mb-1">{t('athletesManager.fieldCountry')}</label>
-                      <input
+                      <label htmlFor="athletes-manager-page-athletes-manager-field-country" className="block text-slate-600 font-bold text-[11px] mb-1">{t('athletesManager.fieldCountry')}</label>
+                      <input id="athletes-manager-page-athletes-manager-field-country"
                         type="text"
                         value={economicaData.pais || 'ES'}
                         onChange={e => setEconomicaData({ ...economicaData, pais: e.target.value })}
@@ -1233,8 +1233,8 @@ export const AthletesManagerPage: React.FC = () => {
                       />
                     </div>
                     <div>
-                      <label className="block text-slate-600 font-bold text-[11px] mb-1">{t('athletesManager.fieldPhone')}</label>
-                      <input
+                      <label htmlFor="athletes-manager-page-athletes-manager-field-phone" className="block text-slate-600 font-bold text-[11px] mb-1">{t('athletesManager.fieldPhone')}</label>
+                      <input id="athletes-manager-page-athletes-manager-field-phone"
                         type="text"
                         value={economicaData.telefon || ''}
                         onChange={e => setEconomicaData({ ...economicaData, telefon: e.target.value })}
@@ -1341,10 +1341,10 @@ export const AthletesManagerPage: React.FC = () => {
               )}
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                <label htmlFor="athletes-manager-page-athletes-manager-field-deactivat" className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
                   {t('athletesManager.fieldDeactivationReason')}
                 </label>
-                <select
+                <select id="athletes-manager-page-athletes-manager-field-deactivat"
                   required
                   value={deactivateMotiu}
                   onChange={e => setDeactivateMotiu(e.target.value)}
@@ -1359,12 +1359,12 @@ export const AthletesManagerPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                <label htmlFor="athletes-manager-page-athletes-manager-field-observati" className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
                   {t('athletesManager.fieldObservations', {
                     suffix: deactivateMotiu === 'Altres' ? '*' : t('athletesManager.observationsOptional')
                   })}
                 </label>
-                <textarea
+                <textarea id="athletes-manager-page-athletes-manager-field-observati"
                   rows={3}
                   required={deactivateMotiu === 'Altres'}
                   value={deactivateObs}

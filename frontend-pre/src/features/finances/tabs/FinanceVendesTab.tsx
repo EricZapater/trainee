@@ -156,40 +156,40 @@ export const FinanceVendesTab: React.FC<FinanceVendesTabProps> = ({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5">
           <div>
-            <label className="text-[10px] uppercase font-bold text-slate-400">{t('financeAdmin.vendes.dateFrom')}</label>
-            <input type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)} className="w-full mt-0.5 p-1.5 border border-slate-200 rounded-lg bg-white" />
+            <label htmlFor="finance-vendes-tab-vendes-date-from" className="text-[10px] uppercase font-bold text-slate-400">{t('financeAdmin.vendes.dateFrom')}</label>
+            <input id="finance-vendes-tab-vendes-date-from" type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)} className="w-full mt-0.5 p-1.5 border border-slate-200 rounded-lg bg-white" />
           </div>
           <div>
-            <label className="text-[10px] uppercase font-bold text-slate-400">{t('financeAdmin.vendes.dateTo')}</label>
-            <input type="date" value={dateTo} onChange={e => setDateTo(e.target.value)} className="w-full mt-0.5 p-1.5 border border-slate-200 rounded-lg bg-white" />
+            <label htmlFor="finance-vendes-tab-vendes-date-to" className="text-[10px] uppercase font-bold text-slate-400">{t('financeAdmin.vendes.dateTo')}</label>
+            <input id="finance-vendes-tab-vendes-date-to" type="date" value={dateTo} onChange={e => setDateTo(e.target.value)} className="w-full mt-0.5 p-1.5 border border-slate-200 rounded-lg bg-white" />
           </div>
           <div>
-            <label className="text-[10px] uppercase font-bold text-slate-400">{t('financeAdmin.vendes.clientLabel')}</label>
-            <select value={clientId} onChange={e => setClientId(e.target.value)} className="w-full mt-0.5 p-1.5 border border-slate-200 rounded-lg bg-white">
+            <label htmlFor="finance-vendes-tab-vendes-client-label" className="text-[10px] uppercase font-bold text-slate-400">{t('financeAdmin.vendes.clientLabel')}</label>
+            <select id="finance-vendes-tab-vendes-client-label" value={clientId} onChange={e => setClientId(e.target.value)} className="w-full mt-0.5 p-1.5 border border-slate-200 rounded-lg bg-white">
               <option value="">{t('financeAdmin.vendes.allClients')}</option>
               {clients.map(c => <option key={c.id} value={c.id}>{c.nom_fiscal}</option>)}
             </select>
           </div>
           <div>
-            <label className="text-[10px] uppercase font-bold text-slate-400">{t('financeAdmin.vendes.coachLabel')}</label>
-            <select value={entrenadorId} onChange={e => setEntrenadorId(e.target.value)} className="w-full mt-0.5 p-1.5 border border-slate-200 rounded-lg bg-white">
+            <label htmlFor="finance-vendes-tab-vendes-coach-label" className="text-[10px] uppercase font-bold text-slate-400">{t('financeAdmin.vendes.coachLabel')}</label>
+            <select id="finance-vendes-tab-vendes-coach-label" value={entrenadorId} onChange={e => setEntrenadorId(e.target.value)} className="w-full mt-0.5 p-1.5 border border-slate-200 rounded-lg bg-white">
               <option value="">{t('financeAdmin.vendes.allCoaches')}</option>
               {entrenadorsList.map(en => <option key={en.id} value={en.id}>{en.nom}</option>)}
               <option value="__none__">{t('financeAdmin.vendes.noCoach')}</option>
             </select>
           </div>
           <div>
-            <label className="text-[10px] uppercase font-bold text-slate-400">{t('financeAdmin.vendes.articleLabel')}</label>
-            <select value={articleId} onChange={e => setArticleId(e.target.value)} className="w-full mt-0.5 p-1.5 border border-slate-200 rounded-lg bg-white">
+            <label htmlFor="finance-vendes-tab-vendes-article-label" className="text-[10px] uppercase font-bold text-slate-400">{t('financeAdmin.vendes.articleLabel')}</label>
+            <select id="finance-vendes-tab-vendes-article-label" value={articleId} onChange={e => setArticleId(e.target.value)} className="w-full mt-0.5 p-1.5 border border-slate-200 rounded-lg bg-white">
               <option value="">{t('financeAdmin.vendes.allArticles')}</option>
               {articles.filter(a => a.tipus !== 'compra').map(a => <option key={a.id} value={a.id}>{a.nom}</option>)}
             </select>
           </div>
           <div>
-            <label className="text-[10px] uppercase font-bold text-slate-400">{t('financeAdmin.vendes.searchLabel')}</label>
+            <label htmlFor="finance-vendes-tab-vendes-search-label" className="text-[10px] uppercase font-bold text-slate-400">{t('financeAdmin.vendes.searchLabel')}</label>
             <div className="relative mt-0.5">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" />
-              <input
+              <input id="finance-vendes-tab-vendes-search-label"
                 type="text"
                 value={search}
                 onChange={e => setSearch(e.target.value)}

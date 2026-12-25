@@ -620,10 +620,10 @@ export const ClubTrainingCampDetailPage: React.FC = () => {
               <form onSubmit={handleSubmitInscripcio} noValidate className="space-y-4">
                 {camp.nivells && camp.nivells.length > 0 && (
                   <div className="space-y-1.5">
-                    <label className="block text-xs font-black text-text-primary">
+                    <label htmlFor="club-training-camp-detail-page-club-camp-detail-level-label" className="block text-xs font-black text-text-primary">
                       {t('clubCampDetail.levelLabel')}
                     </label>
-                    <select
+                    <select id="club-training-camp-detail-page-club-camp-detail-level-label"
                       value={nivellId}
                       onChange={e => setNivellId(e.target.value)}
                       required
@@ -642,10 +642,10 @@ export const ClubTrainingCampDetailPage: React.FC = () => {
                 {(!isAuthenticated || isPublicRoute) ? (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-[11px] font-black text-text-secondary mb-1">
+                      <label htmlFor="club-training-camp-detail-page-club-camp-detail-first-name-labe" className="block text-[11px] font-black text-text-secondary mb-1">
                         {t('clubCampDetail.firstNameLabel')}
                       </label>
-                      <input
+                      <input id="club-training-camp-detail-page-club-camp-detail-first-name-labe"
                         type="text"
                         required
                         value={nom}
@@ -654,10 +654,10 @@ export const ClubTrainingCampDetailPage: React.FC = () => {
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-black text-text-secondary mb-1">
+                      <label htmlFor="club-training-camp-detail-page-club-camp-detail-last-name-label" className="block text-[11px] font-black text-text-secondary mb-1">
                         {t('clubCampDetail.lastNameLabel')}
                       </label>
-                      <input
+                      <input id="club-training-camp-detail-page-club-camp-detail-last-name-label"
                         type="text"
                         value={cognoms}
                         onChange={e => setCognoms(e.target.value)}
@@ -665,10 +665,10 @@ export const ClubTrainingCampDetailPage: React.FC = () => {
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-black text-text-secondary mb-1">
+                      <label htmlFor="club-training-camp-detail-page-club-camp-detail-email-label" className="block text-[11px] font-black text-text-secondary mb-1">
                         {t('clubCampDetail.emailLabel')}
                       </label>
-                      <input
+                      <input id="club-training-camp-detail-page-club-camp-detail-email-label"
                         type="email"
                         required
                         value={email}
@@ -677,10 +677,10 @@ export const ClubTrainingCampDetailPage: React.FC = () => {
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-black text-text-secondary mb-1">
+                      <label htmlFor="club-training-camp-detail-page-club-camp-detail-phone-label" className="block text-[11px] font-black text-text-secondary mb-1">
                         {t('clubCampDetail.phoneLabel')}
                       </label>
-                      <input
+                      <input id="club-training-camp-detail-page-club-camp-detail-phone-label"
                         type="tel"
                         required
                         value={telefon}
@@ -689,10 +689,10 @@ export const ClubTrainingCampDetailPage: React.FC = () => {
                       />
                     </div>
                     <div className="sm:col-span-2">
-                      <label className="block text-[11px] font-black text-text-secondary mb-1">
+                      <label htmlFor="club-training-camp-detail-page-club-camp-detail-town-label" className="block text-[11px] font-black text-text-secondary mb-1">
                         {t('clubCampDetail.townLabel')}
                       </label>
-                      <input
+                      <input id="club-training-camp-detail-page-club-camp-detail-town-label"
                         type="text"
                         required
                         value={poblacio}
@@ -715,10 +715,10 @@ export const ClubTrainingCampDetailPage: React.FC = () => {
                   </div>
                 ) : (
                   <div>
-                    <label className="block text-[11px] font-black text-text-secondary mb-1">
+                    <label htmlFor="club-training-camp-detail-page-club-camp-detail-optional-town-l" className="block text-[11px] font-black text-text-secondary mb-1">
                       {t('clubCampDetail.optionalTownLabel')}
                     </label>
-                    <input
+                    <input id="club-training-camp-detail-page-club-camp-detail-optional-town-l"
                       type="text"
                       value={poblacio}
                       onChange={e => setPoblacio(e.target.value)}
@@ -760,9 +760,9 @@ export const ClubTrainingCampDetailPage: React.FC = () => {
 
                       return (
                         <div key={q.id} className="space-y-1">
-                          <label className="block text-xs font-bold text-text-primary leading-snug">
+                          <span className="block text-xs font-bold text-text-primary leading-snug">
                             {q.pregunta} {q.obligatori && <span className="text-rose-500">*</span>}
-                          </label>
+                          </span>
                           {q.tipus === 'select' && opts.length > 0 ? (
                             <select
                               value={val}

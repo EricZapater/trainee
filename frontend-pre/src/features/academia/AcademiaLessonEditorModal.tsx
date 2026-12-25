@@ -346,10 +346,10 @@ export const AcademiaLessonEditorModal: React.FC<AcademiaLessonEditorModalProps>
           {/* Ordre + Categoria Normalitzada */}
           <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
             <div className="sm:col-span-4">
-              <label className="block text-xs font-extrabold text-text-secondary mb-1">
+              <label htmlFor="academia-lesson-editor-modal-academia-manager-field-order" className="block text-xs font-extrabold text-text-secondary mb-1">
                 {t('academiaManager.fieldOrder')}
               </label>
-              <input
+              <input id="academia-lesson-editor-modal-academia-manager-field-order"
                 type="number"
                 value={ordre}
                 onChange={e => setOrdre(Number(e.target.value))}
@@ -360,9 +360,9 @@ export const AcademiaLessonEditorModal: React.FC<AcademiaLessonEditorModalProps>
 
             <div className="sm:col-span-8">
               <div className="flex items-center justify-between mb-1">
-                <label className="text-xs font-extrabold text-text-secondary">
+                <span className="text-xs font-extrabold text-text-secondary">
                   {t('academiaManager.fieldCategory')}
-                </label>
+                </span>
                 <button
                   type="button"
                   onClick={() => setShowInlineNewCat(v => !v)}
@@ -416,10 +416,10 @@ export const AcademiaLessonEditorModal: React.FC<AcademiaLessonEditorModalProps>
 
           {/* Títol (Markdown en línia) */}
           <div className="space-y-1.5">
-            <label className="block text-xs font-extrabold text-text-secondary">
+            <label htmlFor="academia-lesson-editor-modal-academia-manager-field-title" className="block text-xs font-extrabold text-text-secondary">
               {t('academiaManager.fieldTitle')}
             </label>
-            <input
+            <input id="academia-lesson-editor-modal-academia-manager-field-title"
               type="text"
               required
               value={titol}
@@ -440,9 +440,9 @@ export const AcademiaLessonEditorModal: React.FC<AcademiaLessonEditorModalProps>
           {/* Descripció Markdown */}
           <div className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <label className="text-xs font-extrabold text-text-secondary">
+              <span className="text-xs font-extrabold text-text-secondary">
                 {t('academiaManager.fieldBody')}
-              </label>
+              </span>
               <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
                 <button
                   type="button"
@@ -531,9 +531,9 @@ export const AcademiaLessonEditorModal: React.FC<AcademiaLessonEditorModalProps>
           {/* Tags + Formulari Vinculat */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-extrabold text-text-secondary mb-1.5">
+              <span className="block text-xs font-extrabold text-text-secondary mb-1.5">
                 {t('academiaManager.fieldTags')}
-              </label>
+              </span>
               <FormTagsInput
                 tags={tags}
                 onChange={setTags}
@@ -543,10 +543,10 @@ export const AcademiaLessonEditorModal: React.FC<AcademiaLessonEditorModalProps>
             </div>
 
             <div>
-              <label className="block text-xs font-extrabold text-text-secondary mb-1.5">
+              <label htmlFor="academia-lesson-editor-modal-academia-manager-field-linked-fo" className="block text-xs font-extrabold text-text-secondary mb-1.5">
                 {t('academiaManager.fieldLinkedForm')}
               </label>
-              <select
+              <select id="academia-lesson-editor-modal-academia-manager-field-linked-fo"
                 value={formId}
                 onChange={e => setFormId(e.target.value)}
                 className="w-full bg-bg-surface border border-border rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-semibold"

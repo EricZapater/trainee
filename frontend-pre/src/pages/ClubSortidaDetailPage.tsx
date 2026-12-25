@@ -599,7 +599,7 @@ export const ClubSortidaDetailPage: React.FC<{ isPublicMode?: boolean }> = ({ is
               {/* Selecció de Modalitat */}
               {detail.sortida.modalitats && detail.sortida.modalitats.length > 0 && (
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-extrabold text-text-secondary">{t('clubSortidaDetail.chooseModality')}</label>
+                  <span className="block text-xs font-extrabold text-text-secondary">{t('clubSortidaDetail.chooseModality')}</span>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     {detail.sortida.modalitats.map((m, idx) => {
                       const active = modalitatId === m.id

@@ -483,9 +483,9 @@ export const MaterialManagerPage: React.FC = () => {
 
             <form onSubmit={handleOrderSubmit} className="space-y-4 pt-1">
               <div>
-                <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
+                <span className="block text-xs font-bold text-text-secondary uppercase mb-1">
                   {t('material.selectSize')}
-                </label>
+                </span>
                 <div className="flex flex-wrap gap-2">
                   {(selectedProductForOrder.talles || ['S', 'M', 'L', 'XL']).map(size => (
                     <button
@@ -505,10 +505,10 @@ export const MaterialManagerPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
+                <label htmlFor="material-manager-page-material-quantity" className="block text-xs font-bold text-text-secondary uppercase mb-1">
                   {t('material.quantity')}
                 </label>
-                <input
+                <input id="material-manager-page-material-quantity"
                   type="number"
                   min="1"
                   max="10"
@@ -519,10 +519,10 @@ export const MaterialManagerPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
+                <label htmlFor="material-manager-page-material-notes-label" className="block text-xs font-bold text-text-secondary uppercase mb-1">
                   {t('material.notesLabel')}
                 </label>
-                <textarea
+                <textarea id="material-manager-page-material-notes-label"
                   rows={2}
                   placeholder={t('material.notesPlaceholder')}
                   value={orderNotes}
@@ -580,10 +580,10 @@ export const MaterialManagerPage: React.FC = () => {
 
             <form onSubmit={handleCreateProduct} className="space-y-4 pt-1">
               <div>
-                <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
+                <label htmlFor="material-manager-page-material-product-name" className="block text-xs font-bold text-text-secondary uppercase mb-1">
                   {t('material.productName')} <span className="text-rose-500">*</span>
                 </label>
-                <input
+                <input id="material-manager-page-material-product-name"
                   type="text"
                   required
                   placeholder={t('material.productNamePlaceholder')}
@@ -595,10 +595,10 @@ export const MaterialManagerPage: React.FC = () => {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
+                  <label htmlFor="material-manager-page-material-price-eur" className="block text-xs font-bold text-text-secondary uppercase mb-1">
                     {t('material.priceEur')} <span className="text-rose-500">*</span>
                   </label>
-                  <input
+                  <input id="material-manager-page-material-price-eur"
                     type="number"
                     required
                     min="0"
@@ -610,10 +610,10 @@ export const MaterialManagerPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
+                  <label htmlFor="material-manager-page-material-sizes-comma" className="block text-xs font-bold text-text-secondary uppercase mb-1">
                     {t('material.sizesComma')}
                   </label>
-                  <input
+                  <input id="material-manager-page-material-sizes-comma"
                     type="text"
                     value={productForm.talles}
                     onChange={e => setProductForm(prev => ({ ...prev, talles: e.target.value }))}
@@ -624,10 +624,10 @@ export const MaterialManagerPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
+                <label htmlFor="material-manager-page-material-description-label" className="block text-xs font-bold text-text-secondary uppercase mb-1">
                   {t('material.descriptionLabel')}
                 </label>
-                <textarea
+                <textarea id="material-manager-page-material-description-label"
                   rows={3}
                   value={productForm.descripcio}
                   onChange={e => setProductForm(prev => ({ ...prev, descripcio: e.target.value }))}
@@ -637,10 +637,10 @@ export const MaterialManagerPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
+                <label htmlFor="material-manager-page-material-photo-label" className="block text-xs font-bold text-text-secondary uppercase mb-1">
                   {t('material.photoLabel')}
                 </label>
-                <input
+                <input id="material-manager-page-material-photo-label"
                   type="file"
                   accept="image/*"
                   onChange={e => e.target.files && setProductImage(e.target.files[0])}

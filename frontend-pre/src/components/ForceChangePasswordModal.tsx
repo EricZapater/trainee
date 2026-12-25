@@ -85,12 +85,12 @@ export const ForceChangePasswordModal: React.FC = () => {
             )}
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+              <label htmlFor="force-change-password-modal-auth-temp-password" className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
                 {t('auth.tempPassword')} *
               </label>
               <div className="relative">
                 <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
+                <input id="force-change-password-modal-auth-temp-password"
                   type="password"
                   required
                   value={oldPassword}
@@ -102,10 +102,10 @@ export const ForceChangePasswordModal: React.FC = () => {
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+              <label htmlFor="force-change-password-modal-auth-new-password-min" className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
                 {t('auth.newPasswordMin')} *
               </label>
-              <input
+              <input id="force-change-password-modal-auth-new-password-min"
                 type="password"
                 required
                 minLength={6}
@@ -117,10 +117,10 @@ export const ForceChangePasswordModal: React.FC = () => {
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+              <label htmlFor="force-change-password-modal-auth-confirm-password" className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
                 {t('auth.confirmPassword')} *
               </label>
-              <input
+              <input id="force-change-password-modal-auth-confirm-password"
                 type="password"
                 required
                 minLength={6}

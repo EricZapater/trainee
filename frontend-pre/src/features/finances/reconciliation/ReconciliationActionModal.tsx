@@ -556,10 +556,10 @@ export const ReconciliationActionModal: React.FC<ReconciliationActionModalProps>
                 <div className="space-y-4">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                      <label htmlFor="reconciliation-action-modal-bank-reconciliation-filter-by-cl" className="block text-[11px] font-bold text-slate-600 mb-1">
                         {t('bankReconciliation.filterByClient')}
                       </label>
-                      <select
+                      <select id="reconciliation-action-modal-bank-reconciliation-filter-by-cl"
                         value={selectedClientFilter}
                         onChange={e => setSelectedClientFilter(e.target.value)}
                         className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold"
@@ -574,10 +574,10 @@ export const ReconciliationActionModal: React.FC<ReconciliationActionModalProps>
                     </div>
 
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                      <label htmlFor="reconciliation-action-modal-bank-reconciliation-search-invoi" className="block text-[11px] font-bold text-slate-600 mb-1">
                         {t('bankReconciliation.searchInvoiceLabel')}
                       </label>
-                      <input
+                      <input id="reconciliation-action-modal-bank-reconciliation-search-invoi"
                         type="text"
                         value={invoiceSearch}
                         onChange={e => setInvoiceSearch(e.target.value)}
@@ -702,10 +702,10 @@ export const ReconciliationActionModal: React.FC<ReconciliationActionModalProps>
 
                   {!crearNouAtleta ? (
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                      <label htmlFor="reconciliation-action-modal-bank-reconciliation-existing-cli" className="block text-[11px] font-bold text-slate-700 mb-1">
                         {t('bankReconciliation.existingClientLabel')}
                       </label>
-                      <select
+                      <select id="reconciliation-action-modal-bank-reconciliation-existing-cli"
                         value={vendaClientId}
                         onChange={e => setVendaClientId(e.target.value)}
                         className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold"
@@ -727,10 +727,10 @@ export const ReconciliationActionModal: React.FC<ReconciliationActionModalProps>
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
-                          <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                          <label htmlFor="reconciliation-action-modal-bank-reconciliation-field-first-" className="block text-[11px] font-bold text-slate-700 mb-1">
                             {t('bankReconciliation.fieldFirstName')}
                           </label>
-                          <input
+                          <input id="reconciliation-action-modal-bank-reconciliation-field-first-"
                             type="text"
                             value={nouAtletaNom}
                             onChange={e => setNouAtletaNom(e.target.value)}
@@ -740,10 +740,10 @@ export const ReconciliationActionModal: React.FC<ReconciliationActionModalProps>
                           />
                         </div>
                         <div>
-                          <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                          <label htmlFor="reconciliation-action-modal-bank-reconciliation-field-last-n" className="block text-[11px] font-bold text-slate-700 mb-1">
                             {t('bankReconciliation.fieldLastName')}
                           </label>
-                          <input
+                          <input id="reconciliation-action-modal-bank-reconciliation-field-last-n"
                             type="text"
                             value={nouAtletaCognoms}
                             onChange={e => setNouAtletaCognoms(e.target.value)}
@@ -752,10 +752,10 @@ export const ReconciliationActionModal: React.FC<ReconciliationActionModalProps>
                           />
                         </div>
                         <div>
-                          <label className="block text-[11px] font-bold text-emerald-800 mb-1">
+                          <label htmlFor="reconciliation-action-modal-bank-reconciliation-field-athlet" className="block text-[11px] font-bold text-emerald-800 mb-1">
                             {t('bankReconciliation.fieldAthleteEmail')}
                           </label>
-                          <input
+                          <input id="reconciliation-action-modal-bank-reconciliation-field-athlet"
                             type="email"
                             value={nouAtletaEmail}
                             onChange={e => setNouAtletaEmail(e.target.value)}
@@ -765,10 +765,10 @@ export const ReconciliationActionModal: React.FC<ReconciliationActionModalProps>
                           />
                         </div>
                         <div>
-                          <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                          <label htmlFor="reconciliation-action-modal-bank-reconciliation-field-option" className="block text-[11px] font-bold text-slate-700 mb-1">
                             {t('bankReconciliation.fieldOptionalNif')}
                           </label>
-                          <input
+                          <input id="reconciliation-action-modal-bank-reconciliation-field-option"
                             type="text"
                             value={nouAtletaNif}
                             onChange={e => setNouAtletaNif(e.target.value)}
@@ -791,10 +791,10 @@ export const ReconciliationActionModal: React.FC<ReconciliationActionModalProps>
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                      <label htmlFor="reconciliation-action-modal-bank-reconciliation-field-invoic" className="block text-[11px] font-bold text-slate-700 mb-1">
                         {t('bankReconciliation.fieldInvoicedArticle')}
                       </label>
-                      <select
+                      <select id="reconciliation-action-modal-bank-reconciliation-field-invoic"
                         value={vendaArticleId}
                         onChange={e => handleArticleChangeOnVenda(e.target.value)}
                         className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold"
@@ -812,10 +812,10 @@ export const ReconciliationActionModal: React.FC<ReconciliationActionModalProps>
                     </div>
 
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                      <label htmlFor="reconciliation-action-modal-bank-reconciliation-field-assign" className="block text-[11px] font-bold text-slate-700 mb-1">
                         {t('bankReconciliation.fieldAssignedCoach')} {crearNouAtleta ? '*' : ''}
                       </label>
-                      <select
+                      <select id="reconciliation-action-modal-bank-reconciliation-field-assign"
                         value={vendaEntrenadorId}
                         onChange={e => setVendaEntrenadorId(e.target.value)}
                         className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold"
@@ -833,10 +833,10 @@ export const ReconciliationActionModal: React.FC<ReconciliationActionModalProps>
                     </div>
 
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                      <label htmlFor="reconciliation-action-modal-bank-reconciliation-field-busine" className="block text-[11px] font-bold text-slate-700 mb-1">
                         {t('bankReconciliation.fieldBusinessUnit')}
                       </label>
-                      <select
+                      <select id="reconciliation-action-modal-bank-reconciliation-field-busine"
                         value={vendaUnitatId}
                         onChange={e => setVendaUnitatId(e.target.value)}
                         className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold"
@@ -851,10 +851,10 @@ export const ReconciliationActionModal: React.FC<ReconciliationActionModalProps>
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                    <label htmlFor="reconciliation-action-modal-bank-reconciliation-field-invoic-2" className="block text-[11px] font-bold text-slate-700 mb-1">
                       {t('bankReconciliation.fieldInvoiceConcept')}
                     </label>
-                    <input
+                    <input id="reconciliation-action-modal-bank-reconciliation-field-invoic-2"
                       type="text"
                       value={vendaConcepte}
                       onChange={e => setVendaConcepte(e.target.value)}
@@ -1006,10 +1006,10 @@ export const ReconciliationActionModal: React.FC<ReconciliationActionModalProps>
 
                   {!crearNouProveidor ? (
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                      <label htmlFor="reconciliation-action-modal-bank-reconciliation-existing-sup" className="block text-[11px] font-bold text-slate-700 mb-1">
                         {t('bankReconciliation.existingSupplierLabel')}
                       </label>
-                      <select
+                      <select id="reconciliation-action-modal-bank-reconciliation-existing-sup"
                         value={compraProveidorId}
                         onChange={e => setCompraProveidorId(e.target.value)}
                         className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold"
@@ -1025,10 +1025,10 @@ export const ReconciliationActionModal: React.FC<ReconciliationActionModalProps>
                   ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 bg-slate-50 border border-rose-200 rounded-xl">
                       <div>
-                        <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                        <label htmlFor="reconciliation-action-modal-bank-reconciliation-new-supplier" className="block text-[11px] font-bold text-slate-700 mb-1">
                           {t('bankReconciliation.newSupplierFiscalName')}
                         </label>
-                        <input
+                        <input id="reconciliation-action-modal-bank-reconciliation-new-supplier"
                           type="text"
                           value={nouProveidorNom}
                           onChange={e => setNouProveidorNom(e.target.value)}
@@ -1037,10 +1037,10 @@ export const ReconciliationActionModal: React.FC<ReconciliationActionModalProps>
                         />
                       </div>
                       <div>
-                        <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                        <label htmlFor="reconciliation-action-modal-bank-reconciliation-new-supplier-2" className="block text-[11px] font-bold text-slate-700 mb-1">
                           {t('bankReconciliation.newSupplierNif')}
                         </label>
-                        <input
+                        <input id="reconciliation-action-modal-bank-reconciliation-new-supplier-2"
                           type="text"
                           value={nouProveidorNif}
                           onChange={e => setNouProveidorNif(e.target.value)}
@@ -1052,10 +1052,10 @@ export const ReconciliationActionModal: React.FC<ReconciliationActionModalProps>
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                      <label htmlFor="reconciliation-action-modal-bank-reconciliation-purchase-inv" className="block text-[11px] font-bold text-slate-700 mb-1">
                         {t('bankReconciliation.purchaseInvNum')}
                       </label>
-                      <input
+                      <input id="reconciliation-action-modal-bank-reconciliation-purchase-inv"
                         type="text"
                         value={compraNumFactura}
                         onChange={e => setCompraNumFactura(e.target.value)}
@@ -1064,10 +1064,10 @@ export const ReconciliationActionModal: React.FC<ReconciliationActionModalProps>
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                      <label htmlFor="reconciliation-action-modal-bank-reconciliation-purchase-vat" className="block text-[11px] font-bold text-slate-700 mb-1">
                         {t('bankReconciliation.purchaseVatIncluded')}
                       </label>
-                      <input
+                      <input id="reconciliation-action-modal-bank-reconciliation-purchase-vat"
                         type="number"
                         step="0.01"
                         value={compraIvaPct}
@@ -1076,10 +1076,10 @@ export const ReconciliationActionModal: React.FC<ReconciliationActionModalProps>
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                      <label htmlFor="reconciliation-action-modal-bank-reconciliation-purchase-irp" className="block text-[11px] font-bold text-slate-700 mb-1">
                         {t('bankReconciliation.purchaseIrpf')}
                       </label>
-                      <input
+                      <input id="reconciliation-action-modal-bank-reconciliation-purchase-irp"
                         type="number"
                         step="0.01"
                         value={compraIrpfPct}
@@ -1091,10 +1091,10 @@ export const ReconciliationActionModal: React.FC<ReconciliationActionModalProps>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                      <label htmlFor="reconciliation-action-modal-bank-reconciliation-field-busine-2" className="block text-[11px] font-bold text-slate-700 mb-1">
                         {t('bankReconciliation.fieldBusinessUnit')}
                       </label>
-                      <select
+                      <select id="reconciliation-action-modal-bank-reconciliation-field-busine-2"
                         value={compraUnitatId}
                         onChange={e => setCompraUnitatId(e.target.value)}
                         className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold"
@@ -1107,10 +1107,10 @@ export const ReconciliationActionModal: React.FC<ReconciliationActionModalProps>
                       </select>
                     </div>
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                      <label htmlFor="reconciliation-action-modal-bank-reconciliation-assign-coach" className="block text-[11px] font-bold text-slate-700 mb-1">
                         {t('bankReconciliation.assignCoachOptional')}
                       </label>
-                      <select
+                      <select id="reconciliation-action-modal-bank-reconciliation-assign-coach"
                         value={compraEntrenadorId}
                         onChange={e => setCompraEntrenadorId(e.target.value)}
                         className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold"
@@ -1126,10 +1126,10 @@ export const ReconciliationActionModal: React.FC<ReconciliationActionModalProps>
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                    <label htmlFor="reconciliation-action-modal-bank-reconciliation-purchase-con" className="block text-[11px] font-bold text-slate-700 mb-1">
                       {t('bankReconciliation.purchaseConcept')}
                     </label>
-                    <input
+                    <input id="reconciliation-action-modal-bank-reconciliation-purchase-con"
                       type="text"
                       value={compraConcepte}
                       onChange={e => setCompraConcepte(e.target.value)}
@@ -1144,10 +1144,10 @@ export const ReconciliationActionModal: React.FC<ReconciliationActionModalProps>
                 <div className="space-y-4">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                      <label htmlFor="reconciliation-action-modal-bank-reconciliation-expense-cate" className="block text-[11px] font-bold text-slate-700 mb-1">
                         {t('bankReconciliation.expenseCategory')}
                       </label>
-                      <select
+                      <select id="reconciliation-action-modal-bank-reconciliation-expense-cate"
                         value={despesaCategoria}
                         onChange={e => setDespesaCategoria(e.target.value)}
                         className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold"
@@ -1162,10 +1162,10 @@ export const ReconciliationActionModal: React.FC<ReconciliationActionModalProps>
                       </select>
                     </div>
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                      <label htmlFor="reconciliation-action-modal-bank-reconciliation-expense-bene" className="block text-[11px] font-bold text-slate-700 mb-1">
                         {t('bankReconciliation.expenseBeneficiary')}
                       </label>
-                      <input
+                      <input id="reconciliation-action-modal-bank-reconciliation-expense-bene"
                         type="text"
                         value={despesaBeneficiari}
                         onChange={e => setDespesaBeneficiari(e.target.value)}
@@ -1174,10 +1174,10 @@ export const ReconciliationActionModal: React.FC<ReconciliationActionModalProps>
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                      <label htmlFor="reconciliation-action-modal-bank-reconciliation-field-busine-3" className="block text-[11px] font-bold text-slate-700 mb-1">
                         {t('bankReconciliation.fieldBusinessUnit')}
                       </label>
-                      <select
+                      <select id="reconciliation-action-modal-bank-reconciliation-field-busine-3"
                         value={despesaUnitatId}
                         onChange={e => setDespesaUnitatId(e.target.value)}
                         className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold"
@@ -1190,10 +1190,10 @@ export const ReconciliationActionModal: React.FC<ReconciliationActionModalProps>
                       </select>
                     </div>
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                      <label htmlFor="reconciliation-action-modal-bank-reconciliation-assign-coach-2" className="block text-[11px] font-bold text-slate-700 mb-1">
                         {t('bankReconciliation.assignCoachOptional')}
                       </label>
-                      <select
+                      <select id="reconciliation-action-modal-bank-reconciliation-assign-coach-2"
                         value={despesaEntrenadorId}
                         onChange={e => setDespesaEntrenadorId(e.target.value)}
                         className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold"
@@ -1208,10 +1208,10 @@ export const ReconciliationActionModal: React.FC<ReconciliationActionModalProps>
                     </div>
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                    <label htmlFor="reconciliation-action-modal-bank-reconciliation-expense-conc" className="block text-[11px] font-bold text-slate-700 mb-1">
                       {t('bankReconciliation.expenseConcept')}
                     </label>
-                    <input
+                    <input id="reconciliation-action-modal-bank-reconciliation-expense-conc"
                       type="text"
                       value={despesaConcepte}
                       onChange={e => setDespesaConcepte(e.target.value)}
@@ -1238,10 +1238,10 @@ export const ReconciliationActionModal: React.FC<ReconciliationActionModalProps>
             </label>
             {guardarAlies && (
               <div>
-                <label className="block text-[10px] font-bold text-indigo-800 mb-1">
+                <label htmlFor="reconciliation-action-modal-bank-reconciliation-alias-patter" className="block text-[10px] font-bold text-indigo-800 mb-1">
                   {t('bankReconciliation.aliasPatternLabel')}
                 </label>
-                <input
+                <input id="reconciliation-action-modal-bank-reconciliation-alias-patter"
                   type="text"
                   value={patroAlies}
                   onChange={e => setPatroAlies(e.target.value)}

@@ -450,10 +450,10 @@ export const ProfilePage: React.FC = () => {
 
             <form onSubmit={handleSaveFiscal} className="space-y-4">
               <div>
-                <label className="block text-xs font-bold text-text-secondary mb-1">
+                <label htmlFor="profile-page-profile-fiscal-name" className="block text-xs font-bold text-text-secondary mb-1">
                   {t('profile.fiscalName')}
                 </label>
-                <input
+                <input id="profile-page-profile-fiscal-name"
                   type="text"
                   required
                   value={fiscalData.nom_fiscal || ''}
@@ -465,10 +465,10 @@ export const ProfilePage: React.FC = () => {
 
               <div className="grid grid-cols-3 gap-2">
                 <div className="col-span-1">
-                  <label className="block text-xs font-bold text-text-secondary mb-1">
+                  <label htmlFor="profile-page-profile-id-type" className="block text-xs font-bold text-text-secondary mb-1">
                     {t('profile.idType')}
                   </label>
-                  <select
+                  <select id="profile-page-profile-id-type"
                     value={fiscalData.tipus_id_fiscal || 'NIF'}
                     onChange={e => setFiscalData(prev => ({ ...prev, tipus_id_fiscal: e.target.value }))}
                     className="w-full text-xs input"
@@ -480,10 +480,10 @@ export const ProfilePage: React.FC = () => {
                   </select>
                 </div>
                 <div className="col-span-2">
-                  <label className="block text-xs font-bold text-text-secondary mb-1">
+                  <label htmlFor="profile-page-profile-tax-id" className="block text-xs font-bold text-text-secondary mb-1">
                     {t('profile.taxId')}
                   </label>
-                  <input
+                  <input id="profile-page-profile-tax-id"
                     type="text"
                     required
                     value={fiscalData.nif_cif || ''}
@@ -495,10 +495,10 @@ export const ProfilePage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-text-secondary mb-1">
+                <label htmlFor="profile-page-profile-address" className="block text-xs font-bold text-text-secondary mb-1">
                   {t('profile.address')}
                 </label>
-                <input
+                <input id="profile-page-profile-address"
                   type="text"
                   value={fiscalData.adreca || ''}
                   onChange={e => setFiscalData(prev => ({ ...prev, adreca: e.target.value }))}
@@ -509,10 +509,10 @@ export const ProfilePage: React.FC = () => {
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block text-xs font-bold text-text-secondary mb-1">
+                  <label htmlFor="profile-page-profile-postal-code" className="block text-xs font-bold text-text-secondary mb-1">
                     {t('profile.postalCode')}
                   </label>
-                  <input
+                  <input id="profile-page-profile-postal-code"
                     type="text"
                     value={fiscalData.cp || ''}
                     onChange={e => setFiscalData(prev => ({ ...prev, cp: e.target.value }))}
@@ -521,10 +521,10 @@ export const ProfilePage: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-text-secondary mb-1">
+                  <label htmlFor="profile-page-profile-city" className="block text-xs font-bold text-text-secondary mb-1">
                     {t('profile.city')}
                   </label>
-                  <input
+                  <input id="profile-page-profile-city"
                     type="text"
                     value={fiscalData.poblacio || ''}
                     onChange={e => setFiscalData(prev => ({ ...prev, poblacio: e.target.value }))}
@@ -536,10 +536,10 @@ export const ProfilePage: React.FC = () => {
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block text-xs font-bold text-text-secondary mb-1">
+                  <label htmlFor="profile-page-profile-province" className="block text-xs font-bold text-text-secondary mb-1">
                     {t('profile.province')}
                   </label>
-                  <input
+                  <input id="profile-page-profile-province"
                     type="text"
                     value={fiscalData.provincia || ''}
                     onChange={e => setFiscalData(prev => ({ ...prev, provincia: e.target.value }))}
@@ -548,10 +548,10 @@ export const ProfilePage: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-text-secondary mb-1">
+                  <label htmlFor="profile-page-profile-country" className="block text-xs font-bold text-text-secondary mb-1">
                     {t('profile.country')}
                   </label>
-                  <input
+                  <input id="profile-page-profile-country"
                     type="text"
                     value={fiscalData.pais || 'Espanya'}
                     onChange={e => setFiscalData(prev => ({ ...prev, pais: e.target.value }))}
@@ -563,10 +563,10 @@ export const ProfilePage: React.FC = () => {
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block text-xs font-bold text-text-secondary mb-1">
+                  <label htmlFor="profile-page-profile-billing-email" className="block text-xs font-bold text-text-secondary mb-1">
                     {t('profile.billingEmail')}
                   </label>
-                  <input
+                  <input id="profile-page-profile-billing-email"
                     type="email"
                     value={fiscalData.email || ''}
                     onChange={e => setFiscalData(prev => ({ ...prev, email: e.target.value }))}
@@ -575,10 +575,10 @@ export const ProfilePage: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-text-secondary mb-1">
+                  <label htmlFor="profile-page-profile-phone" className="block text-xs font-bold text-text-secondary mb-1">
                     {t('profile.phone')}
                   </label>
-                  <input
+                  <input id="profile-page-profile-phone"
                     type="tel"
                     value={fiscalData.telefon || ''}
                     onChange={e => setFiscalData(prev => ({ ...prev, telefon: e.target.value }))}
@@ -621,10 +621,10 @@ export const ProfilePage: React.FC = () => {
 
             <form onSubmit={handleChangePassword} className="space-y-3">
               <div>
-                <label className="block text-xs font-bold text-text-secondary mb-1">
+                <label htmlFor="profile-page-profile-current-password" className="block text-xs font-bold text-text-secondary mb-1">
                   {t('profile.currentPassword')}
                 </label>
-                <input
+                <input id="profile-page-profile-current-password"
                   type="password"
                   required
                   value={currentPassword}
@@ -634,10 +634,10 @@ export const ProfilePage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-text-secondary mb-1">
+                <label htmlFor="profile-page-profile-new-password" className="block text-xs font-bold text-text-secondary mb-1">
                   {t('profile.newPassword')}
                 </label>
-                <input
+                <input id="profile-page-profile-new-password"
                   type="password"
                   required
                   value={newPassword}
@@ -647,10 +647,10 @@ export const ProfilePage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-text-secondary mb-1">
+                <label htmlFor="profile-page-profile-confirm-password" className="block text-xs font-bold text-text-secondary mb-1">
                   {t('profile.confirmPassword')}
                 </label>
-                <input
+                <input id="profile-page-profile-confirm-password"
                   type="password"
                   required
                   value={confirmPassword}

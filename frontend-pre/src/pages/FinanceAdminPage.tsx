@@ -1,7 +1,9 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react'
+import React, { useState, useCallback, useMemo } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { getDateLocale } from '../i18n'
+import { queryKeys } from '../lib/queryKeys'
 import { getApiErrorMessage } from '../utils/errors'
 import { calcReverseVat } from '../features/finances/financeUtils'
 import { ConfirmModal } from '../components/ConfirmModal'
@@ -111,8 +113,42 @@ import {
 
 type TabKey = 'graella' | 'conciliacio' | 'vendes' | 'compres' | 'despeses' | 'liquidacio' | 'resum' | 'tresoreria' | 'config'
 
+interface FinanceMastersData {
+  config: FinConfiguracioEmpresa | null
+  impostos: FinImpost[]
+  series: FinSerie[]
+  unitats: FinUnitatNegoci[]
+  clients: FinClient[]
+  proveidors: FinProveidor[]
+  articles: FinArticle[]
+  entrenadors: { id: string; nom: string }[]
+  comissions: FinEntrenadorComissio[]
+  camps: ClubTrainingCamp[]
+}
+
+interface GraellaOverrides {
+  mes: string
+  selected: Record<string, boolean>
+  amounts: Record<string, number>
+  concepts: Record<string, string>
+}
+
+const EMPTY_UNITATS: FinUnitatNegoci[] = []
+const EMPTY_SERIES: FinSerie[] = []
+const EMPTY_IMPOSTOS: FinImpost[] = []
+const EMPTY_ARTICLES: FinArticle[] = []
+const EMPTY_CLIENTS: FinClient[] = []
+const EMPTY_PROVEIDORS: FinProveidor[] = []
+const EMPTY_COMISSIONS: FinEntrenadorComissio[] = []
+const EMPTY_ENTRENADORS: { id: string; nom: string }[] = []
+const EMPTY_CAMPS: ClubTrainingCamp[] = []
+const EMPTY_FACTURES: FinFacturaVenda[] = []
+const EMPTY_COMPRES: FinCompra[] = []
+const EMPTY_DESPESES: FinDespesa[] = []
+
 export const FinanceAdminPage: React.FC = () => {
   const { t, i18n } = useTranslation()
+  const queryClient = useQueryClient()
   const dateLocale = getDateLocale(i18n.language)
   const TAB_TITLES: Record<TabKey, string> = {
     graella: t('financeAdmin.tabs.graellaTitle'),
@@ -140,48 +176,36 @@ export const FinanceAdminPage: React.FC = () => {
   const rawTab = searchParams.get('tab')
   const allowedTabs: TabKey[] = ['graella', 'conciliacio', 'vendes', 'compres', 'despeses', 'liquidacio', 'resum', 'tresoreria', 'config']
   const activeTab: TabKey = allowedTabs.includes(rawTab as TabKey) ? (rawTab as TabKey) : 'graella'
-  const [loading, setLoading] = useState(false)
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
 
   // Report state (Resum P&L)
   const [reportMode, setReportMode] = useState<'emissio' | 'prorratejat'>('emissio')
   const [reportStart, setReportStart] = useState(() => `${new Date().getFullYear()}-01-01`)
   const [reportEnd, setReportEnd] = useState(() => new Date().toISOString().split('T')[0])
-  const [reportData, setReportData] = useState<FinInformeResultats | null>(null)
 
   // Cashflow state
   const [horizonDies, setHorizonDies] = useState(90)
   const [inclouEndarrerits, setInclouEndarrerits] = useState(true)
-  const [cashflowData, setCashflowData] = useState<FinCashflowForecast | null>(null)
 
   // Dynamic Cashflow Window state (-X a +Y mesos, màx 12 mesos)
   const [cfPastMonths, setCfPastMonths] = useState(3)
   const [cfFutureMonths, setCfFutureMonths] = useState(6)
-  const [dynamicCfData, setDynamicCfData] = useState<DynamicCashflowForecast | null>(null)
-  const [dynamicCfLoading, setDynamicCfLoading] = useState(false)
 
   // Graella Facturació Periòdica del Mes state
   const [graellaMes, setGraellaMes] = useState(() => {
     const d = new Date()
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
   })
-  const [graellaData, setGraellaData] = useState<GraellaMesResponse | null>(null)
-  const [graellaSelected, setGraellaSelected] = useState<Record<string, boolean>>({})
-  const [graellaCustomAmounts, setGraellaCustomAmounts] = useState<Record<string, number>>({})
-  const [graellaCustomConcepts, setGraellaCustomConcepts] = useState<Record<string, string>>({})
-  const [graellaLoading, setGraellaLoading] = useState(false)
+  const [graellaOverrides, setGraellaOverrides] = useState<GraellaOverrides>({
+    mes: '',
+    selected: {},
+    amounts: {},
+    concepts: {}
+  })
   const [graellaEmitting, setGraellaEmitting] = useState(false)
   const [graellaSuccess, setGraellaSuccess] = useState<EmetreGraellaResponse | null>(null)
 
-  // Master data state
-  const [config, setConfig] = useState<FinConfiguracioEmpresa | null>(null)
-  const [unitats, setUnitats] = useState<FinUnitatNegoci[]>([])
-  const [series, setSeries] = useState<FinSerie[]>([])
-  const [impostos, setImpostos] = useState<FinImpost[]>([])
-  const [articles, setArticles] = useState<FinArticle[]>([])
-  const [clients, setClients] = useState<FinClient[]>([])
-  const [proveidors, setProveidors] = useState<FinProveidor[]>([])
-  const [comissionsEntrenadors, setComissionsEntrenadors] = useState<FinEntrenadorComissio[]>([])
+  // Subtab configuració
   const [activeConfigSubtab, setActiveConfigSubtab] = useState<ConfigSubtabKey>('empresa')
 
   // Modals de mestres i edició
@@ -226,11 +250,6 @@ export const FinanceAdminPage: React.FC = () => {
   const [editingProveidorId, setEditingProveidorId] = useState<string | null>(null)
   const [newProveidor, setNewProveidor] = useState({ nom_fiscal: '', nif_cif: '', adreca: '', cp: '', poblacio: '', provincia: '', pais: 'Espanya', iban: '', email: '', telefon: '', iva_defecte: 21, irpf_defecte: 0, unitat_negoci_defecte_id: '', notes: '', actiu: true })
 
-  // Operations state
-  const [factures, setFactures] = useState<FinFacturaVenda[]>([])
-  const [compres, setCompres] = useState<FinCompra[]>([])
-  const [despeses, setDespeses] = useState<FinDespesa[]>([])
-
   // Modals & form state
   const [showFacturaModal, setShowFacturaModal] = useState(false)
   const [newFactura, setNewFactura] = useState({
@@ -255,9 +274,6 @@ export const FinanceAdminPage: React.FC = () => {
   const [showAbonamentModal, setShowAbonamentModal] = useState<string | null>(null)
   const [abonamentMotiu, setAbonamentMotiu] = useState('')
 
-  const [entrenadorsList, setEntrenadorsList] = useState<{ id: string; nom: string }[]>([])
-  const [campsList, setCampsList] = useState<ClubTrainingCamp[]>([])
-
   // Estat del filtre de Vendes (elevat per enllaç directe des de Liquidació)
   const [vendesStatusFilter, setVendesStatusFilter] = useState<VendesStatusFilter>('all')
 
@@ -278,8 +294,6 @@ export const FinanceAdminPage: React.FC = () => {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
   })
   const [liquidacioModeCalcul, setLiquidacioModeCalcul] = useState<'total' | 'base'>('total')
-  const [liquidacioData, setLiquidacioData] = useState<FinLiquidacioEntrenadorsResponse | null>(null)
-  const [liquidacioLoading, setLiquidacioLoading] = useState(false)
   const [tancarLiquidacioModal, setTancarLiquidacioModal] = useState<TancarLiquidacioModalState | null>(null)
 
   // Previsualització d'emails de cobrament state
@@ -368,41 +382,307 @@ export const FinanceAdminPage: React.FC = () => {
     setTimeout(() => setFeedback(null), 4000)
   }, [])
 
-  const graellaMesRef = useRef(graellaMes)
-  const liquidacioMesRef = useRef(liquidacioMes)
-  const liquidacioModeRef = useRef(liquidacioModeCalcul)
-  useEffect(() => {
-    graellaMesRef.current = graellaMes
-  }, [graellaMes])
-  useEffect(() => {
-    liquidacioMesRef.current = liquidacioMes
-  }, [liquidacioMes])
-  useEffect(() => {
-    liquidacioModeRef.current = liquidacioModeCalcul
-  }, [liquidacioModeCalcul])
-
-  const loadLiquidacio = useCallback(async (mes: string, mode: 'total' | 'base') => {
-    try {
-      setLiquidacioLoading(true)
-      const [data, coms] = await Promise.all([
-        getFinLiquidacioEntrenadors(mes, mode),
-        listFinEntrenadorComissions().catch(() => null)
+  // TanStack Query data sources
+  const mastersQuery = useQuery<FinanceMastersData>({
+    queryKey: queryKeys.finances.masters(),
+    queryFn: async () => {
+      const [cfg, impList, serList, un, cl, pr, artList, coaches, comList, campsRes] = await Promise.all([
+        getFinConfiguracio(),
+        listFinImpostos(),
+        listFinSeries(),
+        listFinUnitatsNegoci(),
+        listFinClients(),
+        listFinProveidors(),
+        listFinArticles(),
+        getEntrenadorsList().catch(() => EMPTY_ENTRENADORS),
+        listFinEntrenadorComissions().catch(() => EMPTY_COMISSIONS),
+        listClubCamps().catch(() => EMPTY_CAMPS)
       ])
-      setLiquidacioData(data)
-      if (coms) setComissionsEntrenadors(coms)
-    } catch (err: unknown) {
-      showNotify('error', getApiErrorMessage(err, t('financeAdmin.msg.errLoadSettlement')))
-    } finally {
-      setLiquidacioLoading(false)
+      return {
+        config: cfg,
+        impostos: impList || EMPTY_IMPOSTOS,
+        series: serList || EMPTY_SERIES,
+        unitats: un || EMPTY_UNITATS,
+        clients: cl || EMPTY_CLIENTS,
+        proveidors: pr || EMPTY_PROVEIDORS,
+        articles: artList || EMPTY_ARTICLES,
+        entrenadors: coaches || EMPTY_ENTRENADORS,
+        comissions: comList || EMPTY_COMISSIONS,
+        camps: campsRes || EMPTY_CAMPS
+      }
     }
-  }, [showNotify, t])
+  })
+
+  const facturesQuery = useQuery<FinFacturaVenda[]>({
+    queryKey: queryKeys.finances.factures(),
+    queryFn: () => listFinFacturesVenda(),
+    enabled: activeTab === 'vendes'
+  })
+
+  const compresQuery = useQuery<FinCompra[]>({
+    queryKey: queryKeys.finances.compres(),
+    queryFn: () => listFinCompres(),
+    enabled: activeTab === 'compres'
+  })
+
+  const despesesQuery = useQuery<FinDespesa[]>({
+    queryKey: queryKeys.finances.despeses(),
+    queryFn: () => listFinDespeses(),
+    enabled: activeTab === 'despeses'
+  })
+
+  const reportQuery = useQuery<FinInformeResultats>({
+    queryKey: queryKeys.finances.report(reportStart, reportEnd, reportMode),
+    queryFn: () => getFinInformeResultats({ data_inici: reportStart, data_fi: reportEnd, mode: reportMode }),
+    enabled: activeTab === 'resum'
+  })
+
+  const cashflowQuery = useQuery<FinCashflowForecast>({
+    queryKey: queryKeys.finances.cashflow(horizonDies, inclouEndarrerits),
+    queryFn: () => getFinCashflowForecast({ horitzo_dies: horizonDies, inclou_endarrerits: inclouEndarrerits }),
+    enabled: activeTab === 'tresoreria'
+  })
+
+  const dynamicCashflowQuery = useQuery<DynamicCashflowForecast>({
+    queryKey: queryKeys.finances.dynamicCashflow(cfPastMonths, cfFutureMonths),
+    queryFn: () => getDynamicCashflow(cfPastMonths, cfFutureMonths),
+    enabled: activeTab === 'tresoreria' && cfPastMonths + cfFutureMonths <= 12
+  })
+
+  const liquidacioQuery = useQuery<FinLiquidacioEntrenadorsResponse>({
+    queryKey: queryKeys.finances.liquidacio(liquidacioMes, liquidacioModeCalcul),
+    queryFn: () => getFinLiquidacioEntrenadors(liquidacioMes, liquidacioModeCalcul),
+    enabled: activeTab === 'liquidacio'
+  })
+
+  const graellaQuery = useQuery<GraellaMesResponse>({
+    queryKey: queryKeys.finances.graella(graellaMes),
+    queryFn: () => getGraellaMes(graellaMes),
+    enabled: activeTab === 'graella'
+  })
+
+  const config = mastersQuery.data?.config ?? null
+  const unitats = mastersQuery.data?.unitats ?? EMPTY_UNITATS
+  const series = mastersQuery.data?.series ?? EMPTY_SERIES
+  const impostos = mastersQuery.data?.impostos ?? EMPTY_IMPOSTOS
+  const articles = mastersQuery.data?.articles ?? EMPTY_ARTICLES
+  const clients = mastersQuery.data?.clients ?? EMPTY_CLIENTS
+  const proveidors = mastersQuery.data?.proveidors ?? EMPTY_PROVEIDORS
+  const comissionsEntrenadors = mastersQuery.data?.comissions ?? EMPTY_COMISSIONS
+  const entrenadorsList = mastersQuery.data?.entrenadors ?? EMPTY_ENTRENADORS
+  const campsList = mastersQuery.data?.camps ?? EMPTY_CAMPS
+
+  const factures = facturesQuery.data ?? EMPTY_FACTURES
+  const compres = compresQuery.data ?? EMPTY_COMPRES
+  const despeses = despesesQuery.data ?? EMPTY_DESPESES
+  const reportData = reportQuery.data ?? null
+  const cashflowData = cashflowQuery.data ?? null
+  const dynamicCfData = dynamicCashflowQuery.data ?? null
+  const dynamicCfLoading = dynamicCashflowQuery.isFetching
+  const liquidacioData = liquidacioQuery.data ?? null
+  const liquidacioLoading = liquidacioQuery.isFetching
+  const graellaData = graellaQuery.data ?? null
+  const graellaLoading = graellaQuery.isFetching
+
+  const loading =
+    mastersQuery.isFetching ||
+    (activeTab === 'vendes' && facturesQuery.isFetching) ||
+    (activeTab === 'compres' && compresQuery.isFetching) ||
+    (activeTab === 'despeses' && despesesQuery.isFetching) ||
+    (activeTab === 'resum' && reportQuery.isFetching) ||
+    (activeTab === 'tresoreria' && (cashflowQuery.isFetching || dynamicCashflowQuery.isFetching)) ||
+    (activeTab === 'liquidacio' && liquidacioQuery.isFetching) ||
+    (activeTab === 'graella' && graellaQuery.isFetching)
+
+  const activeQueryError = useMemo(() => {
+    if (mastersQuery.isError) return getApiErrorMessage(mastersQuery.error, t('financeAdmin.msg.errLoadInitial'))
+    if (activeTab === 'graella' && graellaQuery.isError) return getApiErrorMessage(graellaQuery.error, t('financeAdmin.msg.errLoadGrid'))
+    if (activeTab === 'resum' && reportQuery.isError) return getApiErrorMessage(reportQuery.error, t('financeAdmin.msg.errLoadReport'))
+    if (activeTab === 'tresoreria' && cashflowQuery.isError) return getApiErrorMessage(cashflowQuery.error, t('financeAdmin.msg.errLoadCashflow'))
+    if (activeTab === 'tresoreria' && dynamicCashflowQuery.isError) return getApiErrorMessage(dynamicCashflowQuery.error, t('financeAdmin.msg.errLoadDynamicCf'))
+    if (activeTab === 'vendes' && facturesQuery.isError) return getApiErrorMessage(facturesQuery.error, t('financeAdmin.msg.errLoadInvoices'))
+    if (activeTab === 'compres' && compresQuery.isError) return getApiErrorMessage(compresQuery.error, t('financeAdmin.msg.errLoadPurchases'))
+    if (activeTab === 'despeses' && despesesQuery.isError) return getApiErrorMessage(despesesQuery.error, t('financeAdmin.msg.errLoadExpenses'))
+    if (activeTab === 'liquidacio' && liquidacioQuery.isError) return getApiErrorMessage(liquidacioQuery.error, t('financeAdmin.msg.errLoadSettlement'))
+    return null
+  }, [
+    activeTab,
+    mastersQuery.isError,
+    mastersQuery.error,
+    graellaQuery.isError,
+    graellaQuery.error,
+    reportQuery.isError,
+    reportQuery.error,
+    cashflowQuery.isError,
+    cashflowQuery.error,
+    dynamicCashflowQuery.isError,
+    dynamicCashflowQuery.error,
+    facturesQuery.isError,
+    facturesQuery.error,
+    compresQuery.isError,
+    compresQuery.error,
+    despesesQuery.isError,
+    despesesQuery.error,
+    liquidacioQuery.isError,
+    liquidacioQuery.error,
+    t
+  ])
+
+  // Cache-backed setters for FinanceConfigTab compatibility
+  const setConfig: React.Dispatch<React.SetStateAction<FinConfiguracioEmpresa | null>> = useCallback(
+    updater => {
+      queryClient.setQueryData<FinanceMastersData>(queryKeys.finances.masters(), prev => {
+        if (!prev) return prev
+        const next = typeof updater === 'function' ? updater(prev.config) : updater
+        return { ...prev, config: next }
+      })
+    },
+    [queryClient]
+  )
+
+  const setClients: React.Dispatch<React.SetStateAction<FinClient[]>> = useCallback(
+    updater => {
+      queryClient.setQueryData<FinanceMastersData>(queryKeys.finances.masters(), prev => {
+        if (!prev) return prev
+        const next = typeof updater === 'function' ? updater(prev.clients) : updater
+        return { ...prev, clients: next }
+      })
+    },
+    [queryClient]
+  )
+
+  // Derived Graella selection/edits merged with local overrides
+  const graellaSelected = useMemo(() => {
+    const base: Record<string, boolean> = {}
+    if (graellaData) {
+      for (const it of graellaData.items) {
+        base[it.id] = !it.pausat && !it.ja_emesa
+      }
+    }
+    return graellaOverrides.mes === graellaMes ? { ...base, ...graellaOverrides.selected } : base
+  }, [graellaData, graellaOverrides, graellaMes])
+
+  const graellaCustomAmounts = useMemo(() => {
+    const base: Record<string, number> = {}
+    if (graellaData) {
+      for (const it of graellaData.items) {
+        base[it.id] = it.total_pvp
+      }
+    }
+    return graellaOverrides.mes === graellaMes ? { ...base, ...graellaOverrides.amounts } : base
+  }, [graellaData, graellaOverrides, graellaMes])
+
+  const graellaCustomConcepts = useMemo(() => {
+    const base: Record<string, string> = {}
+    if (graellaData) {
+      for (const it of graellaData.items) {
+        base[it.id] = it.concepte
+      }
+    }
+    return graellaOverrides.mes === graellaMes ? { ...base, ...graellaOverrides.concepts } : base
+  }, [graellaData, graellaOverrides, graellaMes])
+
+  const setGraellaSelected: React.Dispatch<React.SetStateAction<Record<string, boolean>>> = useCallback(
+    updater => {
+      setGraellaOverrides(prev => {
+        const currentBase: Record<string, boolean> = {}
+        if (graellaData) {
+          for (const it of graellaData.items) {
+            currentBase[it.id] = !it.pausat && !it.ja_emesa
+          }
+        }
+        const current = prev.mes === graellaMes ? { ...currentBase, ...prev.selected } : currentBase
+        const nextSelected = typeof updater === 'function' ? updater(current) : updater
+        return prev.mes === graellaMes
+          ? { ...prev, selected: nextSelected }
+          : { mes: graellaMes, selected: nextSelected, amounts: {}, concepts: {} }
+      })
+    },
+    [graellaData, graellaMes]
+  )
+
+  const setGraellaCustomAmounts: React.Dispatch<React.SetStateAction<Record<string, number>>> = useCallback(
+    updater => {
+      setGraellaOverrides(prev => {
+        const currentBase: Record<string, number> = {}
+        if (graellaData) {
+          for (const it of graellaData.items) {
+            currentBase[it.id] = it.total_pvp
+          }
+        }
+        const current = prev.mes === graellaMes ? { ...currentBase, ...prev.amounts } : currentBase
+        const nextAmounts = typeof updater === 'function' ? updater(current) : updater
+        return prev.mes === graellaMes
+          ? { ...prev, amounts: nextAmounts }
+          : { mes: graellaMes, selected: {}, amounts: nextAmounts, concepts: {} }
+      })
+    },
+    [graellaData, graellaMes]
+  )
+
+  const setGraellaCustomConcepts: React.Dispatch<React.SetStateAction<Record<string, string>>> = useCallback(
+    updater => {
+      setGraellaOverrides(prev => {
+        const currentBase: Record<string, string> = {}
+        if (graellaData) {
+          for (const it of graellaData.items) {
+            currentBase[it.id] = it.concepte
+          }
+        }
+        const current = prev.mes === graellaMes ? { ...currentBase, ...prev.concepts } : currentBase
+        const nextConcepts = typeof updater === 'function' ? updater(current) : updater
+        return prev.mes === graellaMes
+          ? { ...prev, concepts: nextConcepts }
+          : { mes: graellaMes, selected: {}, amounts: {}, concepts: nextConcepts }
+      })
+    },
+    [graellaData, graellaMes]
+  )
+
+  // Cache invalidation helpers
+  const invalidateMasters = useCallback(
+    () => queryClient.invalidateQueries({ queryKey: queryKeys.finances.masters() }),
+    [queryClient]
+  )
+  const invalidateFactures = useCallback(
+    () => queryClient.invalidateQueries({ queryKey: queryKeys.finances.factures() }),
+    [queryClient]
+  )
+  const invalidateCompres = useCallback(
+    () => queryClient.invalidateQueries({ queryKey: queryKeys.finances.compres() }),
+    [queryClient]
+  )
+  const invalidateDespeses = useCallback(
+    () => queryClient.invalidateQueries({ queryKey: queryKeys.finances.despeses() }),
+    [queryClient]
+  )
+  const invalidateGraella = useCallback(
+    (mes?: string) =>
+      queryClient.invalidateQueries({
+        queryKey: mes ? queryKeys.finances.graella(mes) : [...queryKeys.finances.all, 'graella']
+      }),
+    [queryClient]
+  )
+  const invalidateLiquidacio = useCallback(
+    (mes?: string, mode?: string) =>
+      queryClient.invalidateQueries({
+        queryKey: mes && mode ? queryKeys.finances.liquidacio(mes, mode) : [...queryKeys.finances.all, 'liquidacio']
+      }),
+    [queryClient]
+  )
+  const invalidateDynamicCashflow = useCallback(
+    () => queryClient.invalidateQueries({ queryKey: [...queryKeys.finances.all, 'dynamic-cashflow'] }),
+    [queryClient]
+  )
 
   const handleChangeFacturaEntrenador = async (facturaId: string, entrenadorId: string) => {
     try {
       const updated = await updateFinFacturaVendaEntrenador(facturaId, entrenadorId || null)
-      setFactures(prev => prev.map(f => (f.id === facturaId ? updated : f)))
+      queryClient.setQueryData<FinFacturaVenda[]>(queryKeys.finances.factures(), prev =>
+        (prev ?? EMPTY_FACTURES).map(f => (f.id === facturaId ? updated : f))
+      )
       showNotify('success', t('financeAdmin.msg.toastInvoiceCoachUpdated'))
-      if (liquidacioData) loadLiquidacio(liquidacioMes, liquidacioModeCalcul)
+      if (liquidacioData) void invalidateLiquidacio(liquidacioMes, liquidacioModeCalcul)
     } catch (err: unknown) {
       showNotify('error', getApiErrorMessage(err, t('financeAdmin.msg.errInvoiceCoachUpdate')))
     }
@@ -412,9 +692,11 @@ export const FinanceAdminPage: React.FC = () => {
     try {
       const nextVal = !f.liquidada
       const updated = await toggleFinFacturaVendaLiquidada(f.id, nextVal)
-      setFactures(prev => prev.map(it => (it.id === f.id ? updated : it)))
+      queryClient.setQueryData<FinFacturaVenda[]>(queryKeys.finances.factures(), prev =>
+        (prev ?? EMPTY_FACTURES).map(it => (it.id === f.id ? updated : it))
+      )
       showNotify('success', nextVal ? t('financeAdmin.msg.toastInvoiceSettled') : t('financeAdmin.msg.toastInvoiceUnsettled'))
-      if (liquidacioData) loadLiquidacio(liquidacioMes, liquidacioModeCalcul)
+      if (liquidacioData) void invalidateLiquidacio(liquidacioMes, liquidacioModeCalcul)
     } catch (err: unknown) {
       showNotify('error', getApiErrorMessage(err, t('financeAdmin.msg.errInvoiceSettledUpdate')))
     }
@@ -434,8 +716,7 @@ export const FinanceAdminPage: React.FC = () => {
       })
       showNotify('success', t('financeAdmin.msg.toastSettlementClosed'))
       setTancarLiquidacioModal(null)
-      await loadLiquidacio(liquidacioMes, liquidacioModeCalcul)
-      loadFactures()
+      await Promise.all([invalidateLiquidacio(liquidacioMes, liquidacioModeCalcul), invalidateFactures()])
     } catch (err: unknown) {
       setTancarLiquidacioModal(prev => (prev ? { ...prev, saving: false } : null))
       showNotify('error', getApiErrorMessage(err, t('financeAdmin.msg.errSettlementClose')))
@@ -454,8 +735,7 @@ export const FinanceAdminPage: React.FC = () => {
         try {
           await reobrirFinLiquidacioEntrenador(liqId)
           showNotify('success', t('financeAdmin.msg.toastSettlementReopened'))
-          await loadLiquidacio(liquidacioMes, liquidacioModeCalcul)
-          loadFactures()
+          await Promise.all([invalidateLiquidacio(liquidacioMes, liquidacioModeCalcul), invalidateFactures()])
         } catch (err: unknown) {
           showNotify('error', getApiErrorMessage(err, t('financeAdmin.msg.errSettlementReopen')))
         } finally {
@@ -464,50 +744,6 @@ export const FinanceAdminPage: React.FC = () => {
       }
     })
   }
-
-  const loadGraella = useCallback(async (mes: string) => {
-    try {
-      setGraellaLoading(true)
-      const data = await getGraellaMes(mes)
-      setGraellaData(data)
-      const initialSelected: Record<string, boolean> = {}
-      const initialAmounts: Record<string, number> = {}
-      const initialConcepts: Record<string, string> = {}
-      data.items.forEach(it => {
-        initialSelected[it.id] = !it.pausat && !it.ja_emesa
-        initialAmounts[it.id] = it.total_pvp
-        initialConcepts[it.id] = it.concepte
-      })
-      setGraellaSelected(initialSelected)
-      setGraellaCustomAmounts(initialAmounts)
-      setGraellaCustomConcepts(initialConcepts)
-      setGraellaSuccess(null)
-    } catch (err: unknown) {
-      console.error(err)
-      showNotify('error', getApiErrorMessage(err, t('financeAdmin.msg.errLoadGrid')))
-    } finally {
-      setGraellaLoading(false)
-    }
-  }, [showNotify, t])
-
-  const loadDynamicCashflow = useCallback(async (past?: number, future?: number) => {
-    const p = past !== undefined ? past : cfPastMonths
-    const f = future !== undefined ? future : cfFutureMonths
-    if (p + f > 12) {
-      showNotify('error', t('financeAdmin.msg.errCashflowWindow'))
-      return
-    }
-    try {
-      setDynamicCfLoading(true)
-      const data = await getDynamicCashflow(p, f)
-      setDynamicCfData(data)
-    } catch (err: unknown) {
-      console.error(err)
-      showNotify('error', getApiErrorMessage(err, t('financeAdmin.msg.errLoadDynamicCf')))
-    } finally {
-      setDynamicCfLoading(false)
-    }
-  }, [cfPastMonths, cfFutureMonths, showNotify, t])
 
   const handleEmetreGraella = async () => {
     if (!graellaData) return
@@ -551,9 +787,9 @@ export const FinanceAdminPage: React.FC = () => {
             items: selectedItems
           })
           setGraellaSuccess(res)
+          setGraellaOverrides({ mes: '', selected: {}, amounts: {}, concepts: {} })
           showNotify('success', t('financeAdmin.msg.toastGridEmitted', { count: res.factures_creades, total: res.total_facturat.toFixed(2) }))
-          loadGraella(graellaMes)
-          loadFactures()
+          await Promise.all([invalidateGraella(graellaMes), invalidateFactures()])
         } catch (err: unknown) {
           showNotify('error', getApiErrorMessage(err, t('financeAdmin.msg.errEmitGrid')))
         } finally {
@@ -568,186 +804,12 @@ export const FinanceAdminPage: React.FC = () => {
     try {
       const res = await generarDespesesRecurrentsMes(graellaMes)
       showNotify('success', t('financeAdmin.msg.toastRecurringGenerated', { count: res.despeses_creades, month: graellaMes }))
-      loadDespeses()
-      if (activeTab === 'tresoreria') loadDynamicCashflow()
+      void invalidateDespeses()
+      if (activeTab === 'tresoreria') void invalidateDynamicCashflow()
     } catch (err: unknown) {
       showNotify('error', getApiErrorMessage(err, t('financeAdmin.msg.errGenerateRecurring')))
     }
   }
-
-  const loadInitialData = useCallback(async () => {
-    try {
-      const [cfg, impList, serList, un, cl, pr, artList, coaches, comList, campsRes] = await Promise.all([
-        getFinConfiguracio(),
-        listFinImpostos(),
-        listFinSeries(),
-        listFinUnitatsNegoci(),
-        listFinClients(),
-        listFinProveidors(),
-        listFinArticles(),
-        getEntrenadorsList().catch(() => []),
-        listFinEntrenadorComissions().catch(() => []),
-        listClubCamps().catch(() => [])
-      ])
-      setConfig(cfg)
-      setImpostos(impList || [])
-      setSeries(serList || [])
-      setUnitats(un || [])
-      setClients(cl || [])
-      setProveidors(pr || [])
-      setArticles(artList || [])
-      setEntrenadorsList(coaches || [])
-      setComissionsEntrenadors(comList || [])
-      setCampsList(campsRes || [])
-
-      if (un && un.length > 0) {
-        setNewFactura(prev => ({ ...prev, unitat_negoci_id: un[0].id }))
-        setNewCompra(prev => ({ ...prev, unitat_negoci_id: un[0].id }))
-        setNewDespesa(prev => ({ ...prev, unitat_negoci_id: un[0].id }))
-        setNewArticle(prev => ({ ...prev, unitat_negoci_id: un[0].id, comissionable: !!un[0].comissionable }))
-      }
-      if (cl && cl.length > 0) {
-        setNewFactura(prev => ({ ...prev, client_id: cl[0].id }))
-      }
-      if (pr && pr.length > 0) {
-        setNewCompra(prev => ({ ...prev, proveidor_id: pr[0].id }))
-      }
-      const firstVendaArt = (artList || []).find(a => a.actiu && a.tipus !== 'compra')
-      if (firstVendaArt) {
-        const pvp = firstVendaArt.preu_final || Number((firstVendaArt.preu_base * (1 + firstVendaArt.iva_percentatge / 100)).toFixed(2))
-        const { base } = calcReverseVat(pvp, firstVendaArt.iva_percentatge)
-        setNewFactura(prev => ({
-          ...prev,
-          article_id: firstVendaArt.id,
-          unitat_negoci_id: firstVendaArt.unitat_negoci_id || prev.unitat_negoci_id,
-          concepte: firstVendaArt.nom,
-          total_pvp: pvp,
-          base_imposable: base,
-          iva_percentatge: firstVendaArt.iva_percentatge,
-          irpf_percentatge: firstVendaArt.irpf_percentatge || 0
-        }))
-      }
-    } catch (err: unknown) {
-      console.error('Error carregant dades mestres:', err)
-      showNotify('error', getApiErrorMessage(err, t('financeAdmin.msg.errLoadInitial')))
-    }
-  }, [
-    showNotify,
-    t,
-    setConfig,
-    setClients,
-    setNewFactura,
-    setNewCompra,
-    setNewDespesa,
-    setNewArticle
-  ])
-
-  const loadReport = useCallback(async () => {
-    setLoading(true)
-    try {
-      const rep = await getFinInformeResultats({
-        data_inici: reportStart,
-        data_fi: reportEnd,
-        mode: reportMode
-      })
-      setReportData(rep)
-    } catch (err: unknown) {
-      showNotify('error', getApiErrorMessage(err, t('financeAdmin.msg.errLoadReport')))
-    } finally {
-      setLoading(false)
-    }
-  }, [reportStart, reportEnd, reportMode, showNotify, t])
-
-  const loadCashflow = useCallback(async () => {
-    setLoading(true)
-    try {
-      const cf = await getFinCashflowForecast({
-        horitzo_dies: horizonDies,
-        inclou_endarrerits: inclouEndarrerits
-      })
-      setCashflowData(cf)
-    } catch (err: unknown) {
-      showNotify('error', getApiErrorMessage(err, t('financeAdmin.msg.errLoadCashflow')))
-    } finally {
-      setLoading(false)
-    }
-  }, [horizonDies, inclouEndarrerits, showNotify, t])
-
-  const loadFactures = useCallback(async () => {
-    setLoading(true)
-    try {
-      const f = await listFinFacturesVenda()
-      setFactures(f)
-    } catch {
-      showNotify('error', t('financeAdmin.msg.errLoadInvoices'))
-    } finally {
-      setLoading(false)
-    }
-  }, [showNotify, t])
-
-  const loadCompres = useCallback(async () => {
-    setLoading(true)
-    try {
-      const c = await listFinCompres()
-      setCompres(c)
-    } catch {
-      showNotify('error', t('financeAdmin.msg.errLoadPurchases'))
-    } finally {
-      setLoading(false)
-    }
-  }, [showNotify, t])
-
-  const loadDespeses = useCallback(async () => {
-    setLoading(true)
-    try {
-      const d = await listFinDespeses()
-      setDespeses(d)
-    } catch {
-      showNotify('error', t('financeAdmin.msg.errLoadExpenses'))
-    } finally {
-      setLoading(false)
-    }
-  }, [showNotify, t])
-
-  useEffect(() => {
-    let cancelled = false
-    void Promise.resolve().then(() => {
-      if (!cancelled) return loadInitialData()
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [loadInitialData])
-
-  useEffect(() => {
-    let cancelled = false
-    void Promise.resolve().then(() => {
-      if (cancelled) return
-      if (activeTab === 'graella') return loadGraella(graellaMesRef.current)
-      if (activeTab === 'resum') return loadReport()
-      if (activeTab === 'tresoreria') {
-        void loadCashflow()
-        return loadDynamicCashflow()
-      }
-      if (activeTab === 'vendes') return loadFactures()
-      if (activeTab === 'compres') return loadCompres()
-      if (activeTab === 'despeses') return loadDespeses()
-      if (activeTab === 'liquidacio') return loadLiquidacio(liquidacioMesRef.current, liquidacioModeRef.current)
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [
-    activeTab,
-    loadGraella,
-    loadReport,
-    loadCashflow,
-    loadDynamicCashflow,
-    loadFactures,
-    loadCompres,
-    loadDespeses,
-    loadLiquidacio
-  ])
 
   const openCreateFacturaModal = () => {
     const vendaArts = articles.filter(a => a.actiu && a.tipus !== 'compra')
@@ -824,7 +886,7 @@ export const FinanceAdminPage: React.FC = () => {
       })
       showNotify('success', newFactura.emetre_directe ? t('financeAdmin.msg.toastInvoiceIssued') : t('financeAdmin.msg.toastInvoiceDraftCreated'))
       setShowFacturaModal(false)
-      loadFactures()
+      void invalidateFactures()
     } catch (err: unknown) {
       showNotify('error', getApiErrorMessage(err, t('financeAdmin.msg.errCreateInvoice')))
     }
@@ -864,8 +926,8 @@ export const FinanceAdminPage: React.FC = () => {
         notes: ''
       })
       showNotify('success', updated.estat_cobrament === 'pagada' ? t('financeAdmin.msg.toastInvoicePaidFull') : t('financeAdmin.msg.toastPartialPaymentSaved'))
-      loadFactures()
-      if (activeTab === 'liquidacio') loadLiquidacio(liquidacioMes, liquidacioModeCalcul)
+      void invalidateFactures()
+      if (activeTab === 'liquidacio') void invalidateLiquidacio(liquidacioMes, liquidacioModeCalcul)
     } catch (err: unknown) {
       showNotify('error', getApiErrorMessage(err, t('financeAdmin.msg.errRegisterPayment')))
     }
@@ -880,8 +942,8 @@ export const FinanceAdminPage: React.FC = () => {
       setCobramentsList(list || [])
       setNewCobrament(prev => ({ ...prev, import: Number((updated.import_pendent || 0).toFixed(2)) }))
       showNotify('success', t('financeAdmin.msg.toastPaymentDeleted'))
-      loadFactures()
-      if (activeTab === 'liquidacio') loadLiquidacio(liquidacioMes, liquidacioModeCalcul)
+      void invalidateFactures()
+      if (activeTab === 'liquidacio') void invalidateLiquidacio(liquidacioMes, liquidacioModeCalcul)
     } catch (err: unknown) {
       showNotify('error', getApiErrorMessage(err, t('financeAdmin.msg.errDeletePayment')))
     }
@@ -899,7 +961,7 @@ export const FinanceAdminPage: React.FC = () => {
         try {
           await emetreFinFacturaVenda(id)
           showNotify('success', t('financeAdmin.msg.toastInvoiceEmitOk'))
-          loadFactures()
+          void invalidateFactures()
         } catch (err: unknown) {
           showNotify('error', getApiErrorMessage(err, t('financeAdmin.msg.errEmitInvoice')))
         } finally {
@@ -927,7 +989,7 @@ export const FinanceAdminPage: React.FC = () => {
       })
       showNotify('success', t('financeAdmin.msg.toastReconciledCash'))
       setConciliarModal(null)
-      loadFactures()
+      void invalidateFactures()
     } catch (err: unknown) {
       showNotify('error', getApiErrorMessage(err, t('financeAdmin.msg.errReconcileInvoice')))
     }
@@ -951,7 +1013,7 @@ export const FinanceAdminPage: React.FC = () => {
       })
       showNotify('success', t('financeAdmin.msg.toastMarkedUnpaid'))
       setImpagatModal(null)
-      loadFactures()
+      void invalidateFactures()
     } catch (err: unknown) {
       showNotify('error', getApiErrorMessage(err, t('financeAdmin.msg.errMarkUnpaid')))
     }
@@ -967,7 +1029,7 @@ export const FinanceAdminPage: React.FC = () => {
       showNotify('success', t('financeAdmin.msg.toastCreditNoteIssued'))
       setShowAbonamentModal(null)
       setAbonamentMotiu('')
-      loadFactures()
+      void invalidateFactures()
     } catch (err: unknown) {
       showNotify('error', getApiErrorMessage(err, t('financeAdmin.msg.errCreateCreditNote')))
     }
@@ -985,7 +1047,7 @@ export const FinanceAdminPage: React.FC = () => {
         try {
           await deleteFinFacturaVenda(id)
           showNotify('success', t('financeAdmin.msg.toastDraftDeleted'))
-          loadFactures()
+          void invalidateFactures()
         } catch (err: unknown) {
           showNotify('error', getApiErrorMessage(err, t('financeAdmin.msg.errDeleteDraft')))
         } finally {
@@ -1090,7 +1152,7 @@ export const FinanceAdminPage: React.FC = () => {
         showNotify('success', t('financeAdmin.msg.toastPurchaseCreated'))
       }
       setShowCompraModal(false)
-      loadCompres()
+      void invalidateCompres()
     } catch (err: unknown) {
       showNotify('error', getApiErrorMessage(err, t('financeAdmin.msg.errSavePurchase')))
     }
@@ -1106,7 +1168,7 @@ export const FinanceAdminPage: React.FC = () => {
         data_conciliacio: nextEstat === 'pagada' ? today : null
       })
       showNotify('success', nextEstat === 'pagada' ? t('financeAdmin.msg.toastPurchasePaid') : t('financeAdmin.msg.toastPurchasePending'))
-      loadCompres()
+      void invalidateCompres()
     } catch (err: unknown) {
       showNotify('error', getApiErrorMessage(err, t('financeAdmin.msg.errTogglePurchase')))
     }
@@ -1124,7 +1186,7 @@ export const FinanceAdminPage: React.FC = () => {
         try {
           await deleteFinCompra(id)
           showNotify('success', t('financeAdmin.msg.toastPurchaseDeleted'))
-          loadCompres()
+          void invalidateCompres()
         } catch (err: unknown) {
           showNotify('error', getApiErrorMessage(err, t('financeAdmin.msg.errDeletePurchase')))
         } finally {
@@ -1199,7 +1261,7 @@ export const FinanceAdminPage: React.FC = () => {
         showNotify('success', t('financeAdmin.msg.toastExpenseCreated'))
       }
       setShowDespesaModal(false)
-      loadDespeses()
+      void invalidateDespeses()
     } catch (err: unknown) {
       showNotify('error', getApiErrorMessage(err, t('financeAdmin.msg.errSaveExpense')))
     }
@@ -1215,7 +1277,7 @@ export const FinanceAdminPage: React.FC = () => {
         data_conciliacio: nextEstat === 'pagada' ? today : null
       })
       showNotify('success', nextEstat === 'pagada' ? t('financeAdmin.msg.toastExpensePaid') : t('financeAdmin.msg.toastExpensePending'))
-      loadDespeses()
+      void invalidateDespeses()
     } catch (err: unknown) {
       showNotify('error', getApiErrorMessage(err, t('financeAdmin.msg.errToggleExpense')))
     }
@@ -1233,7 +1295,7 @@ export const FinanceAdminPage: React.FC = () => {
         try {
           await deleteFinDespesa(id)
           showNotify('success', t('financeAdmin.msg.toastExpenseDeleted'))
-          loadDespeses()
+          void invalidateDespeses()
         } catch (err: unknown) {
           showNotify('error', getApiErrorMessage(err, t('financeAdmin.msg.errDeleteExpense')))
         } finally {
@@ -1247,7 +1309,7 @@ export const FinanceAdminPage: React.FC = () => {
     try {
       const res = await generarDespesesRecurrentsMes(graellaMes)
       showNotify('success', t('financeAdmin.msg.toastRecurringGenerated', { count: res.despeses_creades, month: graellaMes }))
-      loadDespeses()
+      void invalidateDespeses()
     } catch (err: unknown) {
       showNotify('error', getApiErrorMessage(err, t('financeAdmin.msg.errGenerateRecurring')))
     }
@@ -1279,8 +1341,7 @@ export const FinanceAdminPage: React.FC = () => {
         showNotify('success', t('financeAdmin.msg.toastUnitCreated'))
       }
       setShowUnitatModal(false)
-      const un = await listFinUnitatsNegoci()
-      setUnitats(un)
+      await invalidateMasters()
     } catch (err: unknown) {
       showNotify('error', getApiErrorMessage(err, t('financeAdmin.msg.errSaveUnit')))
     }
@@ -1308,8 +1369,7 @@ export const FinanceAdminPage: React.FC = () => {
         showNotify('success', t('financeAdmin.msg.toastSeriesCreated'))
       }
       setShowSerieModal(false)
-      const s = await listFinSeries()
-      setSeries(s)
+      await invalidateMasters()
     } catch (err: unknown) {
       showNotify('error', getApiErrorMessage(err, t('financeAdmin.msg.errSaveSeries')))
     }
@@ -1337,8 +1397,7 @@ export const FinanceAdminPage: React.FC = () => {
         showNotify('success', t('financeAdmin.msg.toastTaxCreated'))
       }
       setShowImpostModal(false)
-      const imp = await listFinImpostos()
-      setImpostos(imp)
+      await invalidateMasters()
     } catch (err: unknown) {
       showNotify('error', getApiErrorMessage(err, t('financeAdmin.msg.errSaveTax')))
     }
@@ -1356,8 +1415,7 @@ export const FinanceAdminPage: React.FC = () => {
         try {
           await deleteFinImpost(id)
           showNotify('success', t('financeAdmin.msg.toastTaxDeleted'))
-          const imp = await listFinImpostos()
-          setImpostos(imp)
+          await invalidateMasters()
         } catch (err: unknown) {
           showNotify('error', getApiErrorMessage(err, t('financeAdmin.msg.errDeleteTax')))
         } finally {
@@ -1394,8 +1452,7 @@ export const FinanceAdminPage: React.FC = () => {
         showNotify('success', t('financeAdmin.msg.toastArticleCreated'))
       }
       setShowArticleModal(false)
-      const arts = await listFinArticles()
-      setArticles(arts)
+      await invalidateMasters()
     } catch (err: unknown) {
       showNotify('error', getApiErrorMessage(err, t('financeAdmin.msg.errSaveArticle')))
     }
@@ -1489,9 +1546,8 @@ export const FinanceAdminPage: React.FC = () => {
         showNotify('success', t('financeAdmin.msg.toastCommissionCreated'))
       }
       setShowComissioModal(false)
-      const list = await listFinEntrenadorComissions()
-      setComissionsEntrenadors(list || [])
-      if (liquidacioData) loadLiquidacio(liquidacioMes, liquidacioModeCalcul)
+      await invalidateMasters()
+      if (liquidacioData) void invalidateLiquidacio(liquidacioMes, liquidacioModeCalcul)
     } catch (err: unknown) {
       showNotify('error', getApiErrorMessage(err, t('financeAdmin.msg.errSaveCommission')))
     }
@@ -1514,9 +1570,8 @@ export const FinanceAdminPage: React.FC = () => {
         try {
           await deleteFinEntrenadorComissio(c.id)
           showNotify('success', t('financeAdmin.msg.toastCommissionDeleted'))
-          const list = await listFinEntrenadorComissions()
-          setComissionsEntrenadors(list || [])
-          if (liquidacioData) loadLiquidacio(liquidacioMes, liquidacioModeCalcul)
+          await invalidateMasters()
+          if (liquidacioData) void invalidateLiquidacio(liquidacioMes, liquidacioModeCalcul)
         } catch (err: unknown) {
           showNotify('error', getApiErrorMessage(err, t('financeAdmin.msg.errDeleteCommission')))
         } finally {
@@ -1548,8 +1603,7 @@ export const FinanceAdminPage: React.FC = () => {
         showNotify('success', t('financeAdmin.msg.toastClientCreated'))
       }
       setShowClientModal(false)
-      const cl = await listFinClients()
-      setClients(cl)
+      await invalidateMasters()
     } catch (err: unknown) {
       showNotify('error', getApiErrorMessage(err, t('financeAdmin.msg.errSaveClient')))
     }
@@ -1577,8 +1631,7 @@ export const FinanceAdminPage: React.FC = () => {
         showNotify('success', t('financeAdmin.msg.toastSupplierCreated'))
       }
       setShowProveidorModal(false)
-      const pr = await listFinProveidors()
-      setProveidors(pr)
+      await invalidateMasters()
     } catch (err: unknown) {
       showNotify('error', getApiErrorMessage(err, t('financeAdmin.msg.errSaveSupplier')))
     }
@@ -1667,6 +1720,21 @@ export const FinanceAdminPage: React.FC = () => {
         </div>
       </div>
 
+      {/* Query Error Banner */}
+      {activeQueryError && (
+        <div className="glass-card p-3.5 border-rose-200 bg-rose-50 text-rose-800 text-xs font-bold flex items-center justify-between gap-3">
+          <span>{activeQueryError}</span>
+          <button
+            type="button"
+            onClick={() => void queryClient.invalidateQueries({ queryKey: queryKeys.finances.all })}
+            aria-label={t('common.retry', { defaultValue: 'Retry' })}
+            className="p-1.5 bg-white border border-rose-200 rounded-lg text-rose-700 hover:bg-rose-100"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
       {/* TAB CONCILIACIÓ BANCÀRIA SEMI-AUTOMÀTICA BBVA */}
       {activeTab === 'conciliacio' && (
         <BankReconciliationTab
@@ -1677,7 +1745,7 @@ export const FinanceAdminPage: React.FC = () => {
           series={series}
           entrenadors={entrenadorsList}
           onNotify={showNotify}
-          onRefreshMasters={loadInitialData}
+          onRefreshMasters={invalidateMasters}
         />
       )}
 
@@ -1687,9 +1755,10 @@ export const FinanceAdminPage: React.FC = () => {
           graellaMes={graellaMes}
           onChangeMes={mes => {
             setGraellaMes(mes)
-            loadGraella(mes)
+            setGraellaSuccess(null)
+            setGraellaOverrides({ mes: '', selected: {}, amounts: {}, concepts: {} })
           }}
-          onRefresh={() => loadGraella(graellaMes)}
+          onRefresh={() => void invalidateGraella(graellaMes)}
           onGenerarDespesesRecurrents={handleGenerarDespesesRecurrents}
           graellaData={graellaData}
           graellaLoading={graellaLoading}
@@ -1726,12 +1795,18 @@ export const FinanceAdminPage: React.FC = () => {
           cfPastMonths={cfPastMonths}
           cfFutureMonths={cfFutureMonths}
           onChangePastMonths={val => {
+            if (val + cfFutureMonths > 12) {
+              showNotify('error', t('financeAdmin.msg.errCashflowWindow'))
+              return
+            }
             setCfPastMonths(val)
-            loadDynamicCashflow(val, cfFutureMonths)
           }}
           onChangeFutureMonths={val => {
+            if (cfPastMonths + val > 12) {
+              showNotify('error', t('financeAdmin.msg.errCashflowWindow'))
+              return
+            }
             setCfFutureMonths(val)
-            loadDynamicCashflow(cfPastMonths, val)
           }}
           dynamicCfData={dynamicCfData}
           dynamicCfLoading={dynamicCfLoading}
@@ -1804,13 +1879,11 @@ export const FinanceAdminPage: React.FC = () => {
           comissionsEntrenadors={comissionsEntrenadors}
           onChangeMode={mode => {
             setLiquidacioModeCalcul(mode)
-            loadLiquidacio(liquidacioMes, mode)
           }}
           onChangeMes={mes => {
             setLiquidacioMes(mes)
-            loadLiquidacio(mes, liquidacioModeCalcul)
           }}
-          onRefresh={() => loadLiquidacio(liquidacioMes, liquidacioModeCalcul)}
+          onRefresh={() => void invalidateLiquidacio(liquidacioMes, liquidacioModeCalcul)}
           onOpenCreateComissio={openCreateComissio}
           onOpenEditComissio={openEditComissio}
           onOpenTancarLiquidacio={setTancarLiquidacioModal}

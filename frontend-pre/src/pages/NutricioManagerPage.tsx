@@ -823,10 +823,10 @@ export const NutricioManagerPage: React.FC = () => {
 
             <form onSubmit={handleCreatePlan} className="space-y-4">
               <div>
-                <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
+                <label htmlFor="nutricio-manager-page-nutricio-field-target-athlete" className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
                   {t('nutricio.fieldTargetAthlete')}
                 </label>
-                <select
+                <select id="nutricio-manager-page-nutricio-field-target-athlete"
                   required
                   value={planForm.atleta_id}
                   onChange={e => setPlanForm(prev => ({ ...prev, atleta_id: e.target.value }))}
@@ -842,10 +842,10 @@ export const NutricioManagerPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
+                <label htmlFor="nutricio-manager-page-nutricio-field-plan-title" className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
                   {t('nutricio.fieldPlanTitle')}
                 </label>
-                <input
+                <input id="nutricio-manager-page-nutricio-field-plan-title"
                   type="text"
                   required
                   placeholder={t('nutricio.fieldPlanTitlePlaceholder')}
@@ -858,10 +858,10 @@ export const NutricioManagerPage: React.FC = () => {
               {/* Targets */}
               <div className="grid grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
+                  <label htmlFor="nutricio-manager-page-nutricio-field-ch-label" className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
                     {t('nutricio.fieldChLabel')}
                   </label>
-                  <input
+                  <input id="nutricio-manager-page-nutricio-field-ch-label"
                     type="number"
                     value={planForm.objectiu_ch_g_h}
                     onChange={e => setPlanForm(prev => ({ ...prev, objectiu_ch_g_h: Number(e.target.value) }))}
@@ -870,10 +870,10 @@ export const NutricioManagerPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
+                  <label htmlFor="nutricio-manager-page-nutricio-field-sodium-label" className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
                     {t('nutricio.fieldSodiumLabel')}
                   </label>
-                  <input
+                  <input id="nutricio-manager-page-nutricio-field-sodium-label"
                     type="number"
                     value={planForm.objectiu_sodi_mg_h}
                     onChange={e => setPlanForm(prev => ({ ...prev, objectiu_sodi_mg_h: Number(e.target.value) }))}
@@ -882,10 +882,10 @@ export const NutricioManagerPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
+                  <label htmlFor="nutricio-manager-page-nutricio-field-fluid-label" className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
                     {t('nutricio.fieldFluidLabel')}
                   </label>
-                  <input
+                  <input id="nutricio-manager-page-nutricio-field-fluid-label"
                     type="number"
                     value={planForm.objectiu_fluid_ml_h}
                     onChange={e => setPlanForm(prev => ({ ...prev, objectiu_fluid_ml_h: Number(e.target.value) }))}
@@ -895,10 +895,10 @@ export const NutricioManagerPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
+                <label htmlFor="nutricio-manager-page-nutricio-field-recommended-produ" className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
                   {t('nutricio.fieldRecommendedProducts')}
                 </label>
-                <textarea
+                <textarea id="nutricio-manager-page-nutricio-field-recommended-produ"
                   rows={2}
                   placeholder={t('nutricio.fieldRecommendedProductsPlaceholder')}
                   value={planForm.productes_propostes}
@@ -908,10 +908,10 @@ export const NutricioManagerPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
+                <label htmlFor="nutricio-manager-page-nutricio-field-instructions" className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
                   {t('nutricio.fieldInstructions')}
                 </label>
-                <textarea
+                <textarea id="nutricio-manager-page-nutricio-field-instructions"
                   rows={3}
                   placeholder={t('nutricio.fieldInstructionsPlaceholder')}
                   value={planForm.instruccions}
@@ -921,10 +921,10 @@ export const NutricioManagerPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
+                <label htmlFor="nutricio-manager-page-nutricio-field-next-revision-opt" className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
                   {t('nutricio.fieldNextRevisionOptional')}
                 </label>
-                <input
+                <input id="nutricio-manager-page-nutricio-field-next-revision-opt"
                   type="date"
                   value={planForm.data_revisio}
                   onChange={e => setPlanForm(prev => ({ ...prev, data_revisio: e.target.value }))}
@@ -975,10 +975,10 @@ export const NutricioManagerPage: React.FC = () => {
             <form onSubmit={handleCreateRevision} className="space-y-4">
               <div className="grid grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
+                  <label htmlFor="nutricio-manager-page-nutricio-field-ch-label-2" className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
                     {t('nutricio.fieldChLabel')}
                   </label>
-                  <input
+                  <input id="nutricio-manager-page-nutricio-field-ch-label-2"
                     type="number"
                     value={revisionForm.objectiu_ch_g_h}
                     onChange={e => setRevisionForm(prev => ({ ...prev, objectiu_ch_g_h: Number(e.target.value) }))}
@@ -987,10 +987,10 @@ export const NutricioManagerPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
+                  <label htmlFor="nutricio-manager-page-nutricio-field-sodium-label-2" className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
                     {t('nutricio.fieldSodiumLabel')}
                   </label>
-                  <input
+                  <input id="nutricio-manager-page-nutricio-field-sodium-label-2"
                     type="number"
                     value={revisionForm.objectiu_sodi_mg_h}
                     onChange={e => setRevisionForm(prev => ({ ...prev, objectiu_sodi_mg_h: Number(e.target.value) }))}
@@ -999,10 +999,10 @@ export const NutricioManagerPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
+                  <label htmlFor="nutricio-manager-page-nutricio-field-fluid-label-2" className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
                     {t('nutricio.fieldFluidLabel')}
                   </label>
-                  <input
+                  <input id="nutricio-manager-page-nutricio-field-fluid-label-2"
                     type="number"
                     value={revisionForm.objectiu_fluid_ml_h}
                     onChange={e => setRevisionForm(prev => ({ ...prev, objectiu_fluid_ml_h: Number(e.target.value) }))}
@@ -1012,10 +1012,10 @@ export const NutricioManagerPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
+                <label htmlFor="nutricio-manager-page-nutricio-field-recommended-produ-2" className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
                   {t('nutricio.fieldRecommendedProducts')}
                 </label>
-                <textarea
+                <textarea id="nutricio-manager-page-nutricio-field-recommended-produ-2"
                   rows={2}
                   value={revisionForm.productes_propostes}
                   onChange={e => setRevisionForm(prev => ({ ...prev, productes_propostes: e.target.value }))}
@@ -1024,10 +1024,10 @@ export const NutricioManagerPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
+                <label htmlFor="nutricio-manager-page-nutricio-field-new-instructions" className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
                   {t('nutricio.fieldNewInstructions')}
                 </label>
-                <textarea
+                <textarea id="nutricio-manager-page-nutricio-field-new-instructions"
                   rows={3}
                   value={revisionForm.instruccions}
                   onChange={e => setRevisionForm(prev => ({ ...prev, instruccions: e.target.value }))}
@@ -1036,10 +1036,10 @@ export const NutricioManagerPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
+                <label htmlFor="nutricio-manager-page-nutricio-field-next-revision" className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
                   {t('nutricio.fieldNextRevision')}
                 </label>
-                <input
+                <input id="nutricio-manager-page-nutricio-field-next-revision"
                   type="date"
                   value={revisionForm.data_revisio}
                   onChange={e => setRevisionForm(prev => ({ ...prev, data_revisio: e.target.value }))}
@@ -1090,10 +1090,10 @@ export const NutricioManagerPage: React.FC = () => {
             <form onSubmit={handleAddFeedback} className="space-y-4">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
+                  <label htmlFor="nutricio-manager-page-nutricio-field-session-date" className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
                     {t('nutricio.fieldSessionDate')}
                   </label>
-                  <input
+                  <input id="nutricio-manager-page-nutricio-field-session-date"
                     type="date"
                     required
                     value={feedbackForm.data_sortida}
@@ -1103,10 +1103,10 @@ export const NutricioManagerPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
+                  <label htmlFor="nutricio-manager-page-nutricio-field-duration-hours" className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
                     {t('nutricio.fieldDurationHours')}
                   </label>
-                  <input
+                  <input id="nutricio-manager-page-nutricio-field-duration-hours"
                     type="number"
                     step="0.1"
                     value={feedbackForm.durada_hores}
@@ -1119,10 +1119,10 @@ export const NutricioManagerPage: React.FC = () => {
               {/* Real intake values */}
               <div className="grid grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
+                  <label htmlFor="nutricio-manager-page-nutricio-field-ch-real" className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
                     {t('nutricio.fieldChReal')}
                   </label>
-                  <input
+                  <input id="nutricio-manager-page-nutricio-field-ch-real"
                     type="number"
                     value={feedbackForm.ch_g_h_real}
                     onChange={e => setFeedbackForm(prev => ({ ...prev, ch_g_h_real: Number(e.target.value) }))}
@@ -1131,10 +1131,10 @@ export const NutricioManagerPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
+                  <label htmlFor="nutricio-manager-page-nutricio-field-sodium-real" className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
                     {t('nutricio.fieldSodiumReal')}
                   </label>
-                  <input
+                  <input id="nutricio-manager-page-nutricio-field-sodium-real"
                     type="number"
                     value={feedbackForm.sodi_mg_h_real}
                     onChange={e => setFeedbackForm(prev => ({ ...prev, sodi_mg_h_real: Number(e.target.value) }))}
@@ -1143,10 +1143,10 @@ export const NutricioManagerPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
+                  <label htmlFor="nutricio-manager-page-nutricio-field-fluid-real" className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
                     {t('nutricio.fieldFluidReal')}
                   </label>
-                  <input
+                  <input id="nutricio-manager-page-nutricio-field-fluid-real"
                     type="number"
                     value={feedbackForm.fluid_ml_h_real}
                     onChange={e => setFeedbackForm(prev => ({ ...prev, fluid_ml_h_real: Number(e.target.value) }))}
@@ -1156,10 +1156,10 @@ export const NutricioManagerPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
+                <label htmlFor="nutricio-manager-page-nutricio-field-consumed-products" className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
                   {t('nutricio.fieldConsumedProducts')}
                 </label>
-                <input
+                <input id="nutricio-manager-page-nutricio-field-consumed-products"
                   type="text"
                   placeholder={t('nutricio.fieldConsumedProductsPlaceholder')}
                   value={feedbackForm.productes_consumits}
@@ -1169,10 +1169,10 @@ export const NutricioManagerPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
+                <label htmlFor="nutricio-manager-page-nutricio-field-feelings" className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
                   {t('nutricio.fieldFeelings')}
                 </label>
-                <textarea
+                <textarea id="nutricio-manager-page-nutricio-field-feelings"
                   rows={3}
                   placeholder={t('nutricio.fieldFeelingsPlaceholder')}
                   value={feedbackForm.sensacions}

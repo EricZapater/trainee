@@ -98,8 +98,8 @@ export const FinanceOperationsModals: React.FC<FinanceOperationsModalsProps> = (
 
             <form onSubmit={onCreateFactura} className="space-y-4 text-xs">
               <div>
-                <label className="font-bold text-slate-700">{t('financeAdmin.modals.factura.clientLabel')}</label>
-                <select
+                <label htmlFor="finance-operations-modals-factura-client-label" className="font-bold text-slate-700">{t('financeAdmin.modals.factura.clientLabel')}</label>
+                <select id="finance-operations-modals-factura-client-label"
                   value={newFactura.client_id}
                   onChange={e => setNewFactura({ ...newFactura, client_id: e.target.value })}
                   className="w-full mt-1 p-2 border rounded-xl"
@@ -110,8 +110,8 @@ export const FinanceOperationsModals: React.FC<FinanceOperationsModalsProps> = (
               </div>
 
               <div>
-                <label className="font-bold text-emerald-800">{t('financeAdmin.modals.factura.articleLabel')}</label>
-                <select
+                <label htmlFor="finance-operations-modals-factura-article-label" className="font-bold text-emerald-800">{t('financeAdmin.modals.factura.articleLabel')}</label>
+                <select id="finance-operations-modals-factura-article-label"
                   value={newFactura.article_id}
                   onChange={e => onSelectFacturaArticle(e.target.value)}
                   className="w-full mt-1 p-2 border border-emerald-300 bg-emerald-50/40 rounded-xl font-bold text-slate-900"
@@ -131,8 +131,8 @@ export const FinanceOperationsModals: React.FC<FinanceOperationsModalsProps> = (
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="font-bold text-slate-700">{t('financeAdmin.modals.factura.unitLabel')}</label>
-                  <select
+                  <label htmlFor="finance-operations-modals-factura-unit-label" className="font-bold text-slate-700">{t('financeAdmin.modals.factura.unitLabel')}</label>
+                  <select id="finance-operations-modals-factura-unit-label"
                     value={newFactura.unitat_negoci_id}
                     onChange={e => setNewFactura({ ...newFactura, unitat_negoci_id: e.target.value })}
                     className="w-full mt-1 p-2 border rounded-xl"
@@ -142,8 +142,8 @@ export const FinanceOperationsModals: React.FC<FinanceOperationsModalsProps> = (
                   </select>
                 </div>
                 <div>
-                  <label className="font-bold text-slate-700">{t('financeAdmin.modals.factura.coachLabel')}</label>
-                  <select
+                  <label htmlFor="finance-operations-modals-factura-coach-label" className="font-bold text-slate-700">{t('financeAdmin.modals.factura.coachLabel')}</label>
+                  <select id="finance-operations-modals-factura-coach-label"
                     value={newFactura.entrenador_id}
                     disabled={!!newFactura.training_camp_id}
                     onChange={e => setNewFactura({ ...newFactura, entrenador_id: e.target.value })}
@@ -157,8 +157,8 @@ export const FinanceOperationsModals: React.FC<FinanceOperationsModalsProps> = (
 
               {campsList.length > 0 && (
                 <div>
-                  <label className="font-bold text-indigo-800">{t('financeAdmin.modals.factura.campLabel')}</label>
-                  <select
+                  <label htmlFor="finance-operations-modals-factura-camp-label" className="font-bold text-indigo-800">{t('financeAdmin.modals.factura.campLabel')}</label>
+                  <select id="finance-operations-modals-factura-camp-label"
                     value={newFactura.training_camp_id}
                     onChange={e => {
                       const cid = e.target.value
@@ -207,8 +207,8 @@ export const FinanceOperationsModals: React.FC<FinanceOperationsModalsProps> = (
               )}
 
               <div>
-                <label className="font-bold text-slate-700">{t('financeAdmin.modals.factura.conceptLabel')}</label>
-                <input
+                <label htmlFor="finance-operations-modals-factura-concept-label" className="font-bold text-slate-700">{t('financeAdmin.modals.factura.conceptLabel')}</label>
+                <input id="finance-operations-modals-factura-concept-label"
                   type="text"
                   value={newFactura.concepte}
                   onChange={e => setNewFactura({ ...newFactura, concepte: e.target.value })}
@@ -219,8 +219,8 @@ export const FinanceOperationsModals: React.FC<FinanceOperationsModalsProps> = (
               </div>
 
               <div>
-                <label className="font-bold text-slate-700">{t('financeAdmin.modals.factura.detailLabel')}</label>
-                <input
+                <label htmlFor="finance-operations-modals-factura-detail-label" className="font-bold text-slate-700">{t('financeAdmin.modals.factura.detailLabel')}</label>
+                <input id="finance-operations-modals-factura-detail-label"
                   type="text"
                   value={newFactura.descripcio_detall}
                   onChange={e => setNewFactura({ ...newFactura, descripcio_detall: e.target.value })}
@@ -231,8 +231,8 @@ export const FinanceOperationsModals: React.FC<FinanceOperationsModalsProps> = (
 
               <div className="grid grid-cols-3 gap-2">
                 <div>
-                  <label className="font-bold text-emerald-800">{t('financeAdmin.modals.factura.finalPriceLabel')}</label>
-                  <input
+                  <label htmlFor="finance-operations-modals-factura-final-price-label" className="font-bold text-emerald-800">{t('financeAdmin.modals.factura.finalPriceLabel')}</label>
+                  <input id="finance-operations-modals-factura-final-price-label"
                     type="number"
                     step="0.01"
                     value={newFactura.total_pvp}
@@ -246,8 +246,8 @@ export const FinanceOperationsModals: React.FC<FinanceOperationsModalsProps> = (
                   />
                 </div>
                 <div>
-                  <label className="font-bold text-slate-700">{t('financeAdmin.modals.factura.vatLabel')}</label>
-                  <input
+                  <label htmlFor="finance-operations-modals-factura-vat-label" className="font-bold text-slate-700">{t('financeAdmin.modals.factura.vatLabel')}</label>
+                  <input id="finance-operations-modals-factura-vat-label"
                     type="number"
                     value={newFactura.iva_percentatge}
                     onChange={e => {
@@ -259,8 +259,8 @@ export const FinanceOperationsModals: React.FC<FinanceOperationsModalsProps> = (
                   />
                 </div>
                 <div>
-                  <label className="font-bold text-slate-700">{t('financeAdmin.modals.factura.irpfLabel')}</label>
-                  <input
+                  <label htmlFor="finance-operations-modals-factura-irpf-label" className="font-bold text-slate-700">{t('financeAdmin.modals.factura.irpfLabel')}</label>
+                  <input id="finance-operations-modals-factura-irpf-label"
                     type="number"
                     value={newFactura.irpf_percentatge}
                     onChange={e => setNewFactura({ ...newFactura, irpf_percentatge: parseFloat(e.target.value) || 0 })}
@@ -283,8 +283,8 @@ export const FinanceOperationsModals: React.FC<FinanceOperationsModalsProps> = (
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="font-bold text-slate-700">{t('financeAdmin.modals.factura.issueDate')}</label>
-                  <input
+                  <label htmlFor="finance-operations-modals-factura-issue-date" className="font-bold text-slate-700">{t('financeAdmin.modals.factura.issueDate')}</label>
+                  <input id="finance-operations-modals-factura-issue-date"
                     type="date"
                     value={newFactura.data_emissio}
                     onChange={e => setNewFactura({ ...newFactura, data_emissio: e.target.value })}
@@ -293,8 +293,8 @@ export const FinanceOperationsModals: React.FC<FinanceOperationsModalsProps> = (
                   />
                 </div>
                 <div>
-                  <label className="font-bold text-slate-700">{t('financeAdmin.modals.factura.dueDate')}</label>
-                  <input
+                  <label htmlFor="finance-operations-modals-factura-due-date" className="font-bold text-slate-700">{t('financeAdmin.modals.factura.dueDate')}</label>
+                  <input id="finance-operations-modals-factura-due-date"
                     type="date"
                     value={newFactura.data_venciment}
                     onChange={e => setNewFactura({ ...newFactura, data_venciment: e.target.value })}
@@ -343,8 +343,8 @@ export const FinanceOperationsModals: React.FC<FinanceOperationsModalsProps> = (
               {t('financeAdmin.modals.abonament.desc')}
             </p>
             <div>
-              <label className="text-xs font-bold text-slate-700">{t('financeAdmin.modals.abonament.reasonLabel')}</label>
-              <textarea
+              <label htmlFor="finance-operations-modals-abonament-reason-label" className="text-xs font-bold text-slate-700">{t('financeAdmin.modals.abonament.reasonLabel')}</label>
+              <textarea id="finance-operations-modals-abonament-reason-label"
                 value={abonamentMotiu}
                 onChange={e => setAbonamentMotiu(e.target.value)}
                 className="w-full mt-1 p-2 border rounded-xl text-xs"
@@ -383,8 +383,8 @@ export const FinanceOperationsModals: React.FC<FinanceOperationsModalsProps> = (
 
             <form onSubmit={onSaveCompra} className="space-y-4 text-xs">
               <div>
-                <label className="font-bold text-slate-700">{t('financeAdmin.modals.compra.supplierLabel')}</label>
-                <select
+                <label htmlFor="finance-operations-modals-compra-supplier-label" className="font-bold text-slate-700">{t('financeAdmin.modals.compra.supplierLabel')}</label>
+                <select id="finance-operations-modals-compra-supplier-label"
                   value={newCompra.proveidor_id}
                   onChange={e => setNewCompra({ ...newCompra, proveidor_id: e.target.value })}
                   className="w-full mt-1 p-2 border rounded-xl"
@@ -396,8 +396,8 @@ export const FinanceOperationsModals: React.FC<FinanceOperationsModalsProps> = (
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="font-bold text-slate-700">{t('financeAdmin.modals.compra.invoiceNumLabel')}</label>
-                  <input
+                  <label htmlFor="finance-operations-modals-compra-invoice-num-label" className="font-bold text-slate-700">{t('financeAdmin.modals.compra.invoiceNumLabel')}</label>
+                  <input id="finance-operations-modals-compra-invoice-num-label"
                     type="text"
                     value={newCompra.num_factura_proveidor}
                     onChange={e => setNewCompra({ ...newCompra, num_factura_proveidor: e.target.value })}
@@ -407,8 +407,8 @@ export const FinanceOperationsModals: React.FC<FinanceOperationsModalsProps> = (
                   />
                 </div>
                 <div>
-                  <label className="font-bold text-slate-700">{t('financeAdmin.modals.compra.paymentStatusLabel')}</label>
-                  <select
+                  <label htmlFor="finance-operations-modals-compra-payment-status-label" className="font-bold text-slate-700">{t('financeAdmin.modals.compra.paymentStatusLabel')}</label>
+                  <select id="finance-operations-modals-compra-payment-status-label"
                     value={newCompra.estat_pagament}
                     onChange={e => setNewCompra({ ...newCompra, estat_pagament: e.target.value as 'pendent' | 'pagada' })}
                     className="w-full mt-1 p-2 border rounded-xl font-bold"
@@ -420,8 +420,8 @@ export const FinanceOperationsModals: React.FC<FinanceOperationsModalsProps> = (
               </div>
 
               <div>
-                <label className="font-bold text-slate-700">{t('financeAdmin.modals.compra.articleLabel')}</label>
-                <select
+                <label htmlFor="finance-operations-modals-compra-article-label" className="font-bold text-slate-700">{t('financeAdmin.modals.compra.articleLabel')}</label>
+                <select id="finance-operations-modals-compra-article-label"
                   value={newCompra.article_id}
                   onChange={e => onSelectCompraArticle(e.target.value)}
                   className="w-full mt-1 p-2 border rounded-xl"
@@ -437,8 +437,8 @@ export const FinanceOperationsModals: React.FC<FinanceOperationsModalsProps> = (
               </div>
 
               <div>
-                <label className="font-bold text-slate-700">{t('financeAdmin.modals.compra.conceptLabel')}</label>
-                <input
+                <label htmlFor="finance-operations-modals-compra-concept-label" className="font-bold text-slate-700">{t('financeAdmin.modals.compra.conceptLabel')}</label>
+                <input id="finance-operations-modals-compra-concept-label"
                   type="text"
                   value={newCompra.concepte}
                   onChange={e => setNewCompra({ ...newCompra, concepte: e.target.value })}
@@ -450,8 +450,8 @@ export const FinanceOperationsModals: React.FC<FinanceOperationsModalsProps> = (
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="font-bold text-slate-700">{t('financeAdmin.modals.compra.unitLabel')}</label>
-                  <select
+                  <label htmlFor="finance-operations-modals-compra-unit-label" className="font-bold text-slate-700">{t('financeAdmin.modals.compra.unitLabel')}</label>
+                  <select id="finance-operations-modals-compra-unit-label"
                     value={newCompra.unitat_negoci_id}
                     onChange={e => setNewCompra({ ...newCompra, unitat_negoci_id: e.target.value })}
                     className="w-full mt-1 p-2 border rounded-xl"
@@ -463,8 +463,8 @@ export const FinanceOperationsModals: React.FC<FinanceOperationsModalsProps> = (
                   </select>
                 </div>
                 <div>
-                  <label className="font-bold text-slate-700">{t('financeAdmin.modals.compra.coachLabel')}</label>
-                  <select
+                  <label htmlFor="finance-operations-modals-compra-coach-label" className="font-bold text-slate-700">{t('financeAdmin.modals.compra.coachLabel')}</label>
+                  <select id="finance-operations-modals-compra-coach-label"
                     value={newCompra.entrenador_id}
                     disabled={!!newCompra.training_camp_id}
                     onChange={e => setNewCompra({ ...newCompra, entrenador_id: e.target.value })}
@@ -480,8 +480,8 @@ export const FinanceOperationsModals: React.FC<FinanceOperationsModalsProps> = (
 
               {campsList.length > 0 && (
                 <div>
-                  <label className="font-bold text-indigo-800">{t('financeAdmin.modals.compra.campLabel')}</label>
-                  <select
+                  <label htmlFor="finance-operations-modals-compra-camp-label" className="font-bold text-indigo-800">{t('financeAdmin.modals.compra.campLabel')}</label>
+                  <select id="finance-operations-modals-compra-camp-label"
                     value={newCompra.training_camp_id}
                     onChange={e => {
                       const cid = e.target.value
@@ -505,8 +505,8 @@ export const FinanceOperationsModals: React.FC<FinanceOperationsModalsProps> = (
 
               <div className="grid grid-cols-3 gap-2">
                 <div>
-                  <label className="font-bold text-rose-800">{t('financeAdmin.modals.compra.amountWithVatLabel')}</label>
-                  <input
+                  <label htmlFor="finance-operations-modals-compra-amount-with-vat-label" className="font-bold text-rose-800">{t('financeAdmin.modals.compra.amountWithVatLabel')}</label>
+                  <input id="finance-operations-modals-compra-amount-with-vat-label"
                     type="number"
                     step="0.01"
                     value={newCompra.preu_amb_iva}
@@ -520,8 +520,8 @@ export const FinanceOperationsModals: React.FC<FinanceOperationsModalsProps> = (
                   />
                 </div>
                 <div>
-                  <label className="font-bold text-slate-700">{t('financeAdmin.modals.compra.vatInputLabel')}</label>
-                  <input
+                  <label htmlFor="finance-operations-modals-compra-vat-input-label" className="font-bold text-slate-700">{t('financeAdmin.modals.compra.vatInputLabel')}</label>
+                  <input id="finance-operations-modals-compra-vat-input-label"
                     type="number"
                     value={newCompra.iva_percentatge}
                     onChange={e => {
@@ -533,8 +533,8 @@ export const FinanceOperationsModals: React.FC<FinanceOperationsModalsProps> = (
                   />
                 </div>
                 <div>
-                  <label className="font-bold text-slate-700">{t('financeAdmin.modals.compra.irpfLabel')}</label>
-                  <input
+                  <label htmlFor="finance-operations-modals-compra-irpf-label" className="font-bold text-slate-700">{t('financeAdmin.modals.compra.irpfLabel')}</label>
+                  <input id="finance-operations-modals-compra-irpf-label"
                     type="number"
                     value={newCompra.irpf_percentatge}
                     onChange={e => setNewCompra({ ...newCompra, irpf_percentatge: parseFloat(e.target.value) || 0 })}
@@ -557,8 +557,8 @@ export const FinanceOperationsModals: React.FC<FinanceOperationsModalsProps> = (
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="font-bold text-slate-700">{t('financeAdmin.modals.compra.issueDate')}</label>
-                  <input
+                  <label htmlFor="finance-operations-modals-compra-issue-date" className="font-bold text-slate-700">{t('financeAdmin.modals.compra.issueDate')}</label>
+                  <input id="finance-operations-modals-compra-issue-date"
                     type="date"
                     value={newCompra.data_emissio}
                     onChange={e => setNewCompra({ ...newCompra, data_emissio: e.target.value })}
@@ -567,8 +567,8 @@ export const FinanceOperationsModals: React.FC<FinanceOperationsModalsProps> = (
                   />
                 </div>
                 <div>
-                  <label className="font-bold text-slate-700">{t('financeAdmin.modals.compra.dueDate')}</label>
-                  <input
+                  <label htmlFor="finance-operations-modals-compra-due-date" className="font-bold text-slate-700">{t('financeAdmin.modals.compra.dueDate')}</label>
+                  <input id="finance-operations-modals-compra-due-date"
                     type="date"
                     value={newCompra.data_venciment}
                     onChange={e => setNewCompra({ ...newCompra, data_venciment: e.target.value })}
@@ -579,8 +579,8 @@ export const FinanceOperationsModals: React.FC<FinanceOperationsModalsProps> = (
               </div>
 
               <div>
-                <label className="font-bold text-slate-700">{t('financeAdmin.modals.compra.attachmentLabel')}</label>
-                <input
+                <label htmlFor="finance-operations-modals-compra-attachment-label" className="font-bold text-slate-700">{t('financeAdmin.modals.compra.attachmentLabel')}</label>
+                <input id="finance-operations-modals-compra-attachment-label"
                   type="file"
                   onChange={e => onFileUpload(e, 'compra')}
                   className="w-full mt-1 text-xs"
@@ -623,7 +623,7 @@ export const FinanceOperationsModals: React.FC<FinanceOperationsModalsProps> = (
 
             <form onSubmit={onSaveDespesa} className="space-y-4 text-xs">
               <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-2">
-                <label className="font-bold text-slate-700 block">{t('financeAdmin.modals.despesa.periodicityLabel')}</label>
+                <span className="font-bold text-slate-700 block">{t('financeAdmin.modals.despesa.periodicityLabel')}</span>
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
@@ -679,8 +679,8 @@ export const FinanceOperationsModals: React.FC<FinanceOperationsModalsProps> = (
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="font-bold text-slate-700">{t('financeAdmin.modals.despesa.categoryLabel')}</label>
-                  <select
+                  <label htmlFor="finance-operations-modals-despesa-category-label" className="font-bold text-slate-700">{t('financeAdmin.modals.despesa.categoryLabel')}</label>
+                  <select id="finance-operations-modals-despesa-category-label"
                     value={newDespesa.categoria}
                     onChange={e => setNewDespesa({ ...newDespesa, categoria: e.target.value })}
                     className="w-full mt-1 p-2 border rounded-xl"
@@ -694,8 +694,8 @@ export const FinanceOperationsModals: React.FC<FinanceOperationsModalsProps> = (
                   </select>
                 </div>
                 <div>
-                  <label className="font-bold text-slate-700">{t('financeAdmin.modals.despesa.paymentStatusLabel')}</label>
-                  <select
+                  <label htmlFor="finance-operations-modals-despesa-payment-status-label" className="font-bold text-slate-700">{t('financeAdmin.modals.despesa.paymentStatusLabel')}</label>
+                  <select id="finance-operations-modals-despesa-payment-status-label"
                     value={newDespesa.estat_pagament}
                     onChange={e => setNewDespesa({ ...newDespesa, estat_pagament: e.target.value as 'pendent' | 'pagada' })}
                     className="w-full mt-1 p-2 border rounded-xl font-bold"
@@ -707,8 +707,8 @@ export const FinanceOperationsModals: React.FC<FinanceOperationsModalsProps> = (
               </div>
 
               <div>
-                <label className="font-bold text-slate-700">{t('financeAdmin.modals.despesa.beneficiaryLabel')}</label>
-                <input
+                <label htmlFor="finance-operations-modals-despesa-beneficiary-label" className="font-bold text-slate-700">{t('financeAdmin.modals.despesa.beneficiaryLabel')}</label>
+                <input id="finance-operations-modals-despesa-beneficiary-label"
                   type="text"
                   value={newDespesa.beneficiari_nom}
                   onChange={e => setNewDespesa({ ...newDespesa, beneficiari_nom: e.target.value })}
@@ -719,8 +719,8 @@ export const FinanceOperationsModals: React.FC<FinanceOperationsModalsProps> = (
               </div>
 
               <div>
-                <label className="font-bold text-slate-700">{t('financeAdmin.modals.despesa.conceptLabel')}</label>
-                <input
+                <label htmlFor="finance-operations-modals-despesa-concept-label" className="font-bold text-slate-700">{t('financeAdmin.modals.despesa.conceptLabel')}</label>
+                <input id="finance-operations-modals-despesa-concept-label"
                   type="text"
                   value={newDespesa.concepte}
                   onChange={e => setNewDespesa({ ...newDespesa, concepte: e.target.value })}
@@ -732,8 +732,8 @@ export const FinanceOperationsModals: React.FC<FinanceOperationsModalsProps> = (
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="font-bold text-slate-700">{t('financeAdmin.modals.despesa.unitLabel')}</label>
-                  <select
+                  <label htmlFor="finance-operations-modals-despesa-unit-label" className="font-bold text-slate-700">{t('financeAdmin.modals.despesa.unitLabel')}</label>
+                  <select id="finance-operations-modals-despesa-unit-label"
                     value={newDespesa.unitat_negoci_id}
                     onChange={e => setNewDespesa({ ...newDespesa, unitat_negoci_id: e.target.value })}
                     className="w-full mt-1 p-2 border rounded-xl"
@@ -745,8 +745,8 @@ export const FinanceOperationsModals: React.FC<FinanceOperationsModalsProps> = (
                   </select>
                 </div>
                 <div>
-                  <label className="font-bold text-slate-700">{t('financeAdmin.modals.despesa.coachLabel')}</label>
-                  <select
+                  <label htmlFor="finance-operations-modals-despesa-coach-label" className="font-bold text-slate-700">{t('financeAdmin.modals.despesa.coachLabel')}</label>
+                  <select id="finance-operations-modals-despesa-coach-label"
                     value={newDespesa.entrenador_id}
                     disabled={!!newDespesa.training_camp_id}
                     onChange={e => setNewDespesa({ ...newDespesa, entrenador_id: e.target.value })}
@@ -762,8 +762,8 @@ export const FinanceOperationsModals: React.FC<FinanceOperationsModalsProps> = (
 
               {campsList.length > 0 && (
                 <div>
-                  <label className="font-bold text-indigo-800">{t('financeAdmin.modals.despesa.campLabel')}</label>
-                  <select
+                  <label htmlFor="finance-operations-modals-despesa-camp-label" className="font-bold text-indigo-800">{t('financeAdmin.modals.despesa.campLabel')}</label>
+                  <select id="finance-operations-modals-despesa-camp-label"
                     value={newDespesa.training_camp_id}
                     onChange={e => {
                       const cid = e.target.value
@@ -786,8 +786,8 @@ export const FinanceOperationsModals: React.FC<FinanceOperationsModalsProps> = (
               )}
 
               <div>
-                <label className="font-bold text-slate-700">{t('financeAdmin.modals.despesa.totalAmountLabel')}</label>
-                <input
+                <label htmlFor="finance-operations-modals-despesa-total-amount-label" className="font-bold text-slate-700">{t('financeAdmin.modals.despesa.totalAmountLabel')}</label>
+                <input id="finance-operations-modals-despesa-total-amount-label"
                   type="number"
                   step="0.01"
                   value={newDespesa.import_total}
@@ -799,8 +799,8 @@ export const FinanceOperationsModals: React.FC<FinanceOperationsModalsProps> = (
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="font-bold text-slate-700">{t('financeAdmin.modals.despesa.accrualDate')}</label>
-                  <input
+                  <label htmlFor="finance-operations-modals-despesa-accrual-date" className="font-bold text-slate-700">{t('financeAdmin.modals.despesa.accrualDate')}</label>
+                  <input id="finance-operations-modals-despesa-accrual-date"
                     type="date"
                     value={newDespesa.data_devengo}
                     onChange={e => setNewDespesa({ ...newDespesa, data_devengo: e.target.value })}
@@ -809,8 +809,8 @@ export const FinanceOperationsModals: React.FC<FinanceOperationsModalsProps> = (
                   />
                 </div>
                 <div>
-                  <label className="font-bold text-slate-700">{t('financeAdmin.modals.despesa.dueDate')}</label>
-                  <input
+                  <label htmlFor="finance-operations-modals-despesa-due-date" className="font-bold text-slate-700">{t('financeAdmin.modals.despesa.dueDate')}</label>
+                  <input id="finance-operations-modals-despesa-due-date"
                     type="date"
                     value={newDespesa.data_venciment}
                     onChange={e => setNewDespesa({ ...newDespesa, data_venciment: e.target.value })}
@@ -821,8 +821,8 @@ export const FinanceOperationsModals: React.FC<FinanceOperationsModalsProps> = (
               </div>
 
               <div>
-                <label className="font-bold text-slate-700">{t('financeAdmin.modals.despesa.attachmentLabel')}</label>
-                <input
+                <label htmlFor="finance-operations-modals-despesa-attachment-label" className="font-bold text-slate-700">{t('financeAdmin.modals.despesa.attachmentLabel')}</label>
+                <input id="finance-operations-modals-despesa-attachment-label"
                   type="file"
                   onChange={e => onFileUpload(e, 'despesa')}
                   className="w-full mt-1 text-xs"

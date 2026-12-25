@@ -381,7 +381,7 @@ export const FeedbackTicketsPage: React.FC = () => {
 
             {/* Description */}
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-text-secondary uppercase">{t('feedback.descriptionLabel')}</label>
+              <span className="text-xs font-bold text-text-secondary uppercase">{t('feedback.descriptionLabel')}</span>
               <div className="p-3.5 rounded-xl bg-bg-base/80 border border-border text-sm text-text-primary leading-relaxed whitespace-pre-line">
                 {selectedTicket.descripcio}
               </div>
@@ -390,7 +390,7 @@ export const FeedbackTicketsPage: React.FC = () => {
             {/* Attached Images */}
             {selectedTicket.imatges && selectedTicket.imatges.length > 0 && (
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-text-secondary uppercase">{t('feedback.attachmentsLabel')}</label>
+                <span className="text-xs font-bold text-text-secondary uppercase">{t('feedback.attachmentsLabel')}</span>
                 <div className="flex gap-2 overflow-x-auto pb-2">
                   {selectedTicket.imatges.map((img, idx) => (
                     <a key={idx} href={img} target="_blank" rel="noopener noreferrer">
@@ -430,10 +430,10 @@ export const FeedbackTicketsPage: React.FC = () => {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
+                    <label htmlFor="feedback-tickets-page-feedback-ticket-status-label" className="block text-xs font-bold text-text-secondary uppercase mb-1">
                       {t('feedback.ticketStatusLabel')}
                     </label>
-                    <select
+                    <select id="feedback-tickets-page-feedback-ticket-status-label"
                       value={manageStatus}
                       onChange={e => setManageStatus(e.target.value)}
                       className="w-full px-3 py-2 bg-bg-base border border-border rounded-xl text-sm focus:outline-none"
@@ -447,10 +447,10 @@ export const FeedbackTicketsPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
+                  <label htmlFor="feedback-tickets-page-feedback-moderator-response-labe" className="block text-xs font-bold text-text-secondary uppercase mb-1">
                     {t('feedback.moderatorResponseLabel')}
                   </label>
-                  <textarea
+                  <textarea id="feedback-tickets-page-feedback-moderator-response-labe"
                     rows={3}
                     placeholder={t('feedback.moderatorResponsePlaceholder')}
                     value={manageResponse}
@@ -515,9 +515,9 @@ export const FeedbackTicketsPage: React.FC = () => {
             <form onSubmit={handleCreateSubmit} className="space-y-4 pt-1">
               {/* Type Switcher */}
               <div>
-                <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
+                <span className="block text-xs font-bold text-text-secondary uppercase mb-1">
                   {t('feedback.typeLabel')}
-                </label>
+                </span>
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
@@ -548,10 +548,10 @@ export const FeedbackTicketsPage: React.FC = () => {
 
               {/* Summary */}
               <div>
-                <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
+                <label htmlFor="feedback-tickets-page-feedback-summary-label" className="block text-xs font-bold text-text-secondary uppercase mb-1">
                   {t('feedback.summaryLabel')} <span className="text-rose-500">*</span>
                 </label>
-                <input
+                <input id="feedback-tickets-page-feedback-summary-label"
                   type="text"
                   required
                   placeholder={newType === 'bug' ? t('feedback.summaryPlaceholderBug') : t('feedback.summaryPlaceholderReq')}
@@ -563,10 +563,10 @@ export const FeedbackTicketsPage: React.FC = () => {
 
               {/* Description */}
               <div>
-                <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
+                <label htmlFor="feedback-tickets-page-feedback-detail-label" className="block text-xs font-bold text-text-secondary uppercase mb-1">
                   {t('feedback.detailLabel')} <span className="text-rose-500">*</span>
                 </label>
-                <textarea
+                <textarea id="feedback-tickets-page-feedback-detail-label"
                   required
                   rows={4}
                   placeholder={t('feedback.detailPlaceholder')}
@@ -578,10 +578,10 @@ export const FeedbackTicketsPage: React.FC = () => {
 
               {/* Attachments */}
               <div>
-                <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
+                <label htmlFor="feedback-tickets-page-feedback-screenshots-label" className="block text-xs font-bold text-text-secondary uppercase mb-1">
                   {t('feedback.screenshotsLabel')}
                 </label>
-                <input
+                <input id="feedback-tickets-page-feedback-screenshots-label"
                   type="file"
                   multiple
                   accept="image/*"

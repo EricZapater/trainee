@@ -1,6 +1,6 @@
 services:
   trainee-backend-pre:
-    image: ghcr.io/${GITHUB_REPOSITORY_OWNER:-ericzapater}/trainee-backend-pre:latest
+    image: ghcr.io/${GITHUB_REPOSITORY_OWNER:-ericzapater}/trainee-backend-pre:${IMAGE_TAG:-latest}
     container_name: trainee-backend-pre
     restart: unless-stopped
     env_file:
@@ -37,7 +37,7 @@ services:
       - "traefik.docker.network=proxy"
 
   trainee-frontend-pre:
-    image: ghcr.io/${GITHUB_REPOSITORY_OWNER:-ericzapater}/trainee-frontend-pre:latest
+    image: ghcr.io/${GITHUB_REPOSITORY_OWNER:-ericzapater}/trainee-frontend-pre:${IMAGE_TAG:-latest}
     container_name: trainee-frontend-pre
     restart: unless-stopped
     mem_limit: 128m

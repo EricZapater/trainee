@@ -230,10 +230,10 @@ export const PublicFormPage: React.FC = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="sm:col-span-2">
-                <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1.5">
+                <label htmlFor="public-form-page-public-form-full-name-label" className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1.5">
                   {t('publicForm.fullNameLabel')}
                 </label>
-                <input
+                <input id="public-form-page-public-form-full-name-label"
                   type="text"
                   required
                   placeholder={t('publicForm.fullNamePlaceholder')}
@@ -244,10 +244,10 @@ export const PublicFormPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1.5">
+                <label htmlFor="public-form-page-public-form-email-label" className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1.5">
                   {t('publicForm.emailLabel')}
                 </label>
-                <input
+                <input id="public-form-page-public-form-email-label"
                   type="email"
                   required
                   placeholder={t('publicForm.emailPlaceholder')}
@@ -258,10 +258,10 @@ export const PublicFormPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1.5">
+                <label htmlFor="public-form-page-public-form-phone-label" className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1.5">
                   {t('publicForm.phoneLabel')}
                 </label>
-                <input
+                <input id="public-form-page-public-form-phone-label"
                   type="tel"
                   placeholder="+34 600 000 000"
                   value={candidatTelefon}
@@ -282,11 +282,11 @@ export const PublicFormPage: React.FC = () => {
               return (
                 <div key={q.id} className="space-y-1.5">
                   <div className="flex items-baseline justify-between gap-2">
-                    <label className="text-sm font-bold text-text-primary flex items-center gap-1.5">
+                    <span className="text-sm font-bold text-text-primary flex items-center gap-1.5">
                       <span className="text-xs text-brand-500 font-bold">{idx + 1}.</span>
                       <span>{q.pregunta}</span>
                       {q.obligatori && <span className="text-rose-500 text-xs">*</span>}
-                    </label>
+                    </span>
                   </div>
 
                   {/* Render based on question type */}

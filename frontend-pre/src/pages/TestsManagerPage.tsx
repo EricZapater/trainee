@@ -477,10 +477,10 @@ export const TestsManagerPage: React.FC = () => {
             <form onSubmit={handleCreateTest} className="space-y-4 pt-1">
               {/* Athlete Select */}
               <div>
-                <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
+                <label htmlFor="tests-manager-page-tests-manager-athlete-label" className="block text-xs font-bold text-text-secondary uppercase mb-1">
                   {t('testsManager.athleteLabel')} <span className="text-rose-500">*</span>
                 </label>
-                <select
+                <select id="tests-manager-page-tests-manager-athlete-label"
                   required
                   value={form.atleta_id}
                   onChange={e => setForm(prev => ({ ...prev, atleta_id: e.target.value }))}
@@ -497,10 +497,10 @@ export const TestsManagerPage: React.FC = () => {
 
               {/* Title & Suggestions */}
               <div>
-                <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
+                <label htmlFor="tests-manager-page-tests-manager-title-label" className="block text-xs font-bold text-text-secondary uppercase mb-1">
                   {t('testsManager.titleLabel')} <span className="text-rose-500">*</span>
                 </label>
-                <input
+                <input id="tests-manager-page-tests-manager-title-label"
                   type="text"
                   required
                   placeholder={t('testsManager.titlePlaceholder')}
@@ -526,10 +526,10 @@ export const TestsManagerPage: React.FC = () => {
               {/* Date of Test & Date of Reminder */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
+                  <label htmlFor="tests-manager-page-tests-manager-test-date-label" className="block text-xs font-bold text-text-secondary uppercase mb-1">
                     {t('testsManager.testDateLabel')} <span className="text-rose-500">*</span>
                   </label>
-                  <input
+                  <input id="tests-manager-page-tests-manager-test-date-label"
                     type="date"
                     required
                     value={form.data_test}
@@ -540,9 +540,9 @@ export const TestsManagerPage: React.FC = () => {
 
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <label className="text-xs font-bold text-text-secondary uppercase">
+                    <span className="text-xs font-bold text-text-secondary uppercase">
                       {t('testsManager.reminderLabel')}
-                    </label>
+                    </span>
                     <span className="text-[10px] text-text-muted">{t('testsManager.optional')}</span>
                   </div>
                   <input
@@ -585,10 +585,10 @@ export const TestsManagerPage: React.FC = () => {
 
               {/* Comments */}
               <div>
-                <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
+                <label htmlFor="tests-manager-page-tests-manager-comments-label" className="block text-xs font-bold text-text-secondary uppercase mb-1">
                   {t('testsManager.commentsLabel')}
                 </label>
-                <textarea
+                <textarea id="tests-manager-page-tests-manager-comments-label"
                   rows={3}
                   placeholder={t('testsManager.commentsPlaceholder')}
                   value={form.comentaris || ''}

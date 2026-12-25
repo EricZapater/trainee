@@ -10,6 +10,22 @@ describe('queryKeys', () => {
     expect(queryKeys.finances.factures()).toEqual(['finances', 'factures'])
     expect(queryKeys.finances.compres()).toEqual(['finances', 'compres'])
     expect(queryKeys.finances.despeses()).toEqual(['finances', 'despeses'])
+    expect(queryKeys.finances.graella('2026-12')).toEqual(['finances', 'graella', '2026-12'])
+    expect(queryKeys.finances.report('2026-01-01', '2026-12-31', 'emissio')).toEqual([
+      'finances',
+      'report',
+      '2026-01-01',
+      '2026-12-31',
+      'emissio',
+    ])
+    expect(queryKeys.finances.cashflow(90, true)).toEqual(['finances', 'cashflow', 90, true])
+    expect(queryKeys.finances.dynamicCashflow(3, 6)).toEqual(['finances', 'dynamic-cashflow', 3, 6])
+    expect(queryKeys.finances.liquidacio('2026-12', 'total')).toEqual([
+      'finances',
+      'liquidacio',
+      '2026-12',
+      'total',
+    ])
   })
 
   it('builds hierarchical academia query keys including parameterized entries', () => {

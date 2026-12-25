@@ -339,8 +339,8 @@ export const AthleteCompetitionsPage: React.FC = () => {
 
             <form onSubmit={handleSubmit} className="space-y-4 text-xs sm:text-sm">
               <div>
-                <label className="block font-bold text-text-primary mb-1">{t('athleteCompetitions.nameLabel')} *</label>
-                <input
+                <label htmlFor="athlete-competitions-page-athlete-competitions-name-label" className="block font-bold text-text-primary mb-1">{t('athleteCompetitions.nameLabel')} *</label>
+                <input id="athlete-competitions-page-athlete-competitions-name-label"
                   type="text"
                   required
                   placeholder={t('athleteCompetitions.namePlaceholder')}
@@ -352,8 +352,8 @@ export const AthleteCompetitionsPage: React.FC = () => {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-bold text-text-primary mb-1">{t('athleteCompetitions.dateLabel')} *</label>
-                  <input
+                  <label htmlFor="athlete-competitions-page-athlete-competitions-date-label" className="block font-bold text-text-primary mb-1">{t('athleteCompetitions.dateLabel')} *</label>
+                  <input id="athlete-competitions-page-athlete-competitions-date-label"
                     type="date"
                     required
                     value={data}
@@ -362,8 +362,8 @@ export const AthleteCompetitionsPage: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-text-primary mb-1">{t('athleteCompetitions.priorityLabel')} *</label>
-                  <select
+                  <label htmlFor="athlete-competitions-page-athlete-competitions-priority-la" className="block font-bold text-text-primary mb-1">{t('athleteCompetitions.priorityLabel')} *</label>
+                  <select id="athlete-competitions-page-athlete-competitions-priority-la"
                     value={tipus}
                     onChange={(e) => setTipus(e.target.value as 'A' | 'B' | 'C')}
                     className="w-full p-2.5 rounded-xl border border-border-light focus:ring-2 focus:ring-brand-500/30 outline-none font-semibold"
@@ -377,8 +377,8 @@ export const AthleteCompetitionsPage: React.FC = () => {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-bold text-text-primary mb-1">{t('athleteCompetitions.distanceLabel')}</label>
-                  <input
+                  <label htmlFor="athlete-competitions-page-athlete-competitions-distance-la" className="block font-bold text-text-primary mb-1">{t('athleteCompetitions.distanceLabel')}</label>
+                  <input id="athlete-competitions-page-athlete-competitions-distance-la"
                     type="number"
                     step="0.1"
                     placeholder="Ex: 42.2"
@@ -388,8 +388,8 @@ export const AthleteCompetitionsPage: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-text-primary mb-1">{t('athleteCompetitions.elevationLabel')}</label>
-                  <input
+                  <label htmlFor="athlete-competitions-page-athlete-competitions-elevation-l" className="block font-bold text-text-primary mb-1">{t('athleteCompetitions.elevationLabel')}</label>
+                  <input id="athlete-competitions-page-athlete-competitions-elevation-l"
                     type="number"
                     placeholder="Ex: 2800"
                     value={desnivell}
@@ -400,8 +400,8 @@ export const AthleteCompetitionsPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block font-bold text-text-primary mb-1">{t('athleteCompetitions.webLabel')}</label>
-                <input
+                <label htmlFor="athlete-competitions-page-athlete-competitions-web-label" className="block font-bold text-text-primary mb-1">{t('athleteCompetitions.webLabel')}</label>
+                <input id="athlete-competitions-page-athlete-competitions-web-label"
                   type="url"
                   placeholder="https://..."
                   value={enllac}
@@ -411,8 +411,8 @@ export const AthleteCompetitionsPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block font-bold text-text-primary mb-1">{t('athleteCompetitions.gpxLabel')}</label>
-                <input
+                <label htmlFor="athlete-competitions-page-athlete-competitions-gpx-label" className="block font-bold text-text-primary mb-1">{t('athleteCompetitions.gpxLabel')}</label>
+                <input id="athlete-competitions-page-athlete-competitions-gpx-label"
                   type="file"
                   accept=".gpx"
                   onChange={(e) => setGpxFile(e.target.files ? e.target.files[0] : null)}
@@ -421,8 +421,8 @@ export const AthleteCompetitionsPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block font-bold text-text-primary mb-1">{t('athleteCompetitions.commentsLabel')}</label>
-                <textarea
+                <label htmlFor="athlete-competitions-page-athlete-competitions-comments-la" className="block font-bold text-text-primary mb-1">{t('athleteCompetitions.commentsLabel')}</label>
+                <textarea id="athlete-competitions-page-athlete-competitions-comments-la"
                   rows={2}
                   placeholder={t('athleteCompetitions.commentsPlaceholder')}
                   value={comentaris}

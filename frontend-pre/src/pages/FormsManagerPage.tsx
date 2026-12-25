@@ -580,9 +580,9 @@ export const FormsManagerPage: React.FC = () => {
 
             <form onSubmit={handleSaveQuickTags} className="space-y-4">
               <div>
-                <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1.5">
+                <span className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1.5">
                   {t('formsManager.tagsModalLabel')}
-                </label>
+                </span>
                 <FormTagsInput
                   tags={editingTags}
                   onChange={setEditingTags}
@@ -632,10 +632,10 @@ export const FormsManagerPage: React.FC = () => {
 
             <form onSubmit={handleCreate} className="space-y-4">
               <div>
-                <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
+                <label htmlFor="forms-manager-page-forms-manager-title-label" className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
                   {t('formsManager.titleLabel')}
                 </label>
-                <input
+                <input id="forms-manager-page-forms-manager-title-label"
                   type="text"
                   required
                   placeholder={t('formsManager.titlePlaceholder')}
@@ -646,9 +646,9 @@ export const FormsManagerPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
+                <span className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
                   {t('formsManager.categoryTagsLabel')}
-                </label>
+                </span>
                 <FormTagsInput
                   tags={newTags}
                   onChange={setNewTags}
@@ -657,10 +657,10 @@ export const FormsManagerPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
+                <label htmlFor="forms-manager-page-forms-manager-desc-label" className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
                   {t('formsManager.descLabel')}
                 </label>
-                <textarea
+                <textarea id="forms-manager-page-forms-manager-desc-label"
                   rows={3}
                   placeholder={t('formsManager.descPlaceholder')}
                   value={newDesc}

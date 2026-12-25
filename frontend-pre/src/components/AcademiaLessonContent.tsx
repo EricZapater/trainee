@@ -856,8 +856,8 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
               {(!viewerIdentity?.nom || !viewerIdentity?.email) && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pb-2 border-b border-border">
                   <div>
-                    <label className="block text-xs font-bold text-text-secondary mb-1">{t('publicForm.fullNameLabel')}</label>
-                    <input
+                    <label htmlFor="academia-lesson-content-public-form-full-name-label" className="block text-xs font-bold text-text-secondary mb-1">{t('publicForm.fullNameLabel')}</label>
+                    <input id="academia-lesson-content-public-form-full-name-label"
                       type="text"
                       required
                       value={candidatNom}
@@ -866,8 +866,8 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-text-secondary mb-1">{t('publicForm.emailLabel')}</label>
-                    <input
+                    <label htmlFor="academia-lesson-content-public-form-email-label" className="block text-xs font-bold text-text-secondary mb-1">{t('publicForm.emailLabel')}</label>
+                    <input id="academia-lesson-content-public-form-email-label"
                       type="email"
                       required
                       value={candidatEmail}
@@ -882,11 +882,11 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
                 {embeddedForm.questions.map((q, idx) => {
                   return (
                     <div key={q.id} className="space-y-1.5">
-                      <label className="text-xs sm:text-sm font-bold text-text-primary flex items-center gap-1.5">
+                      <span className="text-xs sm:text-sm font-bold text-text-primary flex items-center gap-1.5">
                         <span className="text-indigo-600 font-black">{idx + 1}.</span>
                         <span>{q.pregunta}</span>
                         {q.obligatori && <span className="text-rose-500">*</span>}
-                      </label>
+                      </span>
 
                       {q.tipus === 'text' && (
                         <input

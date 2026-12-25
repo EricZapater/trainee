@@ -508,7 +508,7 @@ export const AnuncisPage: React.FC = () => {
 
             {/* Description */}
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-text-secondary uppercase">{t('announcements.descriptionLabel')}</label>
+              <span className="text-xs font-bold text-text-secondary uppercase">{t('announcements.descriptionLabel')}</span>
               <div className="p-3.5 rounded-xl bg-bg-base/80 border border-border text-sm text-text-primary leading-relaxed whitespace-pre-line">
                 {selectedAnunci.descripcio}
               </div>
@@ -632,10 +632,10 @@ export const AnuncisPage: React.FC = () => {
 
             <form onSubmit={handleCreateSubmit} className="space-y-4 pt-1">
               <div>
-                <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
+                <label htmlFor="anuncis-page-announcements-field-title" className="block text-xs font-bold text-text-secondary uppercase mb-1">
                   {t('announcements.fieldTitle')} <span className="text-rose-500">*</span>
                 </label>
-                <input
+                <input id="anuncis-page-announcements-field-title"
                   type="text"
                   required
                   placeholder={t('announcements.fieldTitlePlaceholder')}
@@ -646,10 +646,10 @@ export const AnuncisPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
+                <label htmlFor="anuncis-page-announcements-field-contact" className="block text-xs font-bold text-text-secondary uppercase mb-1">
                   {t('announcements.fieldContact')} <span className="text-rose-500">*</span>
                 </label>
-                <input
+                <input id="anuncis-page-announcements-field-contact"
                   type="text"
                   required
                   placeholder={t('announcements.fieldContactPlaceholder')}
@@ -660,10 +660,10 @@ export const AnuncisPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
+                <label htmlFor="anuncis-page-announcements-field-desc" className="block text-xs font-bold text-text-secondary uppercase mb-1">
                   {t('announcements.fieldDesc')} <span className="text-rose-500">*</span>
                 </label>
-                <textarea
+                <textarea id="anuncis-page-announcements-field-desc"
                   required
                   rows={4}
                   placeholder={t('announcements.fieldDescPlaceholder')}
@@ -674,10 +674,10 @@ export const AnuncisPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
+                <label htmlFor="anuncis-page-announcements-field-link" className="block text-xs font-bold text-text-secondary uppercase mb-1">
                   {t('announcements.fieldLink')}
                 </label>
-                <input
+                <input id="anuncis-page-announcements-field-link"
                   type="url"
                   placeholder="https://..."
                   value={formData.enllac}
@@ -688,9 +688,9 @@ export const AnuncisPage: React.FC = () => {
 
               {/* Tags Selector */}
               <div>
-                <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
+                <span className="block text-xs font-bold text-text-secondary uppercase mb-1">
                   {t('announcements.fieldTags')}
-                </label>
+                </span>
                 <div className="flex gap-2 mb-2">
                   <input
                     type="text"
@@ -733,10 +733,10 @@ export const AnuncisPage: React.FC = () => {
 
               {/* Images File Input */}
               <div>
-                <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
+                <label htmlFor="anuncis-page-announcements-field-images" className="block text-xs font-bold text-text-secondary uppercase mb-1">
                   {t('announcements.fieldImages')}
                 </label>
-                <input
+                <input id="anuncis-page-announcements-field-images"
                   type="file"
                   multiple
                   accept="image/*"
