@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
@@ -25,6 +25,7 @@ import (
 	"trainee-backend/internal/jobs"
 	"trainee-backend/internal/mailer"
 	"trainee-backend/internal/middleware"
+	"trainee-backend/internal/observability"
 	"trainee-backend/internal/store"
 	"trainee-backend/internal/uploader"
 	"trainee-backend/internal/webpush"
@@ -78,22 +79,43 @@ func runMigrations(dbURL string) error {
 
 func main() {
 	cfg := config.Load()
+	logger := observability.InitLogger(cfg.Env, cfg.LogFormat, cfg.LogLevel)
+	metricsReg := observability.NewRegistry("trainee-backend", cfg.Env)
+
 	if err := cfg.Validate(); err != nil {
-		log.Fatalf("Configuració invàlida: %v", err)
+		slog.Error("invalid_config", slog.Any("error", err))
+		os.Exit(1)
 	}
 
-	log.Println("Executant migracions...")
+	slog.Info("running_migrations")
 	if err := runMigrations(cfg.DBURL); err != nil {
-		log.Fatalf("Error en les migracions: %v", err)
+		slog.Error("migration_failed", slog.Any("error", err))
+		os.Exit(1)
 	}
-	log.Println("Migracions completades correctament.")
+	slog.Info("migrations_completed")
 
 	ctx := context.Background()
 	s, err := store.NewPostgresStore(ctx, cfg.DBURL)
 	if err != nil {
-		log.Fatalf("Error connectant a la base de dades: %v", err)
+		slog.Error("database_connect_failed", slog.Any("error", err))
+		os.Exit(1)
 	}
 	defer s.Close()
+	metricsReg.SetDBPoolProvider(func() observability.DBPoolSnapshot {
+		st := s.PoolStats()
+		if st == nil {
+			return observability.DBPoolSnapshot{}
+		}
+		return observability.DBPoolSnapshot{
+			AcquiredConns:        st.AcquiredConns(),
+			IdleConns:            st.IdleConns(),
+			TotalConns:           st.TotalConns(),
+			MaxConns:             st.MaxConns(),
+			AcquireCount:         st.AcquireCount(),
+			EmptyAcquireCount:    st.EmptyAcquireCount(),
+			CanceledAcquireCount: st.CanceledAcquireCount(),
+		}
+	})
 
 	if cfg.BrevoAPIKey != "" {
 		b := brevo.NewService(cfg.BrevoAPIKey)
@@ -101,23 +123,24 @@ func main() {
 	}
 
 	if cfg.DisableMail {
-		log.Println("🔒 [SEGURETAT] Mailing DESACTIVAT per entorn PRE/DISABLE_MAIL. Cap email serà enviat a usuaris reals.")
+		slog.Info("mailing_disabled_for_env")
 	}
 
 	// Inicialitzar JobManager (substitueix cron antic)
 	mailService := mailer.NewMailer(cfg.SMTPHost, cfg.SMTPPort, cfg.SMTPUser, cfg.SMTPPass)
 	jm := jobs.NewJobManager(s, mailService, cfg.JWTSecret)
 	if cfg.DisableJobs {
-		log.Println("🔒 [SEGURETAT] Cron jobs DESACTIVATS per entorn PRE/DISABLE_JOBS.")
+		slog.Info("cron_jobs_disabled_for_env")
 	} else {
 		if err := jm.Start(); err != nil {
-			log.Printf("Avís: No s'ha pogut iniciar el JobManager: %v", err)
+			slog.Warn("job_manager_start_failed", slog.Any("error", err))
 		}
 	}
 
 	fileUploader, err := uploader.NewUploader()
 	if err != nil {
-		log.Fatalf("Error inicialitzant l'uploader: %v", err)
+		slog.Error("uploader_init_failed", slog.Any("error", err))
+		os.Exit(1)
 	}
 
 	h := handlers.NewHandler(s, mailService, cfg.JWTSecret, fileUploader, cfg.FrontendURL)
@@ -132,15 +155,25 @@ func main() {
 
 	var pushService *webpush.Service
 	if cfg.DisableWebPush {
-		log.Println("🔒 [SEGURETAT] WebPush DESACTIVAT per entorn PRE/DISABLE_WEBPUSH.")
+		slog.Info("webpush_disabled_for_env")
 	} else {
 		var errPush error
 		pushService, errPush = webpush.NewService(ctx, s, cfg.VAPIDPublicKey, cfg.VAPIDPrivateKey, cfg.VAPIDSubject)
 		if errPush != nil {
-			log.Printf("⚠️ Avís: No s'ha pogut inicialitzar el servei Web Push: %v", errPush)
+			slog.Warn("webpush_init_failed", slog.Any("error", errPush))
 		}
 	}
 	bgPool := jobs.NewWorkerPool(8, 256)
+	metricsReg.SetWorkerPoolProvider(func() observability.WorkerPoolSnapshot {
+		st := bgPool.Stats()
+		return observability.WorkerPoolSnapshot{
+			Queued:    st.Queued,
+			Capacity:  st.Capacity,
+			Submitted: st.Submitted,
+			Fallbacks: st.Fallbacks,
+			Panics:    st.Panics,
+		}
+	})
 	missatgesHandler := handlers.NewMissatgesHandler(s, mailService, pushService, cfg.FrontendURL)
 	missatgesHandler.SetWorkerPool(bgPool)
 	clubSortidesHandler.SetWorkerPool(bgPool)
@@ -157,8 +190,10 @@ func main() {
 		gin.SetMode(gin.ReleaseMode)
 	}
 
-	r := gin.Default()
+	r := gin.New()
+	r.Use(gin.Recovery())
 	r.Use(middleware.RequestID())
+	r.Use(metricsReg.GinMiddleware(logger))
 	r.Use(middleware.SecurityHeaders())
 	r.Use(middleware.CORS())
 
@@ -216,18 +251,25 @@ func main() {
 	healthHandler := func(c *gin.Context) {
 		if err := s.Ping(c.Request.Context()); err != nil {
 			c.JSON(http.StatusServiceUnavailable, gin.H{
-				"status":   "degraded",
-				"database": "disconnected",
+				"status":         "degraded",
+				"database":       "disconnected",
+				"uptime_seconds": metricsReg.UptimeSeconds(),
 			})
 			return
 		}
 		c.JSON(http.StatusOK, gin.H{
-			"status":   "ok",
-			"database": "connected",
+			"status":         "ok",
+			"database":       "connected",
+			"uptime_seconds": metricsReg.UptimeSeconds(),
 		})
 	}
 	r.GET("/health", healthHandler)
 	api.GET("/health", healthHandler)
+
+	// Endpoint de mètriques (Prometheus 0.0.4 per defecte o JSON amb ?format=json / Accept: application/json)
+	metricsHandler := metricsReg.Handler(cfg.MetricsToken)
+	r.GET("/metrics", metricsHandler)
+	api.GET("/metrics", metricsHandler)
 
 	authLimiter := middleware.RateLimit(20, time.Minute)
 	recoverLimiter := middleware.RateLimit(3, 15*time.Minute)
@@ -678,23 +720,29 @@ func main() {
 	defer stop()
 
 	go func() {
-		log.Printf("Servidor iniciat a %s (env: %s)", addr, cfg.Env)
+		slog.Info("server_starting",
+			slog.String("addr", addr),
+			slog.String("log_format", cfg.LogFormat),
+			slog.String("log_level", cfg.LogLevel),
+			slog.Bool("metrics_token_configured", strings.TrimSpace(cfg.MetricsToken) != ""),
+		)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			log.Fatalf("Error iniciant el servidor: %v", err)
+			slog.Error("server_listen_failed", slog.Any("error", err))
+			os.Exit(1)
 		}
 	}()
 
 	<-sigCtx.Done()
-	log.Println("Senyal d'aturada rebut. Tancant servidor HTTP amb gràcia...")
+	slog.Info("shutdown_signal_received")
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil {
-		log.Printf("Avís tancant servidor HTTP: %v", err)
+		slog.Warn("http_shutdown_warning", slog.Any("error", err))
 	}
 	jm.Stop()
 	if err := bgPool.Shutdown(shutdownCtx); err != nil {
-		log.Printf("Avís drenant worker pool: %v", err)
+		slog.Warn("worker_pool_shutdown_warning", slog.Any("error", err))
 	}
-	log.Println("Servidor aturat correctament.")
+	slog.Info("server_stopped")
 }

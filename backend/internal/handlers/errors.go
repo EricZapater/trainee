@@ -2,7 +2,7 @@ package handlers
 
 import (
 	"errors"
-	"log"
+	"log/slog"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -15,7 +15,13 @@ func respondInternalError(c *gin.Context, publicMsg string, err error) {
 	if reqID == "" {
 		reqID = "-"
 	}
-	log.Printf("[req=%s] %s: %v", reqID, publicMsg, err)
+	slog.Error("internal_error",
+		slog.String("request_id", reqID),
+		slog.String("public_msg", publicMsg),
+		slog.String("method", c.Request.Method),
+		slog.String("path", c.Request.URL.Path),
+		slog.Any("error", err),
+	)
 	c.JSON(http.StatusInternalServerError, gin.H{"error": publicMsg})
 }
 

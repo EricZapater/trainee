@@ -13,6 +13,8 @@ import {
 } from 'lucide-react'
 import { getUnreadMessagesCount } from '../api/missatges'
 import {
+  USER_MENU_ACTIVE_PATHS,
+  USER_MENU_ITEMS,
   getVisibleNavGroups,
   isNavGroupActive,
   isNavItemActive,
@@ -33,6 +35,7 @@ export const Navbar: React.FC = () => {
     logout
   } = useAuth()
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [mobileUserMenuOpen, setMobileUserMenuOpen] = useState(false)
   const [openDropdown, setOpenDropdown] = useState<string | null>(null)
   const [unreadMessages, setUnreadMessages] = useState<number>(0)
 
@@ -56,6 +59,7 @@ export const Navbar: React.FC = () => {
     setPrevPathname(location.pathname)
     setOpenDropdown(null)
     setMobileOpen(false)
+    setMobileUserMenuOpen(false)
   }
 
   // Refresh unread messages count on route change
@@ -278,37 +282,73 @@ export const Navbar: React.FC = () => {
               <span className="hidden xl:inline">{t('nav.statistics')}</span>
             </Link>
           )}
-          <Link
-            to="/missatges"
-            title={t('nav.messagesTitle')}
-            className={`relative p-2 rounded-xl transition-colors ${
-              isActive('/missatges')
-                ? 'bg-brand-50 text-brand-600'
-                : 'text-text-secondary hover:text-brand-500 hover:bg-brand-50'
-            }`}
-          >
-            <MessageSquare className="w-4 h-4" />
-            {displayedUnread > 0 && (
-              <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-black flex items-center justify-center shadow-xs">
-                {displayedUnread > 99 ? '99+' : displayedUnread}
-              </span>
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => toggleDropdown('user')}
+              aria-expanded={openDropdown === 'user'}
+              className={`flex items-center gap-2 pl-2.5 py-1 pr-2.5 rounded-xl border transition-all ${
+                openDropdown === 'user' || isAnyActive(USER_MENU_ACTIVE_PATHS)
+                  ? 'bg-brand-50 border-brand-200 shadow-xs'
+                  : 'border-transparent hover:border-brand-200 hover:bg-brand-50/50'
+              }`}
+              title={t('nav.profileTitle')}
+            >
+              <div className="relative w-8 h-8 rounded-full bg-brand-50 text-brand-600 font-bold text-xs flex items-center justify-center border border-brand-200 shadow-xs">
+                {user?.nom?.charAt(0) || 'U'}
+                {displayedUnread > 0 && (
+                  <span className="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-black flex items-center justify-center shadow-xs">
+                    {displayedUnread > 99 ? '99+' : displayedUnread}
+                  </span>
+                )}
+              </div>
+              <div className="text-left text-xs">
+                <p className="font-semibold text-text-primary leading-tight">{user?.nom}</p>
+                <p className="text-text-muted capitalize">{user?.rol}</p>
+              </div>
+              <ChevronDown
+                className={`w-3.5 h-3.5 text-text-muted transition-transform ${openDropdown === 'user' ? 'rotate-180' : ''}`}
+              />
+            </button>
+
+            {openDropdown === 'user' && (
+              <div className="absolute right-0 mt-2 w-64 glass-card bg-bg-surface p-2 rounded-2xl shadow-xl border border-border flex flex-col gap-1 z-50 animate-fade-in text-xs font-medium">
+                {USER_MENU_ITEMS.map(item => {
+                  const ItemIcon = item.icon
+                  const active = isNavItemActive(item, location.pathname, location.search)
+                  return (
+                    <Link
+                      key={item.to}
+                      to={item.to}
+                      onClick={() => setOpenDropdown(null)}
+                      className={`px-3 py-2.5 rounded-xl flex items-center ${
+                        item.badge === 'unread' ? 'justify-between ' : ''
+                      }gap-2.5 transition-colors ${
+                        active
+                          ? item.activeClass
+                          : 'text-text-secondary hover:bg-bg-hover hover:text-text-primary'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <ItemIcon className={`w-4 h-4 ${item.iconClass}`} />
+                        <div>
+                          <p className="font-bold text-text-primary leading-tight">{t(item.labelKey)}</p>
+                          {item.descKey && (
+                            <p className="text-[11px] text-text-muted mt-0.5">{t(item.descKey)}</p>
+                          )}
+                        </div>
+                      </div>
+                      {item.badge === 'unread' && displayedUnread > 0 && (
+                        <span className="px-2 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-black">
+                          {displayedUnread > 99 ? '99+' : displayedUnread}
+                        </span>
+                      )}
+                    </Link>
+                  )
+                })}
+              </div>
             )}
-          </Link>
-          <Link
-            to="/perfil"
-            className={`flex items-center gap-2 pl-3 py-1 pr-2.5 rounded-xl border border-transparent hover:border-brand-200 hover:bg-brand-50/50 transition-all ${
-              isActive('/perfil') ? 'bg-brand-50 border-brand-200 shadow-xs' : ''
-            }`}
-            title={t('nav.profileTitle')}
-          >
-            <div className="w-8 h-8 rounded-full bg-brand-50 text-brand-600 font-bold text-xs flex items-center justify-center border border-brand-200 shadow-xs">
-              {user?.nom?.charAt(0) || 'U'}
-            </div>
-            <div className="text-left text-xs">
-              <p className="font-semibold text-text-primary leading-tight">{user?.nom}</p>
-              <p className="text-text-muted capitalize">{user?.rol}</p>
-            </div>
-          </Link>
+          </div>
           <LanguageSwitcher compact />
           <button
             onClick={handleLogout}
@@ -337,7 +377,11 @@ export const Navbar: React.FC = () => {
             )}
           </Link>
           <button
-            onClick={() => setMobileOpen(!mobileOpen)}
+            onClick={() => {
+              const next = !mobileOpen
+              setMobileOpen(next)
+              if (!next) setMobileUserMenuOpen(false)
+            }}
             aria-label={mobileOpen ? t('common.close') : 'Menu'}
             className="p-2 text-text-secondary hover:bg-bg-hover rounded-xl"
           >
@@ -349,31 +393,79 @@ export const Navbar: React.FC = () => {
       {/* Mobile Drawer */}
       {mobileOpen && (
         <div className="lg:hidden glass-card mt-2 p-4 flex flex-col gap-4 animate-fade-in max-h-[85vh] overflow-y-auto">
-          {/* User Profile Header */}
-          <div className="pb-3 border-b border-border flex items-center justify-between">
-            <Link
-              to="/perfil"
-              onClick={() => setMobileOpen(false)}
-              className="flex items-center gap-3 hover:opacity-80 transition-opacity"
-            >
-              <div className="w-9 h-9 rounded-full bg-brand-50 text-brand-600 font-bold text-sm flex items-center justify-center border border-brand-200">
-                {user?.nom?.charAt(0)}
+          {/* User Profile Header & Collapsible Menu */}
+          <div className="pb-3 border-b border-border space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setMobileUserMenuOpen(prev => !prev)}
+                aria-expanded={mobileUserMenuOpen}
+                className="flex-1 flex items-center justify-between gap-2 text-left hover:opacity-80 transition-opacity"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="relative w-9 h-9 rounded-full bg-brand-50 text-brand-600 font-bold text-sm flex items-center justify-center border border-brand-200 flex-shrink-0">
+                    {user?.nom?.charAt(0)}
+                    {displayedUnread > 0 && (
+                      <span className="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-black flex items-center justify-center">
+                        {displayedUnread > 99 ? '99+' : displayedUnread}
+                      </span>
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="font-bold text-sm text-text-primary truncate">{user?.nom} {user?.cognoms}</p>
+                    <p className="text-xs text-text-muted truncate">
+                      {user?.email} • <span className="capitalize">{user?.rol}</span>
+                    </p>
+                  </div>
+                </div>
+                <ChevronDown
+                  className={`w-4 h-4 text-text-muted flex-shrink-0 transition-transform ${mobileUserMenuOpen ? 'rotate-180' : ''}`}
+                />
+              </button>
+              <button
+                onClick={handleLogout}
+                className="p-2 text-rose-600 hover:bg-rose-50 rounded-xl transition-colors flex-shrink-0"
+                title={t('common.logout')}
+                aria-label={t('common.logout')}
+              >
+                <LogOut className="w-4 h-4" />
+              </button>
+            </div>
+
+            {mobileUserMenuOpen && (
+              <div className="space-y-1 pl-2 pt-1">
+                {USER_MENU_ITEMS.map(item => {
+                  const ItemIcon = item.icon
+                  const active = isNavItemActive(item, location.pathname, location.search)
+                  const activeCls = item.mobileActiveClass || item.activeClass
+                  return (
+                    <Link
+                      key={item.to}
+                      to={item.to}
+                      onClick={() => {
+                        setMobileOpen(false)
+                        setMobileUserMenuOpen(false)
+                      }}
+                      className={`px-3 py-2 rounded-xl text-xs font-semibold flex items-center ${
+                        item.badge === 'unread' ? 'justify-between ' : ''
+                      }gap-2.5 transition-colors ${
+                        active ? activeCls : 'text-text-secondary hover:bg-bg-hover'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <ItemIcon className={`w-4 h-4 ${item.iconClass}`} />
+                        <span>{t(item.mobileLabelKey || item.labelKey)}</span>
+                      </span>
+                      {item.badge === 'unread' && displayedUnread > 0 && (
+                        <span className="px-2 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-black">
+                          {displayedUnread > 99 ? '99+' : displayedUnread}
+                        </span>
+                      )}
+                    </Link>
+                  )
+                })}
               </div>
-              <div>
-                <p className="font-bold text-sm text-text-primary">{user?.nom} {user?.cognoms}</p>
-                <p className="text-xs text-text-muted">
-                  {user?.email} • <span className="capitalize">{user?.rol}</span>
-                </p>
-              </div>
-            </Link>
-            <button
-              onClick={handleLogout}
-              className="p-2 text-rose-600 hover:bg-rose-50 rounded-xl transition-colors"
-              title={t('common.logout')}
-              aria-label={t('common.logout')}
-            >
-              <LogOut className="w-4 h-4" />
-            </button>
+            )}
           </div>
 
           {/* Categorized Navigation Sections */}

@@ -1,10 +1,10 @@
 # TrainEE — Especificació Tècnica de Correccions i Xarxes de Seguretat
 
-**Versió:** 3.15.0  
+**Versió:** 3.16.0  
 **Data:** 2026-12-25  
 **Branca base:** `pre`  
 **Abast:** `backend/` (Go + Gin + PostgreSQL), `frontend-pre/` (React 18 + TS + Vite), `frontend/` (Vue 3 + TS — mantingut segons Decisió C), `.github/workflows/`, Dockerfiles i Nginx.  
-**Estat global:** **Blocs 1, 2 i Waves 3–18 (Bloc 3 — Etapes 1, 2a, 2b i 2c) implementats i verificats** · Waves 1–17 desplegades a `origin/pre` (`c4d9390`) · **100% d'i18n (`CA`/`ES`/`EN`) completat a `frontend-pre`** (43/43 pàgines + 13/13 components UI, lazy-load `index` **397.06 kB**) · **ESLint `frontend-pre` 100% net i forçat al CI** (**0 errors, 0 warnings**, `0` `eslint-disable`) · **0 `window.confirm`/`alert`** (`DialogProvider`) · **`Navbar.tsx` descomposat** (`1.301 → 464 LOC`) · **`FinanceAdminPage.tsx` totalment descomposat** (`7.603 → 1.990 LOC`, **−73.8%**) · **`BankReconciliationTab.tsx` descomposat + TanStack Query** (`1.936 → 807 LOC`, **−58.3%**) · **`AcademiaManagerPage.tsx` descomposat + TanStack Query** (`1.681 → 456 LOC`, **−72.9%**) · **Backend `ARCH-01` tancat** (`pgx/v5`, `jobs.WorkerPool`, `store.Store` en 10 interfícies) · Resta adopció addicional de `useQuery`/`useMutation`, `<label htmlFor>`, Bloc 4 (`slog`/`/metrics`, deploy/backups) i accions manuals d'operador.
+**Estat global:** **Blocs 1, 2 i Waves 3–19 implementats i verificats** · Waves 1–18, Node 22 CI, fusió Entrenador/Planificació i fix Wellness desplegats a `origin/pre` (`6149cb9`) · **Bloc 4 Observabilitat (Wave 19) implementat en local:** `log/slog` JSON estructurat + endpoint `/metrics` dual (Prometheus `0.0.4` i `?format=json`) protegit per `METRICS_TOKEN` / xarxa interna · **100% d'i18n (`CA`/`ES`/`EN`) a `frontend-pre`** · **ESLint `0E/0W`**, **9/9 fitxers / 32 tests Vitest**, **10/10 paquets Go `-race` PASS** · Resta adoptar `useQuery`/`useMutation` a altres mòduls, `<label htmlFor>`, deploy per `sha-<short>` + rollback, `resolver 127.0.0.11`, `USER` no-root i backups xifrats.
 
 ---
 
@@ -29,8 +29,9 @@
 | **Wave 15** | **Bloc 3 — Etapa 1 (`ARCH-01` + `FE-07`):** `golang-migrate` amb `database/pgx/v5` (retirat `lib/pq`), `jobs.WorkerPool` acotat + drenatge a shutdown (substituïdes 19 goroutines crues a `handlers/`), `store.Store` dividit en 10 interfícies de domini (`SystemLogsHandler`/`StatisticsHandler`/`ClubCarpoolHandler` acotats) i `DialogProvider` accessible (eliminats els 37 `window.confirm`/`alert` a 17 fitxers + 3 tests RTL) | **P2** | ✅ Implementat i verificat |
 | **Wave 16** | **Bloc 3 — Etapa 2a (Descomposició `Navbar` + 6 pestanyes `FinanceAdminPage`):** configuració declarativa `src/config/navigation.ts` (+ 5 tests), `Navbar.tsx` reduït **1.301 → 464 LOC** (`index` **418.56 → 396.54 kB**), `getQuickDatePresetRange` a `financeUtils.ts` (+ 4 tests) i extracció de 6 pestanyes (`graella`, `resum`, `tresoreria`, `vendes`, `compres`, `despeses`) sota `src/features/finances/tabs/` (**7.603 → 5.901 LOC**) | **P2** | ✅ Implementat i verificat |
 | **Wave 17** | **Bloc 3 — Etapa 2b (Descomposició completa de `FinanceAdminPage`):** tipus compartits `src/features/finances/types.ts`, extracció de `FinanceLiquidacioTab` + `FinanceConfigTab` (8 subpestanyes) i els **16 modals** en 3 mòduls (`FinanceOperationsModals`, `FinanceMastersModals`, `FinanceWorkflowModals`); `FinanceAdminPage.tsx` reduït **5.901 → 1.990 LOC** (**−73.8%** acumulat des de `7.603 LOC`) | **P2** | ✅ Implementat i verificat |
-| **Wave 18** | **Bloc 3 — Etapa 2c (Descomposició `BankReconciliationTab` + `AcademiaManagerPage` + TanStack Query):** factory `src/lib/queryKeys.ts` (+ 3 tests), `reconciliationUtils.ts` (+ 4 tests), modals extrets de conciliació i acadèmia, adopció real de `useQuery`/`useMutation` + `invalidateQueries`; `BankReconciliationTab.tsx` **1.936 → 807 LOC** (**−58.3%**) i `AcademiaManagerPage.tsx` **1.681 → 456 LOC** (**−72.9%**) | **P2** | ✅ Implementat i verificat (local) |
-| **Backlog** | Adopció addicional de `useQuery`/`useMutation` a altres mòduls, `<label htmlFor>`, `slog` + `/metrics`, deploy per `sha-<short>` / backups xifrats i jubilació futura de `frontend/` (Vue) | **P2 / P3** | 📋 Pendent incremental |
+| **Wave 18** | **Bloc 3 — Etapa 2c (Descomposició `BankReconciliationTab` + `AcademiaManagerPage` + TanStack Query):** factory `src/lib/queryKeys.ts` (+ 3 tests), `reconciliationUtils.ts` (+ 4 tests), modals extrets de conciliació i acadèmia, adopció real de `useQuery`/`useMutation` + `invalidateQueries`; `BankReconciliationTab.tsx` **1.936 → 807 LOC** (**−58.3%**) i `AcademiaManagerPage.tsx` **1.681 → 456 LOC** (**−72.9%**) | **P2** | ✅ Desplegat a `pre` (`ce279d4`) |
+| **Wave 19** | **Bloc 4 — SRE Observabilitat (`slog` JSON + `/metrics` dual):** paquet stdlib `backend/internal/observability/` (logger JSON estructurat amb `service`/`env`/`request_id`, middleware HTTP RED, `/metrics` i `/api/metrics` en format Prometheus `0.0.4` i `?format=json` / `Accept: application/json`, protecció `METRICS_TOKEN` constant-time o xarxa interna directa), mètriques `pgxpool` i `WorkerPool`, `uptime_seconds` a `/health` (+ tests unitaris) | **P2** | ✅ Implementat i verificat (local) |
+| **Backlog** | Adopció addicional de `useQuery`/`useMutation` a altres mòduls, `<label htmlFor>`, deploy per `sha-<short>` / rollback, `resolver 127.0.0.11`, `USER` no-root, backups xifrats i jubilació futura de `frontend/` (Vue) | **P2 / P3** | 📋 Pendent incremental |
 
 ---
 
@@ -543,17 +544,39 @@ Executar fora d'aquest sandbox abans del proper desplegament a producció:
 * **`AcademiaManagerPage.tsx` (`1.681 → 456 LOC`, −1.225 LOC / −72.9%):**
   * Extrets [AcademiaCategoriesModal.tsx](file:///Users/eric.zapater/Developer/trainee/frontend-pre/src/features/academia/AcademiaCategoriesModal.tsx) (`123` LOC — `useMutation` per crear/esborrar categories invalidant `queryKeys.academia.all`), [AcademiaAnalyticsModal.tsx](file:///Users/eric.zapater/Developer/trainee/frontend-pre/src/features/academia/AcademiaAnalyticsModal.tsx) (`268` LOC — `useQuery` amb `queryKeys.academia.analytics(lessonId)`, `analyticsTab`/`analyticsSearch` localitzats i estat d'error inline) i [AcademiaLessonEditorModal.tsx](file:///Users/eric.zapater/Developer/trainee/frontend-pre/src/features/academia/AcademiaLessonEditorModal.tsx) (`892` LOC — muntat amb `key={id | 'new'}`, `useMutation` per crear categoria inline i desar lliçó invalidant `queryKeys.academia.all`).
   * Refactoritzat [AcademiaManagerPage.tsx](file:///Users/eric.zapater/Developer/trainee/frontend-pre/src/pages/AcademiaManagerPage.tsx) (`456` LOC): `useQuery({ queryKey: queryKeys.academia.manager(), enabled: hasAcademiaEditAccess })` + `useMutation` per esborrar lliçó i regenerar `magic_token`. Preservada l'obertura automàtica `?new=1` i `?edit=UUID`.
-* **Nota de desplegament:** les Waves 1–17 s'han desplegat prèviament a `origin/pre` (`c4d9390`). La Wave 18 queda **local i verificada** pendent que validis PRE abans de fer-ne push.
+* **Nota de desplegament:** les Waves 1–18, el fix de Node 22 al CI (`38a1dd7`), la fusió dels menús Entrenador/Planificació (`ce279d4`) i el fix del `500` de wellness (`6149cb9`) ja estan desplegats a `origin/pre`.
 
 ---
 
-## 7. Matriu de Verificació Actualitzada (Wave 18)
+### 6.18 Wave 19 — Bloc 4: SRE Observabilitat (`log/slog` JSON + `/metrics` dual)
+* **Nou paquet sense dependències externes (`backend/internal/observability/`):**
+  * [logger.go](file:///Users/eric.zapater/Developer/trainee/backend/internal/observability/logger.go): `ParseLogLevel`, `NewLogger` i `InitLogger(env, format, level)` sobre `log/slog` (`LOG_FORMAT=json|text`, `LOG_LEVEL=debug|info|warn|error`), amb atributs base `service="trainee-backend"` i `env`, redirigint també el paquet `log.*` estàndard via `slog.SetDefault`.
+  * [metrics.go](file:///Users/eric.zapater/Developer/trainee/backend/internal/observability/metrics.go): `Registry` concurrent (`sync.Mutex` + `sync/atomic`) amb:
+    * **RED HTTP:** `trainee_http_requests_total{method,route,status_class}` (ruta normalitzada via `c.FullPath()` o `"unmatched"`), `trainee_http_request_duration_seconds` (histograma de 11 buckets + `+Inf`) i `trainee_http_in_flight_requests`.
+    * **Runtime Go:** `trainee_process_uptime_seconds`, `trainee_go_goroutines`, `trainee_go_mem_alloc_bytes`, `trainee_go_mem_sys_bytes`, `trainee_go_gc_cycles_total`.
+    * **PostgreSQL (`pgxpool`):** `trainee_db_pool_{acquired_conns,idle_conns,total_conns,max_conns,acquire_total,empty_acquire_total,canceled_acquire_total}`.
+    * **WorkerPool:** `trainee_worker_pool_{queued,capacity,submitted_total,fallbacks_total,panics_total}`.
+    * **Doble format:** Prometheus `text/plain; version=0.0.4; charset=utf-8` per defecte, o JSON estructurat amb `?format=json` / `Accept: application/json` (incl. `avg_latency_ms`, `p95_estimate_ms` i `top_routes`).
+    * **Seguretat fail-closed:** si `METRICS_TOKEN` està definit, exigeix `Authorization: Bearer <token>` o `X-Metrics-Token: <token>` (`subtle.ConstantTimeCompare`, `401` si falla). Si és buit, rebutja peticions amb `X-Forwarded-For` o IP pública (`403`) i només permet loopback/RFC1918 directe.
+    * **Logs d'accés estructurats (`GinMiddleware`):** `http_request` amb `request_id`, `method`, `path`, `route`, `status`, `latency_ms`, `bytes`, `client_ip`, `user_agent` (`Error` per `5xx`, `Warn` per `4xx`, `Info` per `<400`, ometent soroll `200` a `/health` i `/metrics`).
+  * [observability_test.go](file:///Users/eric.zapater/Developer/trainee/backend/internal/observability/observability_test.go): tests de JSON `slog` i nivells, registre de mètriques RED, sortida Prometheus i JSON, i guàrdia d'autorització amb i sense `METRICS_TOKEN`.
+* **Cablejat al backend:**
+  * [config.go](file:///Users/eric.zapater/Developer/trainee/backend/config/config.go): afegits `LOG_FORMAT` (`"json"`), `LOG_LEVEL` (`"info"`) i `METRICS_TOKEN` (`""`).
+  * [postgres.go](file:///Users/eric.zapater/Developer/trainee/backend/internal/store/postgres.go): nou mètode `PoolStats() *pgxpool.Stat`.
+  * [worker_pool.go](file:///Users/eric.zapater/Developer/trainee/backend/internal/jobs/worker_pool.go): comptadors atòmics (`submitted`, `fallbacks`, `panics`), `Stats() WorkerPoolStats` i logs `slog.Error`/`slog.Warn`.
+  * [errors.go](file:///Users/eric.zapater/Developer/trainee/backend/internal/handlers/errors.go): `respondInternalError` ara emet `slog.Error("internal_error", ...)` amb `request_id`, `method`, `path`, `public_msg` i `error`.
+  * [main.go](file:///Users/eric.zapater/Developer/trainee/backend/cmd/server/main.go): inicialització de `logger` i `metricsReg`, substitució de `gin.Default()` per `gin.New()` + `gin.Recovery()` + `RequestID()` + `GinMiddleware(logger)` + `SecurityHeaders()` + `CORS()`, registre de `GET /metrics` i `GET /api/metrics`, `uptime_seconds` a `/health` i `/api/health`, i logs estructurats d'arrencada/aturada.
+* **Nota de desplegament:** Wave 19 queda **local i verificada** (sense push) pendent que defineixis `METRICS_TOKEN` a `.env.backend` o indiquis desplegar a `pre`.
+
+---
+
+## 7. Matriu de Verificació Actualitzada (Wave 19)
 
 | Comprovació | Comanda | Resultat verificat |
 |---|---|---|
-| Go static analysis *(Wave 15)* | `cd backend && go vet ./...` | ✅ Exit `0` (0 avisos) |
-| Backend tests + race detector *(Wave 15)* | `cd backend && go test -race -count=1 ./...` | ✅ **9/9 paquets PASS** (`cmd/server`, `auth`, `handlers`, `jobs` incl. `WorkerPool`, `middleware`, `pdf`, `store`, `uploader`, `webpush`) |
-| Backend server build *(Wave 15)* | `cd backend && go build -buildvcs=false ./cmd/server` | ✅ Exit `0` |
+| Go static analysis *(Wave 19)* | `cd backend && go vet ./...` | ✅ Exit `0` (0 avisos) |
+| Backend tests + race detector *(Wave 19)* | `cd backend && go test -race -count=1 ./...` | ✅ **10/10 paquets PASS** (`cmd/server`, `auth`, `handlers`, `jobs`, `middleware`, `observability`, `pdf`, `store` incl. `wellness_test.go`, `uploader`, `webpush`) |
+| Backend server build `-mod=readonly` *(Wave 19)* | `cd backend && CGO_ENABLED=0 go build -mod=readonly -buildvcs=false ./cmd/server` | ✅ Exit `0` |
 | Auditoria `lib/pq` a `go.mod` *(Wave 15)* | `grep -n "lib/pq" backend/go.mod` | ✅ **0 coincidències** (migrat a `pgx/v5`) |
 | Auditoria goroutines crues a `handlers/` *(Wave 15)* | `grep -rn "go func(" backend/internal/handlers/` | ✅ **0 en handlers de negoci** (només fallback `async.go`) |
 | Auditoria fuites `500` a `handlers/` *(Wave 14)* | `grep -rn "StatusInternalServerError.*err\.Error()"` / `fmt\.Sprintf` | ✅ **0 coincidències** |
@@ -563,11 +586,12 @@ Executar fora d'aquest sandbox abans del proper desplegament a producció:
 | Auditoria `window.confirm` / `alert` *(Wave 15)* | `grep -rn -E "\b(window\.)?(confirm\|alert)\(" frontend-pre/src/ --exclude="*.test.*"` | ✅ **0 coincidències** |
 | ESLint estricte `frontend-pre` *(Wave 18 — CI)* | `npm --prefix frontend-pre run lint -- --max-warnings=0` | ✅ Exit `0` — **0 errors, 0 warnings** |
 | Auditoria `eslint-disable` `frontend-pre` *(Wave 18)* | `rg -n "eslint-disable" frontend-pre/src` | ✅ **0 coincidències** |
-| Frontend PRE unit tests *(Wave 18)* | `npm --prefix frontend-pre run test` | ✅ **9/9 fitxers, 32/32 tests PASS** (`vitest run`, `1.12s`) |
-| Frontend PRE typecheck & build *(Wave 18)* | `npm --prefix frontend-pre run build` | ✅ Exit `0`, **0 errors TS**, build `1.98s`, entry **`index` 397.06 kB (124.12 kB gz)**, `FinanceAdminPage` `331.26 kB (52.31 kB gz)`, `AcademiaManagerPage` `48.20 kB (10.67 kB gz)` *(0 avisos >500 kB)* |
+| Frontend PRE unit tests *(Wave 18)* | `npm --prefix frontend-pre run test` | ✅ **9/9 fitxers, 32/32 tests PASS** (`vitest run`, `1.16s`) |
+| Frontend PRE typecheck & build *(Wave 18)* | `npm --prefix frontend-pre run build` | ✅ Exit `0`, **0 errors TS**, build `2.00s`, entry **`index` 396.78 kB (124.09 kB gz)**, `FinanceAdminPage` `331.26 kB (52.32 kB gz)`, `AcademiaManagerPage` `48.20 kB (10.67 kB gz)` *(0 avisos >500 kB)* |
 
 ### Pendent fora d'aquesta sessió (No bloquejant)
-* Validació a PRE del commit `c4d9390` (Waves 1–17) i posterior push de Wave 18.
+* Configuració de `METRICS_TOKEN` a `.env.backend` (PRE/PRO) i push de Wave 19.
+* Integració de `/health` + `/metrics?format=json` a **RawCraft Monitor**.
 * Adopció progressiva de `useQuery`/`useMutation` a altres mòduls i associació `htmlFor`/`id` als `<label>` pendents.
-* Bloc 4 (P2/P3): `log/slog` + `/metrics`, deploy per `sha-<short>` + rollback automàtic, `USER` no-root a Docker, `resolver 127.0.0.11` a Nginx, backups xifrats i retirada futura de `frontend/` (Vue).
+* Bloc 4 restant (P2/P3): deploy per `sha-<short>` + rollback automàtic, `USER` no-root a Docker, `resolver 127.0.0.11` a Nginx, backups xifrats i retirada futura de `frontend/` (Vue).
 * Nota menor `backend/go.mod`: un cop tinguis xarxa al host, pots executar `cd backend && go mod tidy` per promoure els 7 mòduls directes que encara estan marcats `// indirect`.

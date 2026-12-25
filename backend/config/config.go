@@ -32,6 +32,9 @@ type Config struct {
 	VAPIDPublicKey  string
 	VAPIDPrivateKey string
 	VAPIDSubject    string
+	LogFormat       string
+	LogLevel        string
+	MetricsToken    string
 }
 
 const defaultInsecureJWTSecret = "canvia_aquest_secret_en_produccio"
@@ -161,6 +164,9 @@ func Load() *Config {
 		VAPIDPublicKey:  getEnv("VAPID_PUBLIC_KEY", ""),
 		VAPIDPrivateKey: getEnv("VAPID_PRIVATE_KEY", ""),
 		VAPIDSubject:    getEnv("VAPID_SUBJECT", "mailto:hola@trainee.cat"),
+		LogFormat:       getEnv("LOG_FORMAT", "json"),
+		LogLevel:        getEnv("LOG_LEVEL", "info"),
+		MetricsToken:    getEnv("METRICS_TOKEN", ""),
 	}
 }
 

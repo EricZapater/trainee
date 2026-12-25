@@ -60,6 +60,14 @@ func (s *PostgresStore) Close() {
 	s.pool.Close()
 }
 
+// PoolStats retorna les estadístiques actuals del pool PostgreSQL (pgxpool).
+func (s *PostgresStore) PoolStats() *pgxpool.Stat {
+	if s == nil || s.pool == nil {
+		return nil
+	}
+	return s.pool.Stat()
+}
+
 // withAdvisoryLock serialitza operacions crítiques per clau usant una connexió dedicada de pgxpool.
 func (s *PostgresStore) withAdvisoryLock(ctx context.Context, lockKey string, fn func(ctx context.Context) error) error {
 	conn, err := s.pool.Acquire(ctx)

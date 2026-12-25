@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import {
   NAV_GROUPS,
+  USER_MENU_ACTIVE_PATHS,
+  USER_MENU_ITEMS,
   getVisibleNavGroups,
   isNavGroupActive,
   isNavItemActive,
@@ -22,13 +24,22 @@ describe('navigation config', () => {
     const ids = groups.map(g => g.id)
     expect(ids).toEqual(['training', 'club', 'academia'])
 
+    const training = groups.find(g => g.id === 'training')!
+    expect(training.visibleItems.map(i => i.to)).not.toContain('/perfil')
+
     const club = groups.find(g => g.id === 'club')!
     const clubPaths = club.visibleItems.map(i => i.to)
     expect(clubPaths).toContain('/club/sortides')
-    expect(clubPaths).toContain('/missatges')
+    expect(clubPaths).not.toContain('/missatges')
+    expect(clubPaths).not.toContain('/feedback')
     expect(clubPaths).not.toContain('/club/sortides/gestio')
     expect(clubPaths).not.toContain('/club/camps/gestio')
     expect(clubPaths).not.toContain('/club/externs')
+
+    expect(USER_MENU_ITEMS.map(i => i.to)).toEqual(['/perfil', '/missatges', '/feedback'])
+    expect(USER_MENU_ACTIVE_PATHS).toContain('/perfil')
+    expect(USER_MENU_ACTIVE_PATHS).toContain('/missatges')
+    expect(USER_MENU_ACTIVE_PATHS).toContain('/feedback')
 
     const academia = groups.find(g => g.id === 'academia')!
     expect(academia.directLinkWhen?.({ ...baseCtx, isAtleta: true })).toBe('/academia')

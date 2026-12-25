@@ -117,7 +117,7 @@ export const NAV_GROUPS: NavGroupConfig[] = [
     desktopButtonActiveClass: 'bg-brand-50 text-brand-600 font-bold shadow-sm',
     dropdownAlign: 'left',
     dropdownWidthClass: 'w-64',
-    activePaths: ['/calendar', '/wellness', '/nutricio', '/perfil', '/factures', '/competicions/atleta'],
+    activePaths: ['/calendar', '/wellness', '/nutricio', '/competicions/atleta'],
     visible: ctx => ctx.isAtleta,
     desktopStandaloneAfter: {
       to: '/competicions/atleta',
@@ -165,16 +165,6 @@ export const NAV_GROUPS: NavGroupConfig[] = [
         activeClass: BRAND_ACTIVE,
         mobileActiveClass: BRAND_MOBILE_ACTIVE,
         mobileOnly: true
-      },
-      {
-        to: '/perfil',
-        labelKey: 'nav.profileBilling',
-        mobileLabelKey: 'nav.profileBillingFull',
-        descKey: 'nav.profileBillingDesc',
-        icon: User,
-        iconClass: 'text-emerald-600',
-        activeClass: BRAND_ACTIVE,
-        mobileActiveClass: BRAND_MOBILE_ACTIVE
       }
     ]
   },
@@ -197,8 +187,7 @@ export const NAV_GROUPS: NavGroupConfig[] = [
       '/club/cotxes',
       '/team-races',
       '/anuncis',
-      '/material',
-      '/feedback'
+      '/material'
     ],
     activePrefixes: ['/club'],
     items: [
@@ -287,26 +276,6 @@ export const NAV_GROUPS: NavGroupConfig[] = [
         iconClass: 'text-emerald-500',
         activeClass: BRAND_ACTIVE,
         mobileActiveClass: BRAND_MOBILE_ACTIVE
-      },
-      {
-        to: '/feedback',
-        labelKey: 'nav.feedback',
-        mobileLabelKey: 'nav.feedbackFull',
-        descKey: 'nav.feedbackDesc',
-        icon: Bug,
-        iconClass: 'text-purple-500',
-        activeClass: BRAND_ACTIVE,
-        mobileActiveClass: BRAND_MOBILE_ACTIVE
-      },
-      {
-        to: '/missatges',
-        labelKey: 'nav.messages',
-        descKey: 'nav.messagesDesc',
-        icon: MessageSquare,
-        iconClass: 'text-brand-500',
-        activeClass: BRAND_ACTIVE,
-        mobileActiveClass: BRAND_MOBILE_ACTIVE,
-        badge: 'unread'
       }
     ]
   },
@@ -660,6 +629,40 @@ export const NAV_GROUPS: NavGroupConfig[] = [
         mobileActiveClass: PURPLE_MOBILE_ACTIVE
       }
     ]
+  }
+]
+
+export const USER_MENU_ACTIVE_PATHS = ['/perfil', '/factures', '/missatges', '/feedback']
+
+export const USER_MENU_ITEMS: NavItemConfig[] = [
+  {
+    to: '/perfil',
+    labelKey: 'nav.myProfile',
+    descKey: 'nav.profileBillingDesc',
+    icon: User,
+    iconClass: 'text-emerald-600',
+    activeClass: BRAND_ACTIVE,
+    mobileActiveClass: BRAND_MOBILE_ACTIVE
+  },
+  {
+    to: '/missatges',
+    labelKey: 'nav.messages',
+    descKey: 'nav.messagesDesc',
+    icon: MessageSquare,
+    iconClass: 'text-brand-500',
+    activeClass: BRAND_ACTIVE,
+    mobileActiveClass: BRAND_MOBILE_ACTIVE,
+    badge: 'unread'
+  },
+  {
+    to: '/feedback',
+    labelKey: 'nav.feedback',
+    mobileLabelKey: 'nav.feedbackFull',
+    descKey: 'nav.feedbackDesc',
+    icon: Bug,
+    iconClass: 'text-purple-500',
+    activeClass: BRAND_ACTIVE,
+    mobileActiveClass: BRAND_MOBILE_ACTIVE
   }
 ]
 
