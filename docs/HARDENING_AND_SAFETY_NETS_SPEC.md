@@ -1,10 +1,10 @@
 # TrainEE — Especificació Tècnica de Correccions i Xarxes de Seguretat
 
-**Versió:** 3.14.0  
+**Versió:** 3.15.0  
 **Data:** 2026-12-25  
 **Branca base:** `pre`  
 **Abast:** `backend/` (Go + Gin + PostgreSQL), `frontend-pre/` (React 18 + TS + Vite), `frontend/` (Vue 3 + TS — mantingut segons Decisió C), `.github/workflows/`, Dockerfiles i Nginx.  
-**Estat global:** **Blocs 1, 2 i Waves 3–17 (Bloc 3 — Etapes 1 i 2b) implementats i verificats** · **100% d'i18n (`CA`/`ES`/`EN`) completat a `frontend-pre`** (43/43 pàgines + 13/13 components UI, lazy-load `index` **396.54 kB**) · **ESLint `frontend-pre` 100% net i forçat al CI** (**0 errors, 0 warnings**, `0` `eslint-disable`) · **0 `window.confirm`/`alert`** (`DialogProvider`) · **`Navbar.tsx` descomposat** (`1.301 → 464 LOC`) · **`FinanceAdminPage.tsx` totalment descomposat** (`7.603 → 1.990 LOC`, **−73.8%**: 8 pestanyes a `features/finances/tabs/` + 16 modals en 3 mòduls a `features/finances/modals/` + `types.ts`) · **Backend `ARCH-01` tancat:** `golang-migrate` amb `pgx/v5`, `jobs.WorkerPool` acotat i `store.Store` en 10 interfícies de domini · Resta `BankReconciliationTab`, `AcademiaManagerPage`, `useQuery`/`useMutation`, `<label htmlFor>`, Bloc 4 (`slog`/`/metrics`, deploy/backups) i accions manuals d'operador.
+**Estat global:** **Blocs 1, 2 i Waves 3–18 (Bloc 3 — Etapes 1, 2a, 2b i 2c) implementats i verificats** · Waves 1–17 desplegades a `origin/pre` (`c4d9390`) · **100% d'i18n (`CA`/`ES`/`EN`) completat a `frontend-pre`** (43/43 pàgines + 13/13 components UI, lazy-load `index` **397.06 kB**) · **ESLint `frontend-pre` 100% net i forçat al CI** (**0 errors, 0 warnings**, `0` `eslint-disable`) · **0 `window.confirm`/`alert`** (`DialogProvider`) · **`Navbar.tsx` descomposat** (`1.301 → 464 LOC`) · **`FinanceAdminPage.tsx` totalment descomposat** (`7.603 → 1.990 LOC`, **−73.8%**) · **`BankReconciliationTab.tsx` descomposat + TanStack Query** (`1.936 → 807 LOC`, **−58.3%**) · **`AcademiaManagerPage.tsx` descomposat + TanStack Query** (`1.681 → 456 LOC`, **−72.9%**) · **Backend `ARCH-01` tancat** (`pgx/v5`, `jobs.WorkerPool`, `store.Store` en 10 interfícies) · Resta adopció addicional de `useQuery`/`useMutation`, `<label htmlFor>`, Bloc 4 (`slog`/`/metrics`, deploy/backups) i accions manuals d'operador.
 
 ---
 
@@ -29,7 +29,8 @@
 | **Wave 15** | **Bloc 3 — Etapa 1 (`ARCH-01` + `FE-07`):** `golang-migrate` amb `database/pgx/v5` (retirat `lib/pq`), `jobs.WorkerPool` acotat + drenatge a shutdown (substituïdes 19 goroutines crues a `handlers/`), `store.Store` dividit en 10 interfícies de domini (`SystemLogsHandler`/`StatisticsHandler`/`ClubCarpoolHandler` acotats) i `DialogProvider` accessible (eliminats els 37 `window.confirm`/`alert` a 17 fitxers + 3 tests RTL) | **P2** | ✅ Implementat i verificat |
 | **Wave 16** | **Bloc 3 — Etapa 2a (Descomposició `Navbar` + 6 pestanyes `FinanceAdminPage`):** configuració declarativa `src/config/navigation.ts` (+ 5 tests), `Navbar.tsx` reduït **1.301 → 464 LOC** (`index` **418.56 → 396.54 kB**), `getQuickDatePresetRange` a `financeUtils.ts` (+ 4 tests) i extracció de 6 pestanyes (`graella`, `resum`, `tresoreria`, `vendes`, `compres`, `despeses`) sota `src/features/finances/tabs/` (**7.603 → 5.901 LOC**) | **P2** | ✅ Implementat i verificat |
 | **Wave 17** | **Bloc 3 — Etapa 2b (Descomposició completa de `FinanceAdminPage`):** tipus compartits `src/features/finances/types.ts`, extracció de `FinanceLiquidacioTab` + `FinanceConfigTab` (8 subpestanyes) i els **16 modals** en 3 mòduls (`FinanceOperationsModals`, `FinanceMastersModals`, `FinanceWorkflowModals`); `FinanceAdminPage.tsx` reduït **5.901 → 1.990 LOC** (**−73.8%** acumulat des de `7.603 LOC`) | **P2** | ✅ Implementat i verificat |
-| **Backlog** | Descomposició de `BankReconciliationTab.tsx` i `AcademiaManagerPage.tsx`, adopció progressiva de `useQuery`/`useMutation`, `<label htmlFor>`, `slog` + `/metrics`, deploy per `sha-<short>` / backups xifrats i jubilació futura de `frontend/` (Vue) | **P2 / P3** | 📋 Pendent incremental |
+| **Wave 18** | **Bloc 3 — Etapa 2c (Descomposició `BankReconciliationTab` + `AcademiaManagerPage` + TanStack Query):** factory `src/lib/queryKeys.ts` (+ 3 tests), `reconciliationUtils.ts` (+ 4 tests), modals extrets de conciliació i acadèmia, adopció real de `useQuery`/`useMutation` + `invalidateQueries`; `BankReconciliationTab.tsx` **1.936 → 807 LOC** (**−58.3%**) i `AcademiaManagerPage.tsx` **1.681 → 456 LOC** (**−72.9%**) | **P2** | ✅ Implementat i verificat (local) |
+| **Backlog** | Adopció addicional de `useQuery`/`useMutation` a altres mòduls, `<label htmlFor>`, `slog` + `/metrics`, deploy per `sha-<short>` / backups xifrats i jubilació futura de `frontend/` (Vue) | **P2 / P3** | 📋 Pendent incremental |
 
 ---
 
@@ -531,7 +532,22 @@ Executar fora d'aquest sandbox abans del proper desplegament a producció:
 
 ---
 
-## 7. Matriu de Verificació Actualitzada (Wave 17)
+### 6.17 Wave 18 — Bloc 3, Etapa 2c (`queryKeys.ts` + Descomposició `BankReconciliationTab` i `AcademiaManagerPage` + TanStack Query)
+* **Base de TanStack Query:**
+  * Creat [queryKeys.ts](file:///Users/eric.zapater/Developer/trainee/frontend-pre/src/lib/queryKeys.ts) (`18` LOC) amb claus jeràrquiques per `finances` (`all`, `reconciliation()`, `reconciliationAlies()`, `masters()`, `factures()`, `compres()`, `despeses()`) i `academia` (`all`, `manager()`, `catalog()`, `lesson(id)`, `analytics(id)`).
+  * Creat [queryKeys.test.ts](file:///Users/eric.zapater/Developer/trainee/frontend-pre/src/lib/queryKeys.test.ts) (`29` LOC, **3 tests**).
+* **`BankReconciliationTab.tsx` (`1.936 → 807 LOC`, −1.129 LOC / −58.3%):**
+  * Creat [reconciliationUtils.ts](file:///Users/eric.zapater/Developer/trainee/frontend-pre/src/features/finances/reconciliation/reconciliationUtils.ts) (`21` LOC) amb `guessCleanPersonName` i [reconciliationUtils.test.ts](file:///Users/eric.zapater/Developer/trainee/frontend-pre/src/features/finances/reconciliation/reconciliationUtils.test.ts) (`33` LOC, **4 tests**).
+  * Extrets [ReconciliationAliesModal.tsx](file:///Users/eric.zapater/Developer/trainee/frontend-pre/src/features/finances/reconciliation/ReconciliationAliesModal.tsx) (`90` LOC) i [ReconciliationActionModal.tsx](file:///Users/eric.zapater/Developer/trainee/frontend-pre/src/features/finances/reconciliation/ReconciliationActionModal.tsx) (`1.275` LOC — muntat amb `key={modalContext.mov.id}`, estat inicial síncron sense `useEffect`, i `useMutation` per `conciliarMovimentBancari`).
+  * Refactoritzat [BankReconciliationTab.tsx](file:///Users/eric.zapater/Developer/trainee/frontend-pre/src/components/BankReconciliationTab.tsx) (`807` LOC): `loadAll`/`useEffect` substituït per `useQuery` (`queryKeys.finances.reconciliation()` i `queryKeys.finances.reconciliationAlies()`), i `useMutation` + `invalidateQueries` per importació CSV, conciliació batch de verds, confirmació ràpida, ignorar/reactivar, desfer i esborrar àlies. Banner inline d'error amb botó de reintent.
+* **`AcademiaManagerPage.tsx` (`1.681 → 456 LOC`, −1.225 LOC / −72.9%):**
+  * Extrets [AcademiaCategoriesModal.tsx](file:///Users/eric.zapater/Developer/trainee/frontend-pre/src/features/academia/AcademiaCategoriesModal.tsx) (`123` LOC — `useMutation` per crear/esborrar categories invalidant `queryKeys.academia.all`), [AcademiaAnalyticsModal.tsx](file:///Users/eric.zapater/Developer/trainee/frontend-pre/src/features/academia/AcademiaAnalyticsModal.tsx) (`268` LOC — `useQuery` amb `queryKeys.academia.analytics(lessonId)`, `analyticsTab`/`analyticsSearch` localitzats i estat d'error inline) i [AcademiaLessonEditorModal.tsx](file:///Users/eric.zapater/Developer/trainee/frontend-pre/src/features/academia/AcademiaLessonEditorModal.tsx) (`892` LOC — muntat amb `key={id | 'new'}`, `useMutation` per crear categoria inline i desar lliçó invalidant `queryKeys.academia.all`).
+  * Refactoritzat [AcademiaManagerPage.tsx](file:///Users/eric.zapater/Developer/trainee/frontend-pre/src/pages/AcademiaManagerPage.tsx) (`456` LOC): `useQuery({ queryKey: queryKeys.academia.manager(), enabled: hasAcademiaEditAccess })` + `useMutation` per esborrar lliçó i regenerar `magic_token`. Preservada l'obertura automàtica `?new=1` i `?edit=UUID`.
+* **Nota de desplegament:** les Waves 1–17 s'han desplegat prèviament a `origin/pre` (`c4d9390`). La Wave 18 queda **local i verificada** pendent que validis PRE abans de fer-ne push.
+
+---
+
+## 7. Matriu de Verificació Actualitzada (Wave 18)
 
 | Comprovació | Comanda | Resultat verificat |
 |---|---|---|
@@ -545,13 +561,13 @@ Executar fora d'aquest sandbox abans del proper desplegament a producció:
 | Auditoria SQL `::text = ANY` i `TO_CHAR` *(Wave 12)* | `grep -rn "::text = ANY"` / `grep -rn "TO_CHAR([^)]*'YYYY-MM')"` | ✅ **0 `::text = ANY`**; **0 `WHERE TO_CHAR(..., 'YYYY-MM')` s/ paràmetre** |
 | Auditoria `rows.Err()` a `internal/store/` *(Wave 4)* | Script Python sobre tots els `for <var>.Next()` | ✅ **0 bucles sense `rows.Err()`** |
 | Auditoria `window.confirm` / `alert` *(Wave 15)* | `grep -rn -E "\b(window\.)?(confirm\|alert)\(" frontend-pre/src/ --exclude="*.test.*"` | ✅ **0 coincidències** |
-| ESLint estricte `frontend-pre` *(Wave 17 — CI)* | `npm --prefix frontend-pre run lint -- --max-warnings=0` | ✅ Exit `0` — **0 errors, 0 warnings** |
-| Auditoria `eslint-disable` `frontend-pre` *(Wave 17)* | `rg -n "eslint-disable" frontend-pre/src` | ✅ **0 coincidències** |
-| Frontend PRE unit tests *(Wave 17)* | `npm --prefix frontend-pre run test` | ✅ **7/7 fitxers, 25/25 tests PASS** (`vitest run`, `1.14s`) |
-| Frontend PRE typecheck & build *(Wave 17)* | `npm --prefix frontend-pre run build` | ✅ Exit `0`, **0 errors TS**, build `1.94s`, entry **`index` 396.54 kB (123.93 kB gz)**, `FinanceAdminPage` `328.56 kB (51.66 kB gz)` *(0 avisos >500 kB)* |
+| ESLint estricte `frontend-pre` *(Wave 18 — CI)* | `npm --prefix frontend-pre run lint -- --max-warnings=0` | ✅ Exit `0` — **0 errors, 0 warnings** |
+| Auditoria `eslint-disable` `frontend-pre` *(Wave 18)* | `rg -n "eslint-disable" frontend-pre/src` | ✅ **0 coincidències** |
+| Frontend PRE unit tests *(Wave 18)* | `npm --prefix frontend-pre run test` | ✅ **9/9 fitxers, 32/32 tests PASS** (`vitest run`, `1.12s`) |
+| Frontend PRE typecheck & build *(Wave 18)* | `npm --prefix frontend-pre run build` | ✅ Exit `0`, **0 errors TS**, build `1.98s`, entry **`index` 397.06 kB (124.12 kB gz)**, `FinanceAdminPage` `331.26 kB (52.31 kB gz)`, `AcademiaManagerPage` `48.20 kB (10.67 kB gz)` *(0 avisos >500 kB)* |
 
 ### Pendent fora d'aquesta sessió (No bloquejant)
-* Descomposició restant (Wave 18+): `BankReconciliationTab.tsx` i `AcademiaManagerPage.tsx`.
-* Adopció progressiva de `useQuery`/`useMutation` i associació `htmlFor`/`id` als `<label>` pendents.
+* Validació a PRE del commit `c4d9390` (Waves 1–17) i posterior push de Wave 18.
+* Adopció progressiva de `useQuery`/`useMutation` a altres mòduls i associació `htmlFor`/`id` als `<label>` pendents.
 * Bloc 4 (P2/P3): `log/slog` + `/metrics`, deploy per `sha-<short>` + rollback automàtic, `USER` no-root a Docker, `resolver 127.0.0.11` a Nginx, backups xifrats i retirada futura de `frontend/` (Vue).
 * Nota menor `backend/go.mod`: un cop tinguis xarxa al host, pots executar `cd backend && go mod tidy` per promoure els 7 mòduls directes que encara estan marcats `// indirect`.

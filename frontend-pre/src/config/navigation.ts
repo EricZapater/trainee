@@ -73,7 +73,7 @@ export interface NavStandaloneLinkConfig {
 }
 
 export interface NavGroupConfig {
-  id: 'training' | 'club' | 'academia' | 'planning' | 'coach' | 'finances' | 'admin'
+  id: 'training' | 'club' | 'academia' | 'coach' | 'finances' | 'admin'
   labelKey: string
   mobileHeadingKey: string
   mobileHeadingClass: string
@@ -348,58 +348,6 @@ export const NAV_GROUPS: NavGroupConfig[] = [
     ]
   },
   {
-    id: 'planning',
-    labelKey: 'nav.planning',
-    mobileHeadingKey: 'nav.planningFull',
-    mobileHeadingClass: 'text-indigo-700',
-    icon: Layers,
-    iconClass: 'text-indigo-500',
-    desktopButtonActiveClass: 'bg-indigo-50 text-indigo-700 font-bold shadow-sm',
-    dropdownAlign: 'left',
-    dropdownWidthClass: 'w-64',
-    compactDescSpacing: true,
-    activePaths: ['/planning', '/competicions/entrenador', '/tests', '/weeks'],
-    visible: isCoachOrAdmin,
-    items: [
-      {
-        to: '/planning',
-        labelKey: 'nav.planningWeeks',
-        descKey: 'nav.planningWeeksDesc',
-        icon: Layers,
-        iconClass: 'text-indigo-500',
-        activeClass: INDIGO_ACTIVE,
-        mobileActiveClass: INDIGO_MOBILE_ACTIVE
-      },
-      {
-        to: '/competicions/entrenador',
-        labelKey: 'nav.athleteRaces',
-        descKey: 'nav.athleteRacesDesc',
-        icon: Trophy,
-        iconClass: 'text-rose-500',
-        activeClass: INDIGO_ACTIVE,
-        mobileActiveClass: INDIGO_MOBILE_ACTIVE
-      },
-      {
-        to: '/tests',
-        labelKey: 'nav.tests',
-        descKey: 'nav.testsDesc',
-        icon: ClipboardList,
-        iconClass: 'text-purple-600',
-        activeClass: INDIGO_ACTIVE,
-        mobileActiveClass: INDIGO_MOBILE_ACTIVE
-      },
-      {
-        to: '/weeks',
-        labelKey: 'nav.weeksManager',
-        descKey: 'nav.weeksManagerDesc',
-        icon: Clock,
-        iconClass: 'text-slate-500',
-        activeClass: INDIGO_ACTIVE,
-        mobileActiveClass: INDIGO_MOBILE_ACTIVE
-      }
-    ]
-  },
-  {
     id: 'coach',
     labelKey: 'nav.coach',
     mobileHeadingKey: 'nav.coachFull',
@@ -408,9 +356,19 @@ export const NAV_GROUPS: NavGroupConfig[] = [
     iconClass: 'text-blue-500',
     desktopButtonActiveClass: 'bg-blue-50 text-blue-700 font-bold shadow-sm',
     dropdownAlign: 'left',
-    dropdownWidthClass: 'w-64',
+    dropdownWidthClass: 'w-72 max-h-[82vh] overflow-y-auto',
     compactDescSpacing: true,
-    activePaths: ['/dashboard', '/atletes', '/nutricio', '/entrenador/forms', '/forms'],
+    activePaths: [
+      '/dashboard',
+      '/atletes',
+      '/nutricio',
+      '/entrenador/forms',
+      '/forms',
+      '/planning',
+      '/competicions/entrenador',
+      '/tests',
+      '/weeks'
+    ],
     visible: isCoachOrAdmin,
     items: [
       {
@@ -448,7 +406,44 @@ export const NAV_GROUPS: NavGroupConfig[] = [
         iconClass: 'text-indigo-500',
         activeClass: BLUE_ACTIVE,
         mobileActiveClass: BLUE_MOBILE_ACTIVE,
-        matchPaths: ['/entrenador/forms', '/forms']
+        matchPaths: ['/entrenador/forms', '/forms'],
+        dividerAfter: true
+      },
+      {
+        to: '/planning',
+        labelKey: 'nav.planningWeeks',
+        descKey: 'nav.planningWeeksDesc',
+        icon: Layers,
+        iconClass: 'text-indigo-500',
+        activeClass: BLUE_ACTIVE,
+        mobileActiveClass: BLUE_MOBILE_ACTIVE
+      },
+      {
+        to: '/competicions/entrenador',
+        labelKey: 'nav.athleteRaces',
+        descKey: 'nav.athleteRacesDesc',
+        icon: Trophy,
+        iconClass: 'text-rose-500',
+        activeClass: BLUE_ACTIVE,
+        mobileActiveClass: BLUE_MOBILE_ACTIVE
+      },
+      {
+        to: '/tests',
+        labelKey: 'nav.tests',
+        descKey: 'nav.testsDesc',
+        icon: ClipboardList,
+        iconClass: 'text-purple-600',
+        activeClass: BLUE_ACTIVE,
+        mobileActiveClass: BLUE_MOBILE_ACTIVE
+      },
+      {
+        to: '/weeks',
+        labelKey: 'nav.weeksManager',
+        descKey: 'nav.weeksManagerDesc',
+        icon: Clock,
+        iconClass: 'text-slate-500',
+        activeClass: BLUE_ACTIVE,
+        mobileActiveClass: BLUE_MOBILE_ACTIVE
       }
     ]
   },
