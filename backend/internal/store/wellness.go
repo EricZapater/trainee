@@ -13,12 +13,7 @@ import (
 	"trainee-backend/internal/models"
 )
 
-func (s *PostgresStore) SubmitWellness(ctx context.Context, atletaID string, req models.SubmitWellnessRequest) error {
-	// Índex Hooper de 4 ítems (Fatiga, Son invertit, Estrès, Humor invertit): rang 4..20 (sense agulletes ni molèsties)
-	score := req.Fatiga + (6 - req.SonQualitat) + req.Estres + (6 - req.Humor)
-	zonesJSON := []byte("[]")
-
-	query := `
+const submitWellnessQuery = `
 		INSERT INTO weekly_submissions (
 			atleta_id, week_start,
 			wellness_fatiga, wellness_son_qualitat, wellness_dolor_muscular,
@@ -27,14 +22,14 @@ func (s *PostgresStore) SubmitWellness(ctx context.Context, atletaID string, req
 			updated_at
 		) VALUES (
 			$1, $2::date,
-			$3, $4, 0, $5, $6, $7, $8, $9, $10, now(),
+			$3, $4, NULL, $5, $6, $7, $8, $9, $10, now(),
 			now()
 		)
 		ON CONFLICT (atleta_id, week_start)
 		DO UPDATE SET
 			wellness_fatiga = EXCLUDED.wellness_fatiga,
 			wellness_son_qualitat = EXCLUDED.wellness_son_qualitat,
-			wellness_dolor_muscular = 0,
+			wellness_dolor_muscular = NULL,
 			wellness_estres = EXCLUDED.wellness_estres,
 			wellness_humor = EXCLUDED.wellness_humor,
 			wellness_rpe_setmanal = EXCLUDED.wellness_rpe_setmanal,
@@ -45,7 +40,48 @@ func (s *PostgresStore) SubmitWellness(ctx context.Context, atletaID string, req
 			updated_at = now()
 	`
 
-	_, err := s.pool.Exec(ctx, query,
+// Índex Hooper de 4 ítems (Fatiga, Son invertit, Estrès, Humor invertit): rang 4..20 (sense agulletes ni molèsties).
+func calculateHooperScore(fatiga, sonQualitat, estres, humor int) int {
+	return fatiga + (6 - sonQualitat) + estres + (6 - humor)
+}
+
+func derefInt(p *int) int {
+	if p == nil {
+		return 0
+	}
+	return *p
+}
+
+func buildWellnessData(f, sq, dm, e, h, rpe *int, zonesJSON []byte, notes string) *models.WellnessData {
+	if f == nil {
+		return nil
+	}
+
+	zones := []string{}
+	if len(zonesJSON) > 0 {
+		_ = json.Unmarshal(zonesJSON, &zones)
+		if zones == nil {
+			zones = []string{}
+		}
+	}
+
+	return &models.WellnessData{
+		Fatiga:        derefInt(f),
+		SonQualitat:   derefInt(sq),
+		DolorMuscular: derefInt(dm),
+		Estres:        derefInt(e),
+		Humor:         derefInt(h),
+		RPESetmanal:   derefInt(rpe),
+		ZonesDolor:    zones,
+		Notes:         notes,
+	}
+}
+
+func (s *PostgresStore) SubmitWellness(ctx context.Context, atletaID string, req models.SubmitWellnessRequest) error {
+	score := calculateHooperScore(req.Fatiga, req.SonQualitat, req.Estres, req.Humor)
+	zonesJSON := []byte("[]")
+
+	_, err := s.pool.Exec(ctx, submitWellnessQuery,
 		atletaID, req.WeekStart,
 		req.Fatiga, req.SonQualitat,
 		req.Estres, req.Humor, req.RPESetmanal,
@@ -62,12 +98,12 @@ func (s *PostgresStore) GetWellnessByAtletaAndWeek(ctx context.Context, atletaID
 		FROM weekly_submissions
 		WHERE atleta_id = $1 AND week_start = $2::date
 	`
-	var w models.WellnessData
 	var zonesJSON []byte
+	var notes string
 	var f, sq, dm, e, h, rpe *int
 
 	err := s.pool.QueryRow(ctx, query, atletaID, weekStart).Scan(
-		&f, &sq, &dm, &e, &h, &rpe, &zonesJSON, &w.Notes,
+		&f, &sq, &dm, &e, &h, &rpe, &zonesJSON, &notes,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -76,19 +112,7 @@ func (s *PostgresStore) GetWellnessByAtletaAndWeek(ctx context.Context, atletaID
 		return nil, err
 	}
 
-	if f == nil {
-		return nil, nil
-	}
-
-	w.Fatiga = *f
-	w.SonQualitat = *sq
-	w.DolorMuscular = *dm
-	w.Estres = *e
-	w.Humor = *h
-	w.RPESetmanal = *rpe
-	_ = json.Unmarshal(zonesJSON, &w.ZonesDolor)
-
-	return &w, nil
+	return buildWellnessData(f, sq, dm, e, h, rpe, zonesJSON, notes), nil
 }
 
 func (s *PostgresStore) GetEntrenadorWellnessOverview(ctx context.Context, entrenadorID, weekStart string) (*models.EntrenadorWellnessOverviewResponse, error) {
