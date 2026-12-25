@@ -1,5 +1,8 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { Link, Navigate } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
+import { useDialog } from '../context/DialogContext'
+import { getApiErrorMessage } from '../utils/errors'
 import {
   Mountain,
   Plus,
@@ -50,18 +53,6 @@ import {
 import { getEntrenadorsList } from '../api/entrenador'
 import { useAuth } from '../context/AuthContext'
 
-const EMPTY_NIVELL = (ordre = 1): UpsertClubCampNivellInput => ({
-  nom: ordre === 1 ? 'Nivell Iniciació / Curta' : `Nivell ${ordre}`,
-  descripcio: '',
-  color_hex: ordre === 1 ? '#10b981' : ordre === 2 ? '#6366f1' : '#ea580c',
-  distancia_km: 15,
-  desnivell_positiu: 600,
-  gpx_r2_key: '',
-  gpx_url: '',
-  enllac_extern: '',
-  ordre
-})
-
 const formatEur = (v: number) => `${(v || 0).toFixed(2)} €`
 
 const calcReverseVat = (pvpInput: number, ivaPct: number, irpfPct = 0) => {
@@ -83,27 +74,28 @@ const getCampPvp = (c: ClubTrainingCamp) =>
     ? c.preu_final
     : Number((c.preu_base * (1 + (c.iva_percentatge ?? 21) / 100)).toFixed(2))
 
-const formatCampEstatLabel = (estat: string) => {
-  switch (estat) {
-    case 'oberta':
-    case 'obert':
-      return 'Obert'
-    case 'tancada':
-    case 'tancat':
-    case 'ple':
-      return 'Tancat / Ple'
-    case 'realitzada':
-    case 'realitzat':
-      return 'Realitzat'
-    case 'esborrany':
-      return 'Esborrany'
-    default:
-      return estat
-  }
-}
-
 export const ClubTrainingCampsManagerPage: React.FC = () => {
+  const { t } = useTranslation()
+  const { confirm, alert: showAlert } = useDialog()
   const { isEntrenador, isAdmin } = useAuth()
+
+  const buildEmptyNivell = (ordre = 1): UpsertClubCampNivellInput => ({
+    nom: ordre === 1 ? t('clubCampsManager.defaultLevelShort') : t('clubCampsManager.defaultLevelN', { num: ordre }),
+    descripcio: '',
+    color_hex: ordre === 1 ? '#10b981' : ordre === 2 ? '#6366f1' : '#ea580c',
+    distancia_km: 15,
+    desnivell_positiu: 600,
+    gpx_r2_key: '',
+    gpx_url: '',
+    enllac_extern: '',
+    ordre
+  })
+
+  const formatCampEstatLabel = (st: string) =>
+    t(`clubCampsManager.status.${st}`, { defaultValue: st })
+
+  const formatInvoiceStatus = (st?: string) =>
+    st ? t(`clubCampsManager.invoiceStatus.${st.toLowerCase()}`, { defaultValue: st }) : ''
 
   const [camps, setCamps] = useState<ClubTrainingCamp[]>([])
   const [articles, setArticles] = useState<FinArticle[]>([])
@@ -136,7 +128,7 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
   const [unitatNegociId, setUnitatNegociId] = useState('')
   const [preuFinal, setPreuFinal] = useState('0')
   const [ivaPercentatge, setIvaPercentatge] = useState('21')
-  const [nivells, setNivells] = useState<UpsertClubCampNivellInput[]>([EMPTY_NIVELL(1)])
+  const [nivells, setNivells] = useState<UpsertClubCampNivellInput[]>(() => [buildEmptyNivell(1)])
   const [entrenadors, setEntrenadors] = useState<UpsertClubCampEntrenadorInput[]>([])
 
   // Modal Estudi Econòmic (P&L)
@@ -179,8 +171,13 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
   }, [])
 
   useEffect(() => {
-    if (isEntrenador || isAdmin) {
-      void loadAll()
+    if (!isEntrenador && !isAdmin) return
+    let cancelled = false
+    void Promise.resolve().then(() => {
+      if (!cancelled) return loadAll()
+    })
+    return () => {
+      cancelled = true
     }
   }, [isEntrenador, isAdmin, loadAll])
 
@@ -207,7 +204,10 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
     setUnitatNegociId(defaultUnit?.id || '')
     setPreuFinal('0')
     setIvaPercentatge('21')
-    setNivells([EMPTY_NIVELL(1), { ...EMPTY_NIVELL(2), nom: 'Nivell Mitjà / Llarg', distancia_km: 28, desnivell_positiu: 1400 }])
+    setNivells([
+      buildEmptyNivell(1),
+      { ...buildEmptyNivell(2), nom: t('clubCampsManager.defaultLevelLong'), distancia_km: 28, desnivell_positiu: 1400 }
+    ])
     setEntrenadors([])
     setEditorError('')
     setShowEditor(true)
@@ -244,7 +244,7 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
             enllac_extern: n.enllac_extern || '',
             ordre: n.ordre || idx + 1
           }))
-        : [EMPTY_NIVELL(1)]
+        : [buildEmptyNivell(1)]
     )
     setEntrenadors(
       (c.entrenadors || []).map(e => ({
@@ -266,8 +266,8 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
       const res = await uploadClubGestioAssetR2(file, 'club/camps/portades')
       setPortadaR2Key(res.r2_key)
       setPortadaUrl(res.url)
-    } catch (err: any) {
-      setEditorError(err.response?.data?.error || 'Error pujant la imatge de portada.')
+    } catch (err: unknown) {
+      setEditorError(getApiErrorMessage(err, t('clubCampsManager.coverUploadError')))
     } finally {
       setUploadingPortada(false)
     }
@@ -283,8 +283,8 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
       setNivells(prev =>
         prev.map((n, i) => (i === idx ? { ...n, gpx_r2_key: res.r2_key, gpx_url: res.url } : n))
       )
-    } catch (err: any) {
-      setEditorError(err.response?.data?.error || 'Error pujant el fitxer GPX.')
+    } catch (err: unknown) {
+      setEditorError(getApiErrorMessage(err, t('clubCampsManager.gpxUploadError')))
     } finally {
       setUploadingGpxIdx(null)
     }
@@ -296,7 +296,7 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
     e.preventDefault()
     setEditorError('')
     if (totalCoachPct > 100.01) {
-      setEditorError('La suma de percentatges dels entrenadors no pot superar el 100%.')
+      setEditorError(t('clubCampsManager.coachPctLimitError'))
       return
     }
     const cleanNivells = nivells
@@ -345,20 +345,20 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
       }
       setShowEditor(false)
       await loadAll()
-    } catch (err: any) {
-      setEditorError(err.response?.data?.error || 'No s’ha pogut desar el Training Camp.')
+    } catch (err: unknown) {
+      setEditorError(getApiErrorMessage(err, t('clubCampsManager.saveCampError')))
     } finally {
       setSaving(false)
     }
   }
 
   const handleDeleteCamp = async (c: ClubTrainingCamp) => {
-    if (!window.confirm(`Vols eliminar el Training Camp "${c.titol}" i el seu àlbum?`)) return
+    if (!(await confirm({ message: t('clubCampsManager.confirmDeleteCamp', { title: c.titol }), variant: 'danger' }))) return
     try {
       await deleteClubCamp(c.id)
       await loadAll()
-    } catch (err: any) {
-      alert(err.response?.data?.error || 'Error eliminant el Training Camp.')
+    } catch (err: unknown) {
+      await showAlert(getApiErrorMessage(err, t('clubCampsManager.deleteCampError')))
     }
   }
 
@@ -370,8 +370,8 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
     try {
       const data = await getClubCampEstudi(campId)
       setEstudi(data)
-    } catch (err: any) {
-      alert(err.response?.data?.error || 'No s’ha pogut carregar l’estudi econòmic.')
+    } catch (err: unknown) {
+      await showAlert(getApiErrorMessage(err, t('clubCampsManager.loadStudyError')))
     } finally {
       setLoadingEstudi(false)
     }
@@ -384,8 +384,8 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
       await facturarClubCampInscripcio(estudi.camp.id, inscripcioId, { emetre_directe: emetreDirecte })
       const updated = await getClubCampEstudi(estudi.camp.id)
       setEstudi(updated)
-    } catch (err: any) {
-      alert(err.response?.data?.error || 'Error generant la factura.')
+    } catch (err: unknown) {
+      await showAlert(getApiErrorMessage(err, t('clubCampsManager.invoiceError')))
     } finally {
       setFacturantId(null)
     }
@@ -416,8 +416,8 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
       setCompraImportAmbIva('')
       const updated = await getClubCampEstudi(estudi.camp.id)
       setEstudi(updated)
-    } catch (err: any) {
-      alert(err.response?.data?.error || 'Error desant la compra.')
+    } catch (err: unknown) {
+      await showAlert(getApiErrorMessage(err, t('clubCampsManager.saveExpenseError')))
     } finally {
       setSavingCompra(false)
     }
@@ -425,13 +425,13 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
 
   const handleUnlinkCompra = async (compraId: string) => {
     if (!estudi) return
-    if (!window.confirm('Vols desvincular aquesta compra del Training Camp? (La factura continuarà existint a Finances)')) return
+    if (!(await confirm({ message: t('clubCampsManager.confirmUnlinkExpense'), variant: 'warning' }))) return
     try {
       await unlinkClubCampCompra(estudi.camp.id, compraId)
       const updated = await getClubCampEstudi(estudi.camp.id)
       setEstudi(updated)
-    } catch (err: any) {
-      alert(err.response?.data?.error || 'Error desvinculant la compra.')
+    } catch (err: unknown) {
+      await showAlert(getApiErrorMessage(err, t('clubCampsManager.unlinkExpenseError')))
     }
   }
 
@@ -450,14 +450,14 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
             to="/club/camps"
             className="inline-flex items-center gap-1.5 text-xs font-extrabold text-text-secondary hover:text-text-primary"
           >
-            <ArrowLeft className="w-4 h-4" /> Veure Training Camps del Club
+            <ArrowLeft className="w-4 h-4" /> {t('clubCampsManager.backToCamps')}
           </Link>
           <h1 className="text-2xl sm:text-3xl font-black text-text-primary tracking-tight flex items-center gap-2">
             <Mountain className="w-7 h-7 text-indigo-600" />
-            <span>Gestió de Training Camps i Estudis Econòmics</span>
+            <span>{t('clubCampsManager.title')}</span>
           </h1>
           <p className="text-xs sm:text-sm text-text-secondary">
-            Configura camps com a projectes complets: nivells amb GPX, formulari mèdic automàtic, article de venda, facturació, compres i liquidació per percentatges d’entrenadors.
+            {t('clubCampsManager.subtitle')}
           </p>
         </div>
 
@@ -466,7 +466,7 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
           onClick={openCreateModal}
           className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black inline-flex items-center gap-2 shadow-sm transition shrink-0"
         >
-          <Plus className="w-4 h-4" /> Nou Training Camp
+          <Plus className="w-4 h-4" /> {t('clubCampsManager.newCampBtn')}
         </button>
       </div>
 
@@ -474,14 +474,14 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
       {loading ? (
         <div className="glass-card p-12 flex items-center justify-center gap-3 text-text-muted">
           <Loader2 className="w-6 h-6 animate-spin text-indigo-600" />
-          <span className="text-sm font-bold">Carregant training camps...</span>
+          <span className="text-sm font-bold">{t('clubCampsManager.loading')}</span>
         </div>
       ) : camps.length === 0 ? (
         <div className="glass-card p-12 text-center space-y-3">
           <Mountain className="w-10 h-10 text-text-muted mx-auto opacity-40" />
-          <div className="text-base font-black text-text-primary">Encara no hi ha cap Training Camp creat</div>
+          <div className="text-base font-black text-text-primary">{t('clubCampsManager.emptyTitle')}</div>
           <p className="text-xs text-text-secondary">
-            Crea el primer training camp per generar automàticament el formulari mèdic i vincular vendes, despeses i liquidacions.
+            {t('clubCampsManager.emptySubtitle')}
           </p>
         </div>
       ) : (
@@ -511,7 +511,7 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                   </h2>
                   {getCampPvp(c) > 0 && (
                     <span className="px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-black">
-                      {formatEur(getCampPvp(c))} (IVA incl.)
+                      {formatEur(getCampPvp(c))} {t('clubCampsManager.vatInclShort')}
                     </span>
                   )}
                 </div>
@@ -522,12 +522,17 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                   </span>
                   {c.ubicacio && <span>· {c.ubicacio}</span>}
                   <span className="inline-flex items-center gap-1 font-bold text-indigo-700">
-                    <Users className="w-3.5 h-3.5" /> {c.total_inscrits} inscrits ({c.inscrits_interns}T / {c.inscrits_externs}E)
+                    <Users className="w-3.5 h-3.5" />{' '}
+                    {t('clubCampsManager.statsRegistered', {
+                      total: c.total_inscrits,
+                      interns: c.inscrits_interns,
+                      externs: c.inscrits_externs
+                    })}
                   </span>
                   <span className="inline-flex items-center gap-1">
-                    <Layers className="w-3.5 h-3.5" /> {c.nivells?.length || 0} nivells
+                    <Layers className="w-3.5 h-3.5" /> {t('clubCampsManager.statsLevels', { count: c.nivells?.length || 0 })}
                   </span>
-                  {c.article_nom && <span>· Art: {c.article_nom}</span>}
+                  {c.article_nom && <span>{t('clubCampsManager.articlePrefix', { name: c.article_nom })}</span>}
                 </div>
 
                 {c.entrenadors && c.entrenadors.length > 0 && (
@@ -550,15 +555,15 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                   onClick={() => openEstudiModal(c.id)}
                   className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black inline-flex items-center gap-1.5 shadow-sm transition"
                 >
-                  <BarChart3 className="w-3.5 h-3.5" /> Estudi i Facturació
+                  <BarChart3 className="w-3.5 h-3.5" /> {t('clubCampsManager.studyBtn')}
                 </button>
                 {c.form_id && (
                   <Link
                     to={`/forms/${c.form_id}/edit`}
                     className="px-3 py-2 rounded-xl border border-border bg-bg-surface hover:bg-bg-hover text-xs font-extrabold inline-flex items-center gap-1.5"
-                    title="Editar formulari mèdic i d'autoritzacions associat"
+                    title={t('clubCampsManager.formTitle')}
                   >
-                    <FileText className="w-3.5 h-3.5 text-indigo-600" /> Formulari
+                    <FileText className="w-3.5 h-3.5 text-indigo-600" /> {t('clubCampsManager.formBtn')}
                   </Link>
                 )}
                 <button
@@ -567,26 +572,27 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                   className="px-3 py-2 rounded-xl border border-border bg-bg-surface hover:bg-bg-hover text-xs font-extrabold inline-flex items-center gap-1.5"
                 >
                   {copiedId === c.id ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Link2 className="w-3.5 h-3.5" />}
-                  <span>Enllaç</span>
+                  <span>{t('clubCampsManager.linkBtn')}</span>
                 </button>
                 <Link
                   to={`/club/camps/${c.id}`}
                   className="px-3 py-2 rounded-xl border border-border bg-bg-surface hover:bg-bg-hover text-xs font-extrabold inline-flex items-center gap-1.5"
                 >
-                  <Eye className="w-3.5 h-3.5" /> Obrir
+                  <Eye className="w-3.5 h-3.5" /> {t('clubCampsManager.openBtn')}
                 </Link>
                 <button
                   type="button"
                   onClick={() => openEditModal(c)}
                   className="px-3 py-2 rounded-xl border border-border bg-bg-surface hover:bg-bg-hover text-xs font-extrabold inline-flex items-center gap-1.5"
                 >
-                  <Pencil className="w-3.5 h-3.5" /> Editar
+                  <Pencil className="w-3.5 h-3.5" /> {t('clubCampsManager.editBtn')}
                 </button>
                 <button
                   type="button"
                   onClick={() => handleDeleteCamp(c)}
                   className="p-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700"
-                  title="Eliminar Training Camp"
+                  title={t('clubCampsManager.deleteTitle')}
+                  aria-label={t('clubCampsManager.deleteTitle')}
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>
@@ -604,11 +610,12 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
           <div className="bg-white border border-slate-200 rounded-3xl w-full max-w-4xl shadow-2xl overflow-hidden my-4">
             <div className="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
               <h2 className="text-lg font-black text-text-primary">
-                {editingId ? 'Editar Training Camp' : 'Nou Training Camp (amb formulari mèdic automàtic)'}
+                {editingId ? t('clubCampsManager.editorEditTitle') : t('clubCampsManager.editorNewTitle')}
               </h2>
               <button
                 type="button"
                 onClick={() => setShowEditor(false)}
+                aria-label={t('common.close')}
                 className="p-2 rounded-xl hover:bg-bg-hover"
               >
                 <X className="w-5 h-5" />
@@ -625,18 +632,18 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
               {/* Dades Bàsiques */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-black mb-1">Títol del Training Camp *</label>
+                  <label className="block text-xs font-black mb-1">{t('clubCampsManager.fieldTitle')}</label>
                   <input
                     type="text"
                     required
                     value={titol}
                     onChange={e => setTitol(e.target.value)}
-                    placeholder="Ex: Training Camp Pirineus Setmana Santa 2026"
+                    placeholder={t('clubCampsManager.fieldTitlePlaceholder')}
                     className="w-full bg-bg-surface border border-border rounded-xl px-3 py-2 text-xs font-bold"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-black mb-1">Data inici *</label>
+                  <label className="block text-xs font-black mb-1">{t('clubCampsManager.fieldStartDate')}</label>
                   <input
                     type="date"
                     required
@@ -646,7 +653,7 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-black mb-1">Data fi *</label>
+                  <label className="block text-xs font-black mb-1">{t('clubCampsManager.fieldEndDate')}</label>
                   <input
                     type="date"
                     required
@@ -656,7 +663,7 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-black mb-1">Esport</label>
+                  <label className="block text-xs font-black mb-1">{t('clubCampsManager.fieldSport')}</label>
                   <input
                     type="text"
                     value={esport}
@@ -665,30 +672,30 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-black mb-1">Estat *</label>
+                  <label className="block text-xs font-black mb-1">{t('clubCampsManager.fieldStatus')}</label>
                   <select
                     value={estat}
                     onChange={e => setEstat(e.target.value)}
                     className="w-full bg-bg-surface border border-border rounded-xl px-3 py-2 text-xs font-bold"
                   >
-                    <option value="esborrany">Esborrany (no visible per trainees)</option>
-                    <option value="oberta">Obert (inscripcions actives)</option>
-                    <option value="tancada">Tancat / Ple (inscripcions tancades)</option>
-                    <option value="realitzada">Realitzat (àlbum històric)</option>
+                    <option value="esborrany">{t('clubCampsManager.statusOptions.esborrany')}</option>
+                    <option value="oberta">{t('clubCampsManager.statusOptions.oberta')}</option>
+                    <option value="tancada">{t('clubCampsManager.statusOptions.tancada')}</option>
+                    <option value="realitzada">{t('clubCampsManager.statusOptions.realitzada')}</option>
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-black mb-1">Ubicació</label>
+                  <label className="block text-xs font-black mb-1">{t('clubCampsManager.fieldLocation')}</label>
                   <input
                     type="text"
                     value={ubicacio}
                     onChange={e => setUbicacio(e.target.value)}
-                    placeholder="Ex: Camprodon / Vall de Núria"
+                    placeholder={t('clubCampsManager.fieldLocationPlaceholder')}
                     className="w-full bg-bg-surface border border-border rounded-xl px-3 py-2 text-xs"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-black mb-1">Límit de places (buit = il·limitat)</label>
+                  <label className="block text-xs font-black mb-1">{t('clubCampsManager.fieldLimit')}</label>
                   <input
                     type="number"
                     min="1"
@@ -698,7 +705,7 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                   />
                 </div>
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-black mb-1">Enllaç Google Maps</label>
+                  <label className="block text-xs font-black mb-1">{t('clubCampsManager.fieldMapsUrl')}</label>
                   <input
                     type="text"
                     value={googleMapsUrl}
@@ -708,7 +715,7 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                   />
                 </div>
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-black mb-1">Descripció i programa (suporta Markdown)</label>
+                  <label className="block text-xs font-black mb-1">{t('clubCampsManager.fieldDescription')}</label>
                   <textarea
                     rows={4}
                     value={descripcio}
@@ -720,11 +727,11 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                 <div className="sm:col-span-2 flex flex-wrap items-center gap-3">
                   <label className="px-3.5 py-2 rounded-xl bg-bg-surface border border-border hover:bg-bg-hover text-xs font-extrabold inline-flex items-center gap-2 cursor-pointer">
                     {uploadingPortada ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
-                    <span>{portadaUrl ? 'Canviar imatge portada' : 'Pujar imatge de portada'}</span>
+                    <span>{portadaUrl ? t('clubCampsManager.changeCover') : t('clubCampsManager.uploadCover')}</span>
                     <input type="file" accept="image/*" onChange={handleUploadPortada} className="hidden" />
                   </label>
                   {portadaUrl && (
-                    <img src={portadaUrl} alt="Portada" className="h-12 w-20 object-cover rounded-lg border border-border" />
+                    <img src={portadaUrl} alt={t('clubCampsManager.coverAlt')} className="h-12 w-20 object-cover rounded-lg border border-border" />
                   )}
                 </div>
               </div>
@@ -732,11 +739,11 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
               {/* Vinculació Econòmica & Article */}
               <div className="p-4 rounded-2xl bg-slate-50/70 border border-slate-200 space-y-3">
                 <h3 className="text-xs font-black uppercase tracking-wider text-indigo-700">
-                  Facturació i Unitat de Negoci (Preus IVA inclòs)
+                  {t('clubCampsManager.billingSectionTitle')}
                 </h3>
                 <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                   <div className="sm:col-span-2">
-                    <label className="block text-[11px] font-bold mb-1">Article de venda (opcional)</label>
+                    <label className="block text-[11px] font-bold mb-1">{t('clubCampsManager.fieldArticle')}</label>
                     <select
                       value={articleId}
                       onChange={e => {
@@ -756,22 +763,22 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                       }}
                       className="w-full bg-white border border-border rounded-xl px-3 py-2 text-xs"
                     >
-                      <option value="">Creació automàtica d'article per camp</option>
+                      <option value="">{t('clubCampsManager.autoArticleOption')}</option>
                       {articles.map(a => (
                         <option key={a.id} value={a.id}>
-                          {a.nom} ({getArticlePvp(a).toFixed(2)} € IVA incl.)
+                          {t('clubCampsManager.articleVatOption', { name: a.nom, price: getArticlePvp(a).toFixed(2) })}
                         </option>
                       ))}
                     </select>
                   </div>
                   <div className="sm:col-span-2">
-                    <label className="block text-[11px] font-bold mb-1">Unitat de Negoci</label>
+                    <label className="block text-[11px] font-bold mb-1">{t('clubCampsManager.fieldBusinessUnit')}</label>
                     <select
                       value={unitatNegociId}
                       onChange={e => setUnitatNegociId(e.target.value)}
                       className="w-full bg-white border border-border rounded-xl px-3 py-2 text-xs"
                     >
-                      <option value="">Sense unitat específica</option>
+                      <option value="">{t('clubCampsManager.noBusinessUnit')}</option>
                       {unitats.map(u => (
                         <option key={u.id} value={u.id}>
                           {u.codi} — {u.nom}
@@ -780,7 +787,7 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                     </select>
                   </div>
                   <div className="sm:col-span-2">
-                    <label className="block text-[11px] font-bold text-emerald-800 mb-1">Preu inscripció (€ IVA inclòs)</label>
+                    <label className="block text-[11px] font-bold text-emerald-800 mb-1">{t('clubCampsManager.fieldPrice')}</label>
                     <input
                       type="number"
                       step="0.01"
@@ -791,7 +798,7 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                     />
                   </div>
                   <div className="sm:col-span-2">
-                    <label className="block text-[11px] font-bold mb-1">IVA aplicat (%)</label>
+                    <label className="block text-[11px] font-bold mb-1">{t('clubCampsManager.fieldVatPct')}</label>
                     <input
                       type="number"
                       step="0.5"
@@ -807,13 +814,13 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                   return (
                     <div className="px-3 py-2 rounded-xl bg-emerald-50/80 border border-emerald-200 text-[11px] flex flex-wrap items-center justify-between gap-2">
                       <span className="text-slate-600">
-                        Base imposable calculada: <strong className="text-slate-900">{formatEur(base)}</strong>
+                        {t('clubCampsManager.calcBaseLabel')} <strong className="text-slate-900">{formatEur(base)}</strong>
                       </span>
                       <span className="text-slate-600">
-                        IVA ({Number(ivaPercentatge) || 0}%): <strong className="text-slate-900">{formatEur(iva)}</strong>
+                        {t('clubCampsManager.calcVatLabel', { pct: Number(ivaPercentatge) || 0 })} <strong className="text-slate-900">{formatEur(iva)}</strong>
                       </span>
                       <span className="font-black text-emerald-800">
-                        PVP final: {formatEur(pvp)}
+                        {t('clubCampsManager.calcFinalLabel', { price: formatEur(pvp) })}
                       </span>
                     </div>
                   )
@@ -825,10 +832,10 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                 <div className="flex items-center justify-between gap-2">
                   <div>
                     <h3 className="text-xs font-black uppercase tracking-wider text-emerald-700 flex items-center gap-1.5">
-                      <Percent className="w-3.5 h-3.5" /> Entrenadors i Percentatge de Liquidació
+                      <Percent className="w-3.5 h-3.5" /> {t('clubCampsManager.coachesSectionTitle')}
                     </h3>
                     <p className="text-[11px] text-text-secondary">
-                      Ex: 60% i 40% sobre el benefici (vendes - compres) a la Liquidació d’Entrenadors. Suma actual: {totalCoachPct.toFixed(0)}%.
+                      {t('clubCampsManager.coachesSectionHelp', { pct: totalCoachPct.toFixed(0) })}
                     </p>
                   </div>
                   <button
@@ -841,7 +848,7 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                     }
                     className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-[11px] font-black inline-flex items-center gap-1"
                   >
-                    <Plus className="w-3.5 h-3.5" /> Afegir entrenador
+                    <Plus className="w-3.5 h-3.5" /> {t('clubCampsManager.addCoachBtn')}
                   </button>
                 </div>
 
@@ -858,7 +865,7 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                           }
                           className="flex-1 min-w-[200px] bg-white border border-border rounded-xl px-3 py-2 text-xs font-bold"
                         >
-                          <option value="">Selecciona entrenador...</option>
+                          <option value="">{t('clubCampsManager.selectCoach')}</option>
                           {coachesCatalog.map(co => (
                             <option key={co.id} value={co.id}>
                               {co.nom}
@@ -886,6 +893,7 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => setEntrenadors(prev => prev.filter((_, i) => i !== idx))}
+                          aria-label={t('common.delete')}
                           className="p-2 rounded-xl text-rose-600 hover:bg-rose-50"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -900,14 +908,14 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
               <div className="p-4 rounded-2xl bg-slate-50/70 border border-slate-200 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="text-xs font-black uppercase tracking-wider text-indigo-700">
-                    Nivells i Recorreguts GPX ({nivells.length})
+                    {t('clubCampsManager.levelsSectionTitle', { count: nivells.length })}
                   </h3>
                   <button
                     type="button"
-                    onClick={() => setNivells(prev => [...prev, EMPTY_NIVELL(prev.length + 1)])}
+                    onClick={() => setNivells(prev => [...prev, buildEmptyNivell(prev.length + 1)])}
                     className="px-3 py-1.5 rounded-xl bg-slate-900 text-white text-[11px] font-black inline-flex items-center gap-1"
                   >
-                    <Plus className="w-3.5 h-3.5" /> Afegir nivell
+                    <Plus className="w-3.5 h-3.5" /> {t('clubCampsManager.addLevelBtn')}
                   </button>
                 </div>
 
@@ -915,14 +923,14 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                   {nivells.map((n, idx) => (
                     <div key={idx} className="p-3.5 rounded-2xl bg-white border border-slate-200 space-y-2.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-xs font-black text-text-secondary">Nivell #{idx + 1}</span>
+                        <span className="text-xs font-black text-text-secondary">{t('clubCampsManager.levelNumber', { num: idx + 1 })}</span>
                         {nivells.length > 1 && (
                           <button
                             type="button"
                             onClick={() => setNivells(prev => prev.filter((_, i) => i !== idx))}
                             className="text-xs font-bold text-rose-600 hover:underline"
                           >
-                            Treure nivell
+                            {t('clubCampsManager.removeLevelBtn')}
                           </button>
                         )}
                       </div>
@@ -930,7 +938,7 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                         <input
                           type="text"
                           required
-                          placeholder="Nom del nivell"
+                          placeholder={t('clubCampsManager.levelNamePlaceholder')}
                           value={n.nom}
                           onChange={e =>
                             setNivells(prev => prev.map((r, i) => (i === idx ? { ...r, nom: e.target.value } : r)))
@@ -940,7 +948,7 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                         <input
                           type="number"
                           step="0.1"
-                          placeholder="Km"
+                          placeholder={t('clubCampsManager.levelKmPlaceholder')}
                           value={n.distancia_km}
                           onChange={e =>
                             setNivells(prev =>
@@ -952,7 +960,7 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                         <div className="flex items-center gap-2">
                           <input
                             type="number"
-                            placeholder="+m"
+                            placeholder={t('clubCampsManager.levelGainPlaceholder')}
                             value={n.desnivell_positiu}
                             onChange={e =>
                               setNivells(prev =>
@@ -976,7 +984,7 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                         </div>
                         <input
                           type="text"
-                          placeholder="Descripció breu del nivell..."
+                          placeholder={t('clubCampsManager.levelDescPlaceholder')}
                           value={n.descripcio}
                           onChange={e =>
                             setNivells(prev =>
@@ -992,7 +1000,7 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                             ) : (
                               <Upload className="w-3.5 h-3.5" />
                             )}
-                            <span>{n.gpx_url || n.gpx_r2_key ? 'GPX carregat ✓ (canviar)' : 'Pujar .GPX'}</span>
+                            <span>{n.gpx_url || n.gpx_r2_key ? t('clubCampsManager.gpxUploaded') : t('clubCampsManager.uploadGpx')}</span>
                             <input
                               type="file"
                               accept=".gpx,application/gpx+xml"
@@ -1013,7 +1021,7 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                   onClick={() => setShowEditor(false)}
                   className="px-4 py-2.5 rounded-xl border border-border text-xs font-bold"
                 >
-                  Cancel·lar
+                  {t('clubCampsManager.cancel')}
                 </button>
                 <button
                   type="submit"
@@ -1021,7 +1029,7 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                   className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black inline-flex items-center gap-2"
                 >
                   {saving && <Loader2 className="w-4 h-4 animate-spin" />}
-                  <span>{editingId ? 'Desar canvis' : 'Crear Training Camp'}</span>
+                  <span>{editingId ? t('clubCampsManager.saveChanges') : t('clubCampsManager.createCampBtn')}</span>
                 </button>
               </div>
             </form>
@@ -1039,17 +1047,23 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
               <div>
                 <h2 className="text-lg font-black text-text-primary flex items-center gap-2">
                   <BarChart3 className="w-5 h-5 text-indigo-600" />
-                  <span>Estudi Econòmic: {estudi?.camp.titol || 'Carregant...'}</span>
+                  <span>{t('clubCampsManager.studyModalTitle', { title: estudi?.camp.titol || t('clubCampsManager.loadingShort') })}</span>
                 </h2>
                 {estudi && (
                   <p className="text-xs text-text-secondary">
-                    {estudi.camp.data_inici} → {estudi.camp.data_fi} · PVP: {formatEur(getCampPvp(estudi.camp))} (IVA incl. · Base {formatEur(estudi.camp.preu_base)})
+                    {t('clubCampsManager.studyModalMeta', {
+                      start: estudi.camp.data_inici,
+                      end: estudi.camp.data_fi,
+                      pvp: formatEur(getCampPvp(estudi.camp)),
+                      base: formatEur(estudi.camp.preu_base)
+                    })}
                   </p>
                 )}
               </div>
               <button
                 type="button"
                 onClick={() => setEstudi(null)}
+                aria-label={t('common.close')}
                 className="p-2 rounded-xl hover:bg-bg-hover"
               >
                 <X className="w-5 h-5" />
@@ -1059,73 +1073,81 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
             {loadingEstudi || !estudi ? (
               <div className="p-16 flex items-center justify-center gap-3 text-text-muted">
                 <Loader2 className="w-6 h-6 animate-spin text-indigo-600" />
-                <span className="text-sm font-bold">Calculant estudi econòmic i liquidació...</span>
+                <span className="text-sm font-bold">{t('clubCampsManager.studyLoading')}</span>
               </div>
             ) : (
               <div className="p-6 space-y-6 max-h-[84vh] overflow-y-auto">
                 {/* KPI Cards */}
                 <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
                   <div className="glass-card p-3.5 border border-border/80">
-                    <div className="text-[11px] font-bold text-text-muted uppercase">Inscrits</div>
+                    <div className="text-[11px] font-bold text-text-muted uppercase">{t('clubCampsManager.kpiRegistered')}</div>
                     <div className="text-xl font-black text-text-primary mt-0.5">
                       {estudi.resum.total_inscrits}
                     </div>
                     <div className="text-[11px] text-text-secondary">
-                      {estudi.resum.inscrits_interns} Trainees · {estudi.resum.inscrits_externs} Externs
+                      {t('clubCampsManager.kpiRegisteredSub', {
+                        interns: estudi.resum.inscrits_interns,
+                        externs: estudi.resum.inscrits_externs
+                      })}
                     </div>
                   </div>
                   <div className="glass-card p-3.5 border border-border/80">
-                    <div className="text-[11px] font-bold text-text-muted uppercase">Facturació (Venut)</div>
+                    <div className="text-[11px] font-bold text-text-muted uppercase">{t('clubCampsManager.kpiSold')}</div>
                     <div className="text-xl font-black text-indigo-600 mt-0.5">
                       {formatEur(estudi.resum.total_vendes_base)}
                     </div>
                     <div className="text-[11px] text-text-secondary">
-                      {estudi.resum.inscrits_facturats} facturats · Total {formatEur(estudi.resum.total_vendes_total)}
+                      {t('clubCampsManager.kpiSoldSub', {
+                        count: estudi.resum.inscrits_facturats,
+                        total: formatEur(estudi.resum.total_vendes_total)
+                      })}
                     </div>
                   </div>
                   <div className="glass-card p-3.5 border border-border/80">
-                    <div className="text-[11px] font-bold text-text-muted uppercase">Cobrat (Real)</div>
+                    <div className="text-[11px] font-bold text-text-muted uppercase">{t('clubCampsManager.kpiCollected')}</div>
                     <div className="text-xl font-black text-emerald-600 mt-0.5">
                       {formatEur(estudi.resum.total_cobrat_base)}
                     </div>
                     <div className="text-[11px] text-text-secondary">
-                      Pendent: {formatEur(estudi.resum.total_pendent_cobrar_total)}
+                      {t('clubCampsManager.kpiCollectedSub', { amount: formatEur(estudi.resum.total_pendent_cobrar_total) })}
                     </div>
                   </div>
                   <div className="glass-card p-3.5 border border-border/80">
-                    <div className="text-[11px] font-bold text-text-muted uppercase">Despeses / Compres</div>
+                    <div className="text-[11px] font-bold text-text-muted uppercase">{t('clubCampsManager.kpiExpenses')}</div>
                     <div className="text-xl font-black text-rose-600 mt-0.5">
                       {formatEur(estudi.resum.total_compres_base)}
                     </div>
                     <div className="text-[11px] text-text-secondary">
-                      Total pagat/pendent: {formatEur(estudi.resum.total_compres_total)}
+                      {t('clubCampsManager.kpiExpensesSub', { total: formatEur(estudi.resum.total_compres_total) })}
                     </div>
                   </div>
                   <div className="glass-card p-3.5 border border-indigo-300 bg-indigo-50/40">
-                    <div className="text-[11px] font-bold text-indigo-800 uppercase">Benefici Net (Base)</div>
+                    <div className="text-[11px] font-bold text-indigo-800 uppercase">{t('clubCampsManager.kpiNetProfit')}</div>
                     <div className="text-xl font-black text-indigo-900 mt-0.5">
                       {formatEur(estudi.resum.benefici_net_base)}
                     </div>
                     <div className="text-[11px] text-indigo-700 font-bold">
-                      Sobre cobrat: {formatEur(estudi.resum.benefici_net_cobrat_base)}
+                      {t('clubCampsManager.kpiNetProfitSub', { amount: formatEur(estudi.resum.benefici_net_cobrat_base) })}
                     </div>
                   </div>
                 </div>
 
                 {/* Sub-tabs */}
                 <div className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
-                  {[
-                    { id: 'inscrits', label: `Inscrits i Respostes (${estudi.inscrits.length})`, icon: Users },
-                    { id: 'factures', label: `Factures Venda (${estudi.factures.length})`, icon: Receipt },
-                    { id: 'compres', label: `Despeses / Compres (${estudi.compres.length})`, icon: ShoppingCart },
-                    { id: 'liquidacio', label: `Liquidació Entrenadors (${estudi.entrenadors.length})`, icon: Percent }
-                  ].map(tab => {
+                  {(
+                    [
+                      { id: 'inscrits', label: t('clubCampsManager.tabRegistered', { count: estudi.inscrits.length }), icon: Users },
+                      { id: 'factures', label: t('clubCampsManager.tabInvoices', { count: estudi.factures.length }), icon: Receipt },
+                      { id: 'compres', label: t('clubCampsManager.tabExpenses', { count: estudi.compres.length }), icon: ShoppingCart },
+                      { id: 'liquidacio', label: t('clubCampsManager.tabSettlement', { count: estudi.entrenadors.length }), icon: Percent }
+                    ] as const
+                  ).map(tab => {
                     const Icon = tab.icon
                     return (
                       <button
                         key={tab.id}
                         type="button"
-                        onClick={() => setEstudiTab(tab.id as any)}
+                        onClick={() => setEstudiTab(tab.id)}
                         className={`px-3.5 py-2 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 transition ${
                           estudiTab === tab.id
                             ? 'bg-slate-900 text-white'
@@ -1142,7 +1164,7 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                 {estudiTab === 'inscrits' && (
                   <div className="space-y-2.5">
                     {estudi.inscrits.length === 0 ? (
-                      <p className="text-xs text-text-muted py-6 text-center">Cap inscrit actiu encara.</p>
+                      <p className="text-xs text-text-muted py-6 text-center">{t('clubCampsManager.noActiveRegistered')}</p>
                     ) : (
                       estudi.inscrits.map(ins => {
                         const isExpanded = expandedInsId === ins.inscripcio_id
@@ -1159,7 +1181,7 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                                         : 'bg-amber-100 text-amber-800'
                                     }`}
                                   >
-                                    {ins.tipus === 'intern' ? 'Trainee' : 'Extern'}
+                                    {ins.tipus === 'intern' ? t('clubCampsManager.badgeTrainee') : t('clubCampsManager.badgeExtern')}
                                   </span>
                                   {ins.nivell_nom && (
                                     <span className="px-2 py-0.5 rounded bg-slate-50 border border-border text-[10px] font-bold">
@@ -1179,7 +1201,7 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                                   className="px-2.5 py-1.5 rounded-lg border border-border text-[11px] font-bold inline-flex items-center gap-1 hover:bg-bg-hover"
                                 >
                                   <FileText className="w-3.5 h-3.5 text-indigo-600" />
-                                  <span>Fitxa Mèdica ({ins.respostes?.length || 0})</span>
+                                  <span>{t('clubCampsManager.medicalSheetBtn', { count: ins.respostes?.length || 0 })}</span>
                                   {isExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
                                 </button>
 
@@ -1192,7 +1214,7 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                                     }`}
                                   >
                                     <CheckCircle2 className="w-3.5 h-3.5" />
-                                    {ins.numero_factura || 'Factura'} · {formatEur(ins.import_total)} ({ins.estat_cobrament})
+                                    {ins.numero_factura || t('clubCampsManager.invoiceFallback')} · {formatEur(ins.import_total)} ({formatInvoiceStatus(ins.estat_cobrament)})
                                   </span>
                                 ) : (
                                   <div className="flex items-center gap-1.5">
@@ -1202,7 +1224,7 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                                       onClick={() => handleFacturarInscripcio(ins.inscripcio_id, false)}
                                       className="px-2.5 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-[11px] font-extrabold"
                                     >
-                                      Esborrany Factura
+                                      {t('clubCampsManager.draftInvoiceBtn')}
                                     </button>
                                     <button
                                       type="button"
@@ -1210,7 +1232,7 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                                       onClick={() => handleFacturarInscripcio(ins.inscripcio_id, true)}
                                       className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-black"
                                     >
-                                      {facturantId === ins.inscripcio_id ? 'Facturant...' : 'Emetre Factura'}
+                                      {facturantId === ins.inscripcio_id ? t('clubCampsManager.invoicing') : t('clubCampsManager.issueInvoiceBtn')}
                                     </button>
                                   </div>
                                 )}
@@ -1227,7 +1249,7 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                                     </div>
                                   ))
                                 ) : (
-                                  <p className="text-xs text-text-muted">Sense respostes registrades al formulari.</p>
+                                  <p className="text-xs text-text-muted">{t('clubCampsManager.noAnswers')}</p>
                                 )}
                               </div>
                             )}
@@ -1244,26 +1266,26 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                     <table className="w-full text-left text-xs">
                       <thead>
                         <tr className="border-b border-border text-[11px] uppercase text-text-muted">
-                          <th className="py-2 pr-3">Número</th>
-                          <th className="py-2 pr-3">Client</th>
-                          <th className="py-2 pr-3">Concepte</th>
-                          <th className="py-2 pr-3 text-right">Base</th>
-                          <th className="py-2 pr-3 text-right">Total</th>
-                          <th className="py-2 pr-3 text-right">Cobrat</th>
-                          <th className="py-2">Estat</th>
+                          <th className="py-2 pr-3">{t('clubCampsManager.colNumber')}</th>
+                          <th className="py-2 pr-3">{t('clubCampsManager.colClient')}</th>
+                          <th className="py-2 pr-3">{t('clubCampsManager.colConcept')}</th>
+                          <th className="py-2 pr-3 text-right">{t('clubCampsManager.colBase')}</th>
+                          <th className="py-2 pr-3 text-right">{t('clubCampsManager.colTotal')}</th>
+                          <th className="py-2 pr-3 text-right">{t('clubCampsManager.colCollected')}</th>
+                          <th className="py-2">{t('clubCampsManager.colStatus')}</th>
                         </tr>
                       </thead>
                       <tbody>
                         {estudi.factures.map(f => (
                           <tr key={f.id} className="border-b border-border/60">
-                            <td className="py-2.5 pr-3 font-black">{f.numero_complet || '(Esborrany)'}</td>
+                            <td className="py-2.5 pr-3 font-black">{f.numero_complet || t('clubCampsManager.draftParen')}</td>
                             <td className="py-2.5 pr-3 font-bold">{f.client_nom}</td>
                             <td className="py-2.5 pr-3 text-text-secondary">{f.concepte}</td>
                             <td className="py-2.5 pr-3 text-right">{formatEur(f.base_imposable)}</td>
                             <td className="py-2.5 pr-3 text-right font-bold">{formatEur(f.total_factura)}</td>
                             <td className="py-2.5 pr-3 text-right text-emerald-700 font-bold">{formatEur(f.import_cobrat)}</td>
                             <td className="py-2.5 font-bold uppercase text-[10px]">
-                              {f.estat_document} / {f.estat_cobrament}
+                              {formatInvoiceStatus(f.estat_document)} / {formatInvoiceStatus(f.estat_cobrament)}
                             </td>
                           </tr>
                         ))}
@@ -1276,27 +1298,27 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                 {estudiTab === 'compres' && (
                   <div className="space-y-4">
                     <div className="flex items-center justify-between">
-                      <h3 className="text-sm font-black text-text-primary">Factures de Compra i Despeses del Camp</h3>
+                      <h3 className="text-sm font-black text-text-primary">{t('clubCampsManager.expensesHeading')}</h3>
                       <button
                         type="button"
                         onClick={() => setShowNewCompra(v => !v)}
                         className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-black inline-flex items-center gap-1.5"
                       >
-                        <Plus className="w-3.5 h-3.5" /> Registrar Despesa / Compra
+                        <Plus className="w-3.5 h-3.5" /> {t('clubCampsManager.newExpenseBtn')}
                       </button>
                     </div>
 
                     {showNewCompra && (
                       <form onSubmit={handleCreateCompra} className="p-4 rounded-2xl bg-slate-50/80 border border-slate-200 grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <div>
-                          <label className="block text-[11px] font-bold mb-1">Proveïdor *</label>
+                          <label className="block text-[11px] font-bold mb-1">{t('clubCampsManager.fieldSupplier')}</label>
                           <select
                             required
                             value={compraProveidorId}
                             onChange={e => setCompraProveidorId(e.target.value)}
                             className="w-full bg-white border border-border rounded-xl px-3 py-2 text-xs"
                           >
-                            <option value="">Selecciona proveïdor...</option>
+                            <option value="">{t('clubCampsManager.selectSupplier')}</option>
                             {proveidors.map(p => (
                               <option key={p.id} value={p.id}>
                                 {p.nom_fiscal}
@@ -1305,7 +1327,7 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                           </select>
                         </div>
                         <div>
-                          <label className="block text-[11px] font-bold mb-1">Núm. factura proveïdor *</label>
+                          <label className="block text-[11px] font-bold mb-1">{t('clubCampsManager.fieldSupplierInvNum')}</label>
                           <input
                             type="text"
                             required
@@ -1315,18 +1337,18 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                           />
                         </div>
                         <div>
-                          <label className="block text-[11px] font-bold mb-1">Concepte *</label>
+                          <label className="block text-[11px] font-bold mb-1">{t('clubCampsManager.fieldConcept')}</label>
                           <input
                             type="text"
                             required
                             value={compraConcepte}
                             onChange={e => setCompraConcepte(e.target.value)}
-                            placeholder="Allotjament, avituallaments..."
+                            placeholder={t('clubCampsManager.fieldConceptPlaceholder')}
                             className="w-full bg-white border border-border rounded-xl px-3 py-2 text-xs"
                           />
                         </div>
                         <div>
-                          <label className="block text-[11px] font-bold text-rose-800 mb-1">Import amb IVA (€) *</label>
+                          <label className="block text-[11px] font-bold text-rose-800 mb-1">{t('clubCampsManager.fieldAmountVat')}</label>
                           <input
                             type="number"
                             step="0.01"
@@ -1338,7 +1360,7 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                           />
                         </div>
                         <div>
-                          <label className="block text-[11px] font-bold mb-1">IVA % / IRPF %</label>
+                          <label className="block text-[11px] font-bold mb-1">{t('clubCampsManager.fieldVatIrpf')}</label>
                           <div className="flex gap-2">
                             <input
                               type="number"
@@ -1357,7 +1379,7 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                           </div>
                         </div>
                         <div>
-                          <label className="block text-[11px] font-bold mb-1">Data i estat pagament</label>
+                          <label className="block text-[11px] font-bold mb-1">{t('clubCampsManager.fieldDatePaymentStatus')}</label>
                           <div className="flex gap-2">
                             <input
                               type="date"
@@ -1371,8 +1393,8 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                               onChange={e => setCompraEstatPagament(e.target.value)}
                               className="w-1/2 bg-white border border-border rounded-xl px-2 py-2 text-xs font-bold"
                             >
-                              <option value="pendent">Pendent</option>
-                              <option value="pagada">Pagada</option>
+                              <option value="pendent">{t('clubCampsManager.paymentPending')}</option>
+                              <option value="pagada">{t('clubCampsManager.paymentPaid')}</option>
                             </select>
                           </div>
                         </div>
@@ -1384,10 +1406,10 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                           )
                           return (
                             <div className="sm:col-span-3 px-3 py-2 rounded-xl bg-rose-50/80 border border-rose-200 text-[11px] flex flex-wrap items-center justify-between gap-2">
-                              <span>Base: <strong>{formatEur(base)}</strong></span>
-                              <span>IVA: <strong>{formatEur(iva)}</strong></span>
-                              {irpf > 0 && <span>IRPF: <strong>-{formatEur(irpf)}</strong></span>}
-                              <span className="font-black text-rose-800">Total a pagar: {formatEur(total)}</span>
+                              <span>{t('clubCampsManager.baseShort')} <strong>{formatEur(base)}</strong></span>
+                              <span>{t('clubCampsManager.vatShort')} <strong>{formatEur(iva)}</strong></span>
+                              {irpf > 0 && <span>{t('clubCampsManager.irpfShort')} <strong>-{formatEur(irpf)}</strong></span>}
+                              <span className="font-black text-rose-800">{t('clubCampsManager.totalToPay', { total: formatEur(total) })}</span>
                             </div>
                           )
                         })()}
@@ -1397,14 +1419,14 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                             onClick={() => setShowNewCompra(false)}
                             className="px-3 py-2 rounded-xl border border-border text-xs font-bold"
                           >
-                            Cancel·lar
+                            {t('clubCampsManager.cancel')}
                           </button>
                           <button
                             type="submit"
                             disabled={savingCompra}
                             className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-black"
                           >
-                            {savingCompra ? 'Desant...' : 'Desar compra vinculada'}
+                            {savingCompra ? t('clubCampsManager.saving') : t('clubCampsManager.saveLinkedExpense')}
                           </button>
                         </div>
                       </form>
@@ -1414,13 +1436,13 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                       <table className="w-full text-left text-xs">
                         <thead>
                           <tr className="border-b border-border text-[11px] uppercase text-text-muted">
-                            <th className="py-2 pr-3">Factura</th>
-                            <th className="py-2 pr-3">Proveïdor</th>
-                            <th className="py-2 pr-3">Concepte</th>
-                            <th className="py-2 pr-3 text-right">Base</th>
-                            <th className="py-2 pr-3 text-right">Total</th>
-                            <th className="py-2 pr-3">Estat</th>
-                            <th className="py-2 text-right">Accions</th>
+                            <th className="py-2 pr-3">{t('clubCampsManager.colInvoice')}</th>
+                            <th className="py-2 pr-3">{t('clubCampsManager.colSupplier')}</th>
+                            <th className="py-2 pr-3">{t('clubCampsManager.colConcept')}</th>
+                            <th className="py-2 pr-3 text-right">{t('clubCampsManager.colBase')}</th>
+                            <th className="py-2 pr-3 text-right">{t('clubCampsManager.colTotal')}</th>
+                            <th className="py-2 pr-3">{t('clubCampsManager.colStatus')}</th>
+                            <th className="py-2 text-right">{t('clubCampsManager.colActions')}</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -1431,14 +1453,14 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                               <td className="py-2.5 pr-3 text-text-secondary">{cp.concepte}</td>
                               <td className="py-2.5 pr-3 text-right">{formatEur(cp.base_imposable)}</td>
                               <td className="py-2.5 pr-3 text-right font-bold">{formatEur(cp.total_pagar)}</td>
-                              <td className="py-2.5 pr-3 font-bold uppercase text-[10px]">{cp.estat_pagament}</td>
+                              <td className="py-2.5 pr-3 font-bold uppercase text-[10px]">{formatInvoiceStatus(cp.estat_pagament)}</td>
                               <td className="py-2.5 text-right">
                                 <button
                                   type="button"
                                   onClick={() => handleUnlinkCompra(cp.id)}
                                   className="text-rose-600 font-bold hover:underline"
                                 >
-                                  Desvincular
+                                  {t('clubCampsManager.unlinkBtn')}
                                 </button>
                               </td>
                             </tr>
@@ -1455,13 +1477,13 @@ export const ClubTrainingCampsManagerPage: React.FC = () => {
                     <table className="w-full text-left text-xs">
                       <thead>
                         <tr className="border-b border-border text-[11px] uppercase text-text-muted">
-                          <th className="py-2 pr-3">Entrenador</th>
-                          <th className="py-2 pr-3 text-right">% Camp</th>
-                          <th className="py-2 pr-3 text-right">Vendes Base</th>
-                          <th className="py-2 pr-3 text-right">Cobrat Base</th>
-                          <th className="py-2 pr-3 text-right">Compres Base</th>
-                          <th className="py-2 pr-3 text-right">Liquidació (Venut)</th>
-                          <th className="py-2 text-right">Liquidació (Cobrat)</th>
+                          <th className="py-2 pr-3">{t('clubCampsManager.colCoach')}</th>
+                          <th className="py-2 pr-3 text-right">{t('clubCampsManager.colCampPct')}</th>
+                          <th className="py-2 pr-3 text-right">{t('clubCampsManager.colSalesBase')}</th>
+                          <th className="py-2 pr-3 text-right">{t('clubCampsManager.colCollectedBase')}</th>
+                          <th className="py-2 pr-3 text-right">{t('clubCampsManager.colExpensesBase')}</th>
+                          <th className="py-2 pr-3 text-right">{t('clubCampsManager.colSettlementSold')}</th>
+                          <th className="py-2 text-right">{t('clubCampsManager.colSettlementCollected')}</th>
                         </tr>
                       </thead>
                       <tbody>

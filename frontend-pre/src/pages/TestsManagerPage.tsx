@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useMemo } from 'react'
+import React, { useState, useEffect, useMemo, useCallback } from 'react'
+import { useTranslation } from 'react-i18next'
 import { 
   ClipboardList, 
   CalendarPlus, 
@@ -25,8 +26,12 @@ import {
   updateRecordatoriTest 
 } from '../api/tests'
 import type { Test, CreateTestRequest } from '../types'
+import { getDateLocale } from '../i18n'
+import { getApiErrorMessage } from '../utils/errors'
 
 export const TestsManagerPage: React.FC = () => {
+  const { t, i18n } = useTranslation()
+  const dateLocale = getDateLocale(i18n.language)
   const [activeTab, setActiveTab] = useState<'pendents' | 'recordatoris'>('pendents')
   const [pendingTests, setPendingTests] = useState<Test[]>([])
   const [recordatoris, setRecordatoris] = useState<Test[]>([])
@@ -49,12 +54,12 @@ export const TestsManagerPage: React.FC = () => {
   // Action in progress state
   const [actionInProgressId, setActionInProgressId] = useState<string | null>(null)
 
-  const showToast = (text: string, type: 'success' | 'error' = 'success') => {
+  const showToast = useCallback((text: string, type: 'success' | 'error' = 'success') => {
     setToastMessage({ text, type })
     setTimeout(() => setToastMessage(null), 3500)
-  }
+  }, [])
 
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     setLoading(true)
     try {
       const [atletesData, pendentsData, recsData] = await Promise.all([
@@ -65,17 +70,23 @@ export const TestsManagerPage: React.FC = () => {
       setAtletes((atletesData || []).filter(a => a.actiu))
       setPendingTests(pendentsData || [])
       setRecordatoris(recsData || [])
-    } catch (err) {
+    } catch (err: unknown) {
       console.error(err)
-      showToast('Error carregant les dades de proves físiques', 'error')
+      showToast(t('testsManager.loadError'), 'error')
     } finally {
       setLoading(false)
     }
-  }
+  }, [showToast, t])
 
   useEffect(() => {
-    loadData()
-  }, [])
+    let cancelled = false
+    void Promise.resolve().then(() => {
+      if (!cancelled) return loadData()
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [loadData])
 
   // Check if reminder is urgent (due today or in past)
   const isUrgent = (dueDate?: string) => {
@@ -114,7 +125,7 @@ export const TestsManagerPage: React.FC = () => {
   const handleCreateTest = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!form.atleta_id || !form.titol.trim() || !form.data_test) {
-      showToast('Si us plau omple tots els camps obligatoris', 'error')
+      showToast(t('testsManager.requiredFieldsError'), 'error')
       return
     }
 
@@ -133,12 +144,12 @@ export const TestsManagerPage: React.FC = () => {
         await updateRecordatoriTest(resolentRecordatoriId, { estat: 'resolt' })
       }
 
-      showToast('Test creat i afegit a la safata de planificació')
+      showToast(t('testsManager.createdSuccess'))
       setModalOpen(false)
       loadData()
       setActiveTab('pendents')
-    } catch (err: any) {
-      showToast(err.response?.data?.error || 'Error creant el test', 'error')
+    } catch (err: unknown) {
+      showToast(getApiErrorMessage(err, t('testsManager.createError')), 'error')
     } finally {
       setSubmitting(false)
     }
@@ -149,10 +160,10 @@ export const TestsManagerPage: React.FC = () => {
     setActionInProgressId(testId)
     try {
       await traspassarTest(testId)
-      showToast('Test programat correctament al calendari de l\'atleta')
+      showToast(t('testsManager.transferSuccess'))
       loadData()
-    } catch (err: any) {
-      showToast(err.response?.data?.error || 'Error en traspassar el test', 'error')
+    } catch (err: unknown) {
+      showToast(getApiErrorMessage(err, t('testsManager.transferError')), 'error')
     } finally {
       setActionInProgressId(null)
     }
@@ -163,21 +174,21 @@ export const TestsManagerPage: React.FC = () => {
     setActionInProgressId(testId)
     try {
       await updateRecordatoriTest(testId, { estat: 'cancelat' })
-      showToast('Recordatori cancel·lat')
+      showToast(t('testsManager.reminderCancelled'))
       loadData()
-    } catch (err: any) {
-      showToast(err.response?.data?.error || 'Error al cancel·lar el recordatori', 'error')
+    } catch (err: unknown) {
+      showToast(getApiErrorMessage(err, t('testsManager.reminderCancelError')), 'error')
     } finally {
       setActionInProgressId(null)
     }
   }
 
   const suggestedTitles = [
-    'Test VAM 2000m (Pista)',
-    'Test FTP 20 min (Rodet/Pujada)',
-    'Test Llindar Lactat 30 min',
-    'Test 5k / 10k Control',
-    'Test Potència Sprint 15s'
+    t('testsManager.suggestions.0'),
+    t('testsManager.suggestions.1'),
+    t('testsManager.suggestions.2'),
+    t('testsManager.suggestions.3'),
+    t('testsManager.suggestions.4')
   ]
 
   return (
@@ -203,9 +214,9 @@ export const TestsManagerPage: React.FC = () => {
             <ClipboardList className="w-5 h-5" />
           </div>
           <div>
-            <h1 className="text-xl sm:text-2xl font-black text-text-primary tracking-tight">Proves Físiques i Tests</h1>
+            <h1 className="text-xl sm:text-2xl font-black text-text-primary tracking-tight">{t('testsManager.title')}</h1>
             <p className="text-xs sm:text-sm text-text-muted mt-0.5">
-              Programa avaluacions de rendiment, gestiona el traspàs al calendari i rep alertes de reavaluació.
+              {t('testsManager.subtitle')}
             </p>
           </div>
         </div>
@@ -215,7 +226,7 @@ export const TestsManagerPage: React.FC = () => {
           className="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-brand-500 hover:bg-brand-600 text-white shadow-sm flex items-center justify-center gap-2 transition-all shrink-0"
         >
           <Plus className="w-4 h-4" />
-          Nou Test
+          {t('testsManager.newTestBtn')}
         </button>
       </div>
 
@@ -230,7 +241,7 @@ export const TestsManagerPage: React.FC = () => {
           }`}
         >
           <CalendarPlus className="w-4 h-4" />
-          <span>Pendents de programar</span>
+          <span>{t('testsManager.pendingTab')}</span>
           {pendingTests.length > 0 && (
             <span className={`px-2 py-0.5 rounded-full text-xs font-black ${
               activeTab === 'pendents' ? 'bg-white text-brand-600' : 'bg-brand-100 text-brand-700'
@@ -249,7 +260,7 @@ export const TestsManagerPage: React.FC = () => {
           }`}
         >
           <BellRing className="w-4 h-4" />
-          <span>Recordatoris de reavaluació</span>
+          <span>{t('testsManager.remindersTab')}</span>
           {recordatoris.length > 0 && (
             <span className={`px-2 py-0.5 rounded-full text-xs font-black ${
               urgentCount > 0 
@@ -268,22 +279,22 @@ export const TestsManagerPage: React.FC = () => {
       {loading ? (
         <div className="glass-card p-12 text-center text-text-muted">
           <Loader2 className="w-8 h-8 animate-spin mx-auto text-brand-500 mb-3" />
-          <p className="text-sm font-semibold">Carregant proves físiques...</p>
+          <p className="text-sm font-semibold">{t('testsManager.loading')}</p>
         </div>
       ) : activeTab === 'pendents' ? (
         // PENDENTS DE PROGRAMAR
         pendingTests.length === 0 ? (
           <div className="glass-card p-12 text-center text-text-muted">
             <ClipboardList className="w-12 h-12 mx-auto text-text-muted/40 mb-3" />
-            <h3 className="text-base font-bold text-text-primary">Cap test pendent de programar</h3>
+            <h3 className="text-base font-bold text-text-primary">{t('testsManager.emptyPendingTitle')}</h3>
             <p className="text-xs text-text-muted mt-1 max-w-sm mx-auto">
-              Tots els tests creats ja han estat traspassats al calendari setmanal dels atletes.
+              {t('testsManager.emptyPendingDesc')}
             </p>
             <button
               onClick={() => openCreateModal()}
               className="mt-4 px-3.5 py-1.5 rounded-xl text-xs font-bold text-brand-600 bg-brand-50 hover:bg-brand-100 inline-flex items-center gap-1.5 transition-colors"
             >
-              <Plus className="w-3.5 h-3.5" /> Crear un nou test
+              <Plus className="w-3.5 h-3.5" /> {t('testsManager.createNewTestBtn')}
             </button>
           </div>
         ) : (
@@ -302,18 +313,18 @@ export const TestsManagerPage: React.FC = () => {
                       </h3>
                     </div>
                     <span className="shrink-0 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
-                      Pendent
+                      {t('testsManager.statusPending')}
                     </span>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-3 text-xs text-text-secondary">
                     <span className="flex items-center gap-1 font-medium text-text-primary">
                       <User className="w-3.5 h-3.5 text-brand-500" />
-                      {test.atleta_nom || 'Atleta'}
+                      {test.atleta_nom || t('testsManager.defaultAthlete')}
                     </span>
                     <span className="flex items-center gap-1">
                       <Calendar className="w-3.5 h-3.5 text-text-muted" />
-                      {new Date(test.data_test + 'T00:00:00').toLocaleDateString('ca-ES', { 
+                      {new Date(test.data_test + 'T00:00:00').toLocaleDateString(dateLocale, { 
                         weekday: 'short', 
                         day: 'numeric', 
                         month: 'short', 
@@ -331,7 +342,7 @@ export const TestsManagerPage: React.FC = () => {
 
                 <div className="pt-3 border-t border-border flex items-center justify-between gap-2">
                   <span className="text-[11px] text-text-muted">
-                    Creat: {new Date(test.created_at).toLocaleDateString('ca-ES')}
+                    {t('testsManager.createdLabel', { date: new Date(test.created_at).toLocaleDateString(dateLocale) })}
                   </span>
                   <button
                     onClick={() => handleTraspassar(test.id)}
@@ -343,7 +354,7 @@ export const TestsManagerPage: React.FC = () => {
                     ) : (
                       <ArrowRight className="w-3.5 h-3.5" />
                     )}
-                    Traspassar al calendari
+                    {t('testsManager.transferToCalendar')}
                   </button>
                 </div>
               </div>
@@ -355,9 +366,9 @@ export const TestsManagerPage: React.FC = () => {
         recordatoris.length === 0 ? (
           <div className="glass-card p-12 text-center text-text-muted">
             <BellOff className="w-12 h-12 mx-auto text-text-muted/40 mb-3" />
-            <h3 className="text-base font-bold text-text-primary">Cap recordatori de reavaluació actiu</h3>
+            <h3 className="text-base font-bold text-text-primary">{t('testsManager.emptyRemindersTitle')}</h3>
             <p className="text-xs text-text-muted mt-1 max-w-sm mx-auto">
-              Quan creïs un test amb una data de revisió o recordatori futur, apareixerà aquí quan arribi el moment.
+              {t('testsManager.emptyRemindersDesc')}
             </p>
           </div>
         ) : (
@@ -377,23 +388,23 @@ export const TestsManagerPage: React.FC = () => {
                         <div className="flex items-center gap-2">
                           <span className={`w-2.5 h-2.5 rounded-full ${urgent ? 'bg-rose-500 animate-ping' : 'bg-amber-500'}`} />
                           <h3 className="font-bold text-base text-text-primary leading-snug">
-                            Reavaluar: {rec.titol}
+                            {t('testsManager.reevaluatePrefix', { title: rec.titol })}
                           </h3>
                         </div>
                         <p className="text-xs font-medium text-text-secondary mt-1 flex items-center gap-1">
                           <User className="w-3.5 h-3.5 text-brand-500" />
-                          {rec.atleta_nom || 'Atleta'}
+                          {rec.atleta_nom || t('testsManager.defaultAthlete')}
                         </p>
                       </div>
 
                       {urgent ? (
                         <span className="shrink-0 px-2.5 py-0.5 rounded-full text-[11px] font-black bg-rose-100 text-rose-800 border border-rose-300 flex items-center gap-1">
                           <AlertTriangle className="w-3 h-3 text-rose-600" />
-                          Urgent
+                          {t('testsManager.urgent')}
                         </span>
                       ) : (
                         <span className="shrink-0 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
-                          Programat
+                          {t('testsManager.scheduled')}
                         </span>
                       )}
                     </div>
@@ -402,20 +413,20 @@ export const TestsManagerPage: React.FC = () => {
                       <div className="flex items-center justify-between text-text-secondary">
                         <span className="text-text-muted flex items-center gap-1">
                           <Clock className="w-3 h-3" />
-                          Últim test realitzat:
+                          {t('testsManager.lastTestLabel')}
                         </span>
                         <strong className="text-text-primary">
-                          {new Date(rec.data_test + 'T00:00:00').toLocaleDateString('ca-ES')}
+                          {new Date(rec.data_test + 'T00:00:00').toLocaleDateString(dateLocale)}
                         </strong>
                       </div>
                       {rec.data_recordatori && (
                         <div className="flex items-center justify-between text-text-secondary">
                           <span className="text-text-muted flex items-center gap-1">
                             <Calendar className="w-3 h-3" />
-                            Data prevista reavaluació:
+                            {t('testsManager.plannedDateLabel')}
                           </span>
                           <strong className={urgent ? 'text-rose-600 font-black' : 'text-text-primary'}>
-                            {new Date(rec.data_recordatori + 'T00:00:00').toLocaleDateString('ca-ES')}
+                            {new Date(rec.data_recordatori + 'T00:00:00').toLocaleDateString(dateLocale)}
                           </strong>
                         </div>
                       )}
@@ -428,14 +439,14 @@ export const TestsManagerPage: React.FC = () => {
                       disabled={actionInProgressId === rec.id}
                       className="px-3 py-1.5 rounded-xl text-xs font-bold text-rose-600 hover:bg-rose-50 transition-colors"
                     >
-                      Cancel·lar
+                      {t('common.cancel')}
                     </button>
                     <button
                       onClick={() => openCreateModal(rec.id, rec.atleta_id, rec.titol)}
                       className="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-brand-500 hover:bg-brand-600 text-white shadow-sm flex items-center gap-1.5 transition-colors"
                     >
                       <Plus className="w-3.5 h-3.5" />
-                      Programar nou test
+                      {t('testsManager.scheduleNewTest')}
                     </button>
                   </div>
                 </div>
@@ -452,11 +463,12 @@ export const TestsManagerPage: React.FC = () => {
             <div className="flex items-center justify-between pb-3 border-b border-border">
               <h3 className="text-base font-black text-text-primary flex items-center gap-2">
                 <CalendarPlus className="w-4 h-4 text-brand-500" />
-                {resolentRecordatoriId ? 'Reavaluar Test Físic' : 'Crear Nou Test Físic'}
+                {resolentRecordatoriId ? t('testsManager.reevaluateModalTitle') : t('testsManager.createModalTitle')}
               </h3>
               <button
                 onClick={() => setModalOpen(false)}
                 className="text-text-muted hover:text-text-primary p-1 rounded-lg"
+                aria-label={t('common.close')}
               >
                 <X className="w-5 h-5" />
               </button>
@@ -466,7 +478,7 @@ export const TestsManagerPage: React.FC = () => {
               {/* Athlete Select */}
               <div>
                 <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
-                  Atleta <span className="text-rose-500">*</span>
+                  {t('testsManager.athleteLabel')} <span className="text-rose-500">*</span>
                 </label>
                 <select
                   required
@@ -474,7 +486,7 @@ export const TestsManagerPage: React.FC = () => {
                   onChange={e => setForm(prev => ({ ...prev, atleta_id: e.target.value }))}
                   className="w-full px-3 py-2 bg-bg-base border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
                 >
-                  <option value="">Selecciona un atleta...</option>
+                  <option value="">{t('testsManager.selectAthlete')}</option>
                   {atletes.map(a => (
                     <option key={a.id} value={a.id}>
                       {a.nom} {a.cognoms} ({a.email})
@@ -486,12 +498,12 @@ export const TestsManagerPage: React.FC = () => {
               {/* Title & Suggestions */}
               <div>
                 <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
-                  Títol de la prova <span className="text-rose-500">*</span>
+                  {t('testsManager.titleLabel')} <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="text"
                   required
-                  placeholder="Ex: Test VAM 2000m o Test FTP 20 min"
+                  placeholder={t('testsManager.titlePlaceholder')}
                   value={form.titol}
                   onChange={e => setForm(prev => ({ ...prev, titol: e.target.value }))}
                   className="w-full px-3 py-2 bg-bg-base border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
@@ -515,7 +527,7 @@ export const TestsManagerPage: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
-                    Data del test <span className="text-rose-500">*</span>
+                    {t('testsManager.testDateLabel')} <span className="text-rose-500">*</span>
                   </label>
                   <input
                     type="date"
@@ -529,9 +541,9 @@ export const TestsManagerPage: React.FC = () => {
                 <div>
                   <div className="flex items-center justify-between mb-1">
                     <label className="text-xs font-bold text-text-secondary uppercase">
-                      Recordatori reavaluació
+                      {t('testsManager.reminderLabel')}
                     </label>
-                    <span className="text-[10px] text-text-muted">Opcional</span>
+                    <span className="text-[10px] text-text-muted">{t('testsManager.optional')}</span>
                   </div>
                   <input
                     type="date"
@@ -546,39 +558,39 @@ export const TestsManagerPage: React.FC = () => {
               <div className="flex items-center gap-2 text-xs text-text-muted">
                 <span className="text-[11px] font-medium flex items-center gap-1">
                   <Sparkles className="w-3 h-3 text-amber-500" />
-                  Repetir en:
+                  {t('testsManager.repeatIn')}
                 </span>
                 <button
                   type="button"
                   onClick={() => setReminderOffsetWeeks(4)}
                   className="px-2 py-0.5 rounded-md bg-bg-surface hover:bg-bg-hover border border-border text-[11px] font-bold text-text-secondary"
                 >
-                  +4 setm.
+                  {t('testsManager.plusWeeks', { weeks: 4 })}
                 </button>
                 <button
                   type="button"
                   onClick={() => setReminderOffsetWeeks(8)}
                   className="px-2 py-0.5 rounded-md bg-bg-surface hover:bg-bg-hover border border-border text-[11px] font-bold text-text-secondary"
                 >
-                  +8 setm.
+                  {t('testsManager.plusWeeks', { weeks: 8 })}
                 </button>
                 <button
                   type="button"
                   onClick={() => setReminderOffsetWeeks(12)}
                   className="px-2 py-0.5 rounded-md bg-bg-surface hover:bg-bg-hover border border-border text-[11px] font-bold text-text-secondary"
                 >
-                  +12 setm.
+                  {t('testsManager.plusWeeks', { weeks: 12 })}
                 </button>
               </div>
 
               {/* Comments */}
               <div>
                 <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
-                  Comentaris / Pautes
+                  {t('testsManager.commentsLabel')}
                 </label>
                 <textarea
                   rows={3}
-                  placeholder="Instruccions per a l'atleta, protocol d'escalfament, terreny recomanat..."
+                  placeholder={t('testsManager.commentsPlaceholder')}
                   value={form.comentaris || ''}
                   onChange={e => setForm(prev => ({ ...prev, comentaris: e.target.value }))}
                   className="w-full px-3 py-2 bg-bg-base border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 resize-none"
@@ -592,7 +604,7 @@ export const TestsManagerPage: React.FC = () => {
                   onClick={() => setModalOpen(false)}
                   className="px-4 py-2 rounded-xl text-xs font-bold text-text-secondary hover:bg-bg-hover transition-colors"
                 >
-                  Cancel·lar
+                  {t('common.cancel')}
                 </button>
                 <button
                   type="submit"
@@ -600,7 +612,7 @@ export const TestsManagerPage: React.FC = () => {
                   className="px-4 py-2 rounded-xl text-xs font-bold bg-brand-500 hover:bg-brand-600 text-white shadow-sm flex items-center gap-1.5 transition-colors disabled:opacity-50"
                 >
                   {submitting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
-                  Crear Test
+                  {t('testsManager.createTestSubmit')}
                 </button>
               </div>
             </form>

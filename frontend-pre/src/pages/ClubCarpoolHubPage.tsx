@@ -1,5 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
+import { getDateLocale } from '../i18n'
+import { getApiErrorMessage } from '../utils/errors'
 import {
   AlertTriangle,
   Calendar,
@@ -34,13 +37,14 @@ import {
 } from '../api/clubCarpool'
 import { ClubCarpoolSelector } from '../components/ClubCarpoolSelector'
 
-const EVENT_TYPE_BADGE: Record<ClubCarpoolEventType, { label: string; badgeClass: string }> = {
-  sortida: { label: 'Sortida', badgeClass: 'bg-brand-50 text-brand-700 border-brand-200' },
-  cursa: { label: "Cursa d'Equip", badgeClass: 'bg-amber-50 text-amber-800 border-amber-200' },
-  training_camp: { label: 'Training Camp', badgeClass: 'bg-indigo-50 text-indigo-800 border-indigo-200' }
+const EVENT_TYPE_BADGE_CLASS: Record<ClubCarpoolEventType, string> = {
+  sortida: 'bg-brand-50 text-brand-700 border-brand-200',
+  cursa: 'bg-amber-50 text-amber-800 border-amber-200',
+  training_camp: 'bg-indigo-50 text-indigo-800 border-indigo-200'
 }
 
 export const ClubCarpoolHubPage: React.FC = () => {
+  const { t, i18n } = useTranslation()
   const { user, isEntrenador, isAdmin } = useAuth()
   const canManage = isEntrenador || isAdmin
   const [searchParams, setSearchParams] = useSearchParams()
@@ -65,12 +69,17 @@ export const ClubCarpoolHubPage: React.FC = () => {
   const [saving, setSaving] = useState(false)
   const [feedback, setFeedback] = useState<{ text: string; type: 'success' | 'error' } | null>(null)
 
-  const showFeedback = (text: string, type: 'success' | 'error' = 'success') => {
+  const selectedRefValue = useRef(selectedRef)
+  useEffect(() => {
+    selectedRefValue.current = selectedRef
+  }, [selectedRef])
+
+  const showFeedback = useCallback((text: string, type: 'success' | 'error' = 'success') => {
     setFeedback({ text, type })
     setTimeout(() => setFeedback(null), 4000)
-  }
+  }, [])
 
-  const syncFormFromDetail = (d: ClubCarpoolEventDetail) => {
+  const syncFormFromDetail = useCallback((d: ClubCarpoolEventDetail) => {
     if (d.meu_estat) {
       setTransportTipus(d.meu_estat.transport_tipus || 'propi')
       setCotxeOrigen(d.meu_estat.cotxe_origen || '')
@@ -86,9 +95,9 @@ export const ClubCarpoolHubPage: React.FC = () => {
       setCotxeNotes('')
       setCotxeEntryId(null)
     }
-  }
+  }, [])
 
-  const loadEvents = async (tipusFilter = filterTipus, preserveSelection = true) => {
+  const loadEvents = useCallback(async (tipusFilter = filterTipus, preserveSelection = true) => {
     setLoadingEvents(true)
     try {
       const list = await listClubCarpoolEvents(tipusFilter)
@@ -96,9 +105,10 @@ export const ClubCarpoolHubPage: React.FC = () => {
 
       const qTipus = searchParams.get('tipus') as ClubCarpoolEventType | null
       const qEventId = searchParams.get('eventId')
+      const currentSelected = selectedRefValue.current
       if (qTipus && qEventId && list.some(e => e.tipus === qTipus && e.event_id === qEventId)) {
         setSelectedRef({ tipus: qTipus, eventId: qEventId })
-      } else if (preserveSelection && selectedRef && list.some(e => e.tipus === selectedRef.tipus && e.event_id === selectedRef.eventId)) {
+      } else if (preserveSelection && currentSelected && list.some(e => e.tipus === currentSelected.tipus && e.event_id === currentSelected.eventId)) {
         // Keep current
       } else if (list.length > 0) {
         setSelectedRef({ tipus: list[0].tipus, eventId: list[0].event_id })
@@ -106,35 +116,48 @@ export const ClubCarpoolHubPage: React.FC = () => {
         setSelectedRef(null)
         setDetail(null)
       }
-    } catch (err: any) {
-      showFeedback(err.response?.data?.error || 'Error carregant esdeveniments de vehicle compartit.', 'error')
+    } catch (err: unknown) {
+      showFeedback(getApiErrorMessage(err, t('clubCarpool.loadEventsError')), 'error')
     } finally {
       setLoadingEvents(false)
     }
-  }
+  }, [filterTipus, searchParams, showFeedback, t])
 
-  const loadDetail = async (tipus: ClubCarpoolEventType, eventId: string) => {
+  const loadDetail = useCallback(async (tipus: ClubCarpoolEventType, eventId: string) => {
     setLoadingDetail(true)
     try {
       const d = await getClubCarpoolEventDetail(tipus, eventId)
       setDetail(d)
       syncFormFromDetail(d)
-    } catch (err: any) {
-      showFeedback(err.response?.data?.error || 'Error carregant el detall de cotxes.', 'error')
+    } catch (err: unknown) {
+      showFeedback(getApiErrorMessage(err, t('clubCarpool.loadDetailError')), 'error')
     } finally {
       setLoadingDetail(false)
     }
-  }
+  }, [showFeedback, syncFormFromDetail, t])
 
   useEffect(() => {
-    void loadEvents(filterTipus, false)
-  }, [filterTipus])
-
-  useEffect(() => {
-    if (selectedRef) {
-      void loadDetail(selectedRef.tipus, selectedRef.eventId)
+    let cancelled = false
+    void Promise.resolve().then(() => {
+      if (!cancelled) return loadEvents(filterTipus, false)
+    })
+    return () => {
+      cancelled = true
     }
-  }, [selectedRef?.tipus, selectedRef?.eventId])
+  }, [filterTipus, loadEvents])
+
+  const selectedTipus = selectedRef?.tipus
+  const selectedEventId = selectedRef?.eventId
+  useEffect(() => {
+    if (!selectedTipus || !selectedEventId) return
+    let cancelled = false
+    void Promise.resolve().then(() => {
+      if (!cancelled) return loadDetail(selectedTipus, selectedEventId)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [selectedTipus, selectedEventId, loadDetail])
 
   const filteredEvents = useMemo(() => {
     const q = searchQuery.toLowerCase().trim()
@@ -156,7 +179,7 @@ export const ClubCarpoolHubPage: React.FC = () => {
     e.preventDefault()
     if (!selectedRef) return
     if ((transportTipus === 'ofereix_cotxe' || transportTipus === 'pendent_cotxe') && !cotxeOrigen.trim()) {
-      showFeedback("Cal indicar la població o punt des d'on surts / busques cotxe.", 'error')
+      showFeedback(t('clubCarpool.originRequired'), 'error')
       return
     }
     setSaving(true)
@@ -172,9 +195,9 @@ export const ClubCarpoolHubPage: React.FC = () => {
       setDetail(updated)
       syncFormFromDetail(updated)
       await loadEvents(filterTipus, true)
-      showFeedback('Preferència de transport guardada!')
-    } catch (err: any) {
-      showFeedback(err.response?.data?.error || 'Error guardant el teu transport.', 'error')
+      showFeedback(t('clubCarpool.savedSuccess'))
+    } catch (err: unknown) {
+      showFeedback(getApiErrorMessage(err, t('clubCarpool.saveError')), 'error')
     } finally {
       setSaving(false)
     }
@@ -191,9 +214,9 @@ export const ClubCarpoolHubPage: React.FC = () => {
       setDetail(updated)
       syncFormFromDetail(updated)
       await loadEvents(filterTipus, true)
-      showFeedback('T’has apuntat al cotxe correctament!')
-    } catch (err: any) {
-      showFeedback(err.response?.data?.error || 'No s’ha pogut reservar la plaça.', 'error')
+      showFeedback(t('clubCarpool.joinedCarSuccess'))
+    } catch (err: unknown) {
+      showFeedback(getApiErrorMessage(err, t('clubCarpool.joinCarError')), 'error')
     } finally {
       setSaving(false)
     }
@@ -206,9 +229,9 @@ export const ClubCarpoolHubPage: React.FC = () => {
       await deleteMyClubCarpool(selectedRef.tipus, selectedRef.eventId)
       await loadDetail(selectedRef.tipus, selectedRef.eventId)
       await loadEvents(filterTipus, true)
-      showFeedback('Preferència de cotxe reiniciada.')
-    } catch (err: any) {
-      showFeedback(err.response?.data?.error || 'Error reiniciant el transport.', 'error')
+      showFeedback(t('clubCarpool.resetSuccess'))
+    } catch (err: unknown) {
+      showFeedback(getApiErrorMessage(err, t('clubCarpool.resetError')), 'error')
     } finally {
       setSaving(false)
     }
@@ -220,9 +243,9 @@ export const ClubCarpoolHubPage: React.FC = () => {
       await assignClubCarpoolManual(selectedRef.tipus, selectedRef.eventId, entryId, driverEntryId)
       await loadDetail(selectedRef.tipus, selectedRef.eventId)
       await loadEvents(filterTipus, true)
-      showFeedback('Passatger assignat al cotxe.')
-    } catch (err: any) {
-      showFeedback(err.response?.data?.error || 'Error assignant cotxe.', 'error')
+      showFeedback(t('clubCarpool.assignedSuccess'))
+    } catch (err: unknown) {
+      showFeedback(getApiErrorMessage(err, t('clubCarpool.assignError')), 'error')
     }
   }
 
@@ -233,9 +256,9 @@ export const ClubCarpoolHubPage: React.FC = () => {
       await respondClubCarpoolRequest(selectedRef.tipus, selectedRef.eventId, entryId, accio)
       await loadDetail(selectedRef.tipus, selectedRef.eventId)
       await loadEvents(filterTipus, true)
-      showFeedback(accio === 'acceptar' ? 'Passatger acceptat al cotxe!' : 'Sol·licitud rebutjada.')
-    } catch (err: any) {
-      showFeedback(err.response?.data?.error || 'Error responent la sol·licitud.', 'error')
+      showFeedback(accio === 'acceptar' ? t('clubCarpool.acceptedSuccess') : t('clubCarpool.rejectedSuccess'))
+    } catch (err: unknown) {
+      showFeedback(getApiErrorMessage(err, t('clubCarpool.respondError')), 'error')
     } finally {
       setSaving(false)
     }
@@ -274,11 +297,11 @@ export const ClubCarpoolHubPage: React.FC = () => {
       <div className="glass-card p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-700 text-xs font-extrabold mb-2">
-            <Car className="w-3.5 h-3.5" /> Logística del Club
+            <Car className="w-3.5 h-3.5" /> {t('clubCarpool.badge')}
           </div>
-          <h1 className="text-xl sm:text-2xl font-black text-text-primary tracking-tight">Compartir Cotxe</h1>
+          <h1 className="text-xl sm:text-2xl font-black text-text-primary tracking-tight">{t('clubCarpool.title')}</h1>
           <p className="text-xs sm:text-sm text-text-secondary mt-1 max-w-2xl">
-            Coordina desplaçaments a sortides mensuals, curses d’equip i training camps: ofereix places, reserva seient o indica des d’on busques cotxe.
+            {t('clubCarpool.subtitle')}
           </p>
         </div>
 
@@ -286,10 +309,10 @@ export const ClubCarpoolHubPage: React.FC = () => {
         <div className="flex flex-wrap items-center gap-1.5 bg-bg-surface p-1 rounded-2xl border border-border self-start md:self-auto">
           {(
             [
-              { id: '', label: 'Tots' },
-              { id: 'sortida', label: 'Sortides' },
-              { id: 'cursa', label: "Curses d'Equip" },
-              { id: 'training_camp', label: 'Training Camps' }
+              { id: '', label: t('clubCarpool.filterAll') },
+              { id: 'sortida', label: t('clubCarpool.filterSortides') },
+              { id: 'cursa', label: t('clubCarpool.filterCurses') },
+              { id: 'training_camp', label: t('clubCarpool.filterCamps') }
             ] as const
           ).map(tab => (
             <button
@@ -319,7 +342,7 @@ export const ClubCarpoolHubPage: React.FC = () => {
                 type="text"
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
-                placeholder="Filtrar esdeveniment o població..."
+                placeholder={t('clubCarpool.searchPlaceholder')}
                 className="w-full pl-9 pr-3 py-2 bg-bg-surface border border-border rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-brand-500/20"
               />
             </div>
@@ -328,27 +351,27 @@ export const ClubCarpoolHubPage: React.FC = () => {
           {loadingEvents ? (
             <div className="glass-card p-8 text-center text-text-muted text-xs">
               <Loader2 className="w-6 h-6 animate-spin mx-auto mb-2 text-brand-500" />
-              Carregant esdeveniments...
+              {t('clubCarpool.loadingEvents')}
             </div>
           ) : filteredEvents.length === 0 ? (
             <div className="glass-card p-8 text-center text-text-muted space-y-2">
               <Car className="w-10 h-10 mx-auto text-text-muted/40" />
               <p className="text-xs font-bold text-text-primary">
                 {filterTipus === 'training_camp'
-                  ? 'Encara no hi ha cap Training Camp publicat'
-                  : 'Cap esdeveniment trobat'}
+                  ? t('clubCarpool.emptyCampsTitle')
+                  : t('clubCarpool.emptyEventsTitle')}
               </p>
               <p className="text-[11px] text-text-muted">
                 {filterTipus === 'training_camp'
-                  ? 'Quan es publiquin nous Training Camps apareixeran automàticament aquí per coordinar cotxes.'
-                  : 'Prova un altre filtre o crea una sortida o cursa d’equip.'}
+                  ? t('clubCarpool.emptyCampsDesc')
+                  : t('clubCarpool.emptyEventsDesc')}
               </p>
             </div>
           ) : (
             <div className="space-y-2">
               {filteredEvents.map(ev => {
                 const selected = selectedRef?.tipus === ev.tipus && selectedRef?.eventId === ev.event_id
-                const badge = EVENT_TYPE_BADGE[ev.tipus]
+                const badgeClass = EVENT_TYPE_BADGE_CLASS[ev.tipus]
                 return (
                   <button
                     key={`${ev.tipus}-${ev.event_id}`}
@@ -362,17 +385,17 @@ export const ClubCarpoolHubPage: React.FC = () => {
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-black border ${badge.badgeClass}`}>
-                        {badge.label}
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-black border ${badgeClass}`}>
+                        {t(`clubCarpool.eventTypes.${ev.tipus}`)}
                       </span>
                       <div className="flex items-center gap-1.5">
                         {selected && (
                           <span className="bg-brand-600 text-white text-[10px] font-black px-2 py-0.5 rounded-full">
-                            Actiu
+                            {t('clubCarpool.activePill')}
                           </span>
                         )}
                         <span className="text-[11px] font-bold text-text-muted">
-                          {new Date(ev.data_hora).toLocaleDateString('ca-ES', { day: 'numeric', month: 'short' })}
+                          {new Date(ev.data_hora).toLocaleDateString(getDateLocale(i18n.language), { day: 'numeric', month: 'short' })}
                         </span>
                       </div>
                     </div>
@@ -388,22 +411,16 @@ export const ClubCarpoolHubPage: React.FC = () => {
 
                     <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[10px] font-extrabold">
                       <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                        🚗 {ev.places_lliures} places lliures
+                        {t('clubCarpool.freeSeatsPill', { count: ev.places_lliures })}
                       </span>
                       {ev.pendents_count > 0 && (
                         <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
-                          🔍 {ev.pendents_count} busquen cotxe
+                          {t('clubCarpool.seekingPill', { count: ev.pendents_count })}
                         </span>
                       )}
                       {ev.meu_transport && (
                         <span className="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800">
-                          {ev.meu_transport === 'ofereix_cotxe'
-                            ? '✓ Ofereixo cotxe'
-                            : ev.meu_transport === 'passatger'
-                            ? '✓ Passatger'
-                            : ev.meu_transport === 'pendent_cotxe'
-                            ? '🔍 Busco cotxe'
-                            : '✓ Pel meu compte'}
+                          {t(`clubCarpool.myTransport.${ev.meu_transport}`)}
                         </span>
                       )}
                     </div>
@@ -419,11 +436,11 @@ export const ClubCarpoolHubPage: React.FC = () => {
           {loadingDetail ? (
             <div className="glass-card p-12 text-center text-text-muted">
               <Loader2 className="w-8 h-8 animate-spin mx-auto mb-2 text-brand-500" />
-              <p className="text-xs font-semibold">Carregant cotxes i participants...</p>
+              <p className="text-xs font-semibold">{t('clubCarpool.loadingDetail')}</p>
             </div>
           ) : !detail ? (
             <div className="glass-card p-12 text-center text-text-muted text-xs">
-              Selecciona una sortida o cursa a l’esquerra per gestionar-hi els vehicles compartits.
+              {t('clubCarpool.selectEventPrompt')}
             </div>
           ) : (
             <>
@@ -431,12 +448,12 @@ export const ClubCarpoolHubPage: React.FC = () => {
               <div className="glass-card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">
-                    <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-black border ${EVENT_TYPE_BADGE[detail.event.tipus].badgeClass}`}>
-                      {EVENT_TYPE_BADGE[detail.event.tipus].label}
+                    <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-black border ${EVENT_TYPE_BADGE_CLASS[detail.event.tipus]}`}>
+                      {t(`clubCarpool.eventTypes.${detail.event.tipus}`)}
                     </span>
                     <span className="text-xs font-bold text-text-muted flex items-center gap-1">
                       <Calendar className="w-3.5 h-3.5 text-brand-500" />
-                      {new Date(detail.event.data_hora).toLocaleDateString('ca-ES', {
+                      {new Date(detail.event.data_hora).toLocaleDateString(getDateLocale(i18n.language), {
                         weekday: 'short',
                         day: 'numeric',
                         month: 'long',
@@ -458,7 +475,7 @@ export const ClubCarpoolHubPage: React.FC = () => {
                     className="px-3.5 py-2 rounded-xl border border-border bg-bg-surface hover:bg-bg-hover text-xs font-extrabold text-text-primary inline-flex items-center gap-1.5 self-start sm:self-auto"
                   >
                     <Compass className="w-4 h-4 text-brand-500" />
-                    <span>Veure Sortida</span>
+                    <span>{t('clubCarpool.viewSortida')}</span>
                     <ExternalLink className="w-3 h-3" />
                   </Link>
                 ) : detail.event.tipus === 'cursa' ? (
@@ -467,7 +484,7 @@ export const ClubCarpoolHubPage: React.FC = () => {
                     className="px-3.5 py-2 rounded-xl border border-border bg-bg-surface hover:bg-bg-hover text-xs font-extrabold text-text-primary inline-flex items-center gap-1.5 self-start sm:self-auto"
                   >
                     <Trophy className="w-4 h-4 text-amber-500" />
-                    <span>Veure a Curses d'Equip</span>
+                    <span>{t('clubCarpool.viewRace')}</span>
                     <ExternalLink className="w-3 h-3" />
                   </Link>
                 ) : detail.event.tipus === 'training_camp' ? (
@@ -476,7 +493,7 @@ export const ClubCarpoolHubPage: React.FC = () => {
                     className="px-3.5 py-2 rounded-xl border border-border bg-bg-surface hover:bg-bg-hover text-xs font-extrabold text-text-primary inline-flex items-center gap-1.5 self-start sm:self-auto"
                   >
                     <Mountain className="w-4 h-4 text-indigo-500" />
-                    <span>Veure Training Camp</span>
+                    <span>{t('clubCarpool.viewCamp')}</span>
                     <ExternalLink className="w-3 h-3" />
                   </Link>
                 ) : null}
@@ -488,16 +505,16 @@ export const ClubCarpoolHubPage: React.FC = () => {
                   <div>
                     <h3 className="text-sm sm:text-base font-black text-text-primary flex items-center gap-2">
                       <UserCheck className="w-4 h-4 text-brand-500" />
-                      El meu transport per a aquest esdeveniment
+                      {t('clubCarpool.myTransportTitle')}
                     </h3>
                     <p className="text-xs text-text-muted">
                       {detail.meu_estat?.alerta_sense_cotxe
-                        ? 'El conductor amb qui anaves va cancel·lar o rebutjar la plaça. Tria una nova opció!'
+                        ? t('clubCarpool.statusDriverCancelled')
                         : detail.meu_estat?.conductor_nom && detail.meu_estat?.estat_solicitud === 'pendent'
-                        ? `⏳ Sol·licitud enviada al cotxe de ${detail.meu_estat.conductor_nom} (pendent d'acceptació).`
+                        ? t('clubCarpool.statusPendingApproval', { name: detail.meu_estat.conductor_nom })
                         : detail.meu_estat?.conductor_nom
-                        ? `✓ Tens plaça acceptada al cotxe de ${detail.meu_estat.conductor_nom}.`
-                        : 'Indica si poses cotxe, ocupes una plaça o necessites que et recullin.'}
+                        ? t('clubCarpool.statusAccepted', { name: detail.meu_estat.conductor_nom })
+                        : t('clubCarpool.statusDefault')}
                     </p>
                   </div>
                   {detail.meu_estat && (
@@ -505,11 +522,11 @@ export const ClubCarpoolHubPage: React.FC = () => {
                       type="button"
                       disabled={saving}
                       onClick={handleRemoveCarpool}
-                      title="Treure la meva preferència de cotxe"
+                      title={t('clubCarpool.resetBtnTitle')}
                       className="px-2.5 py-1.5 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 text-[11px] font-bold inline-flex items-center gap-1 shrink-0"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
-                      <span>Reiniciar</span>
+                      <span>{t('clubCarpool.resetBtn')}</span>
                     </button>
                   )}
                 </div>
@@ -517,7 +534,13 @@ export const ClubCarpoolHubPage: React.FC = () => {
                 <ClubCarpoolSelector
                   cotxes={selectorCars}
                   myInscripcioId={detail.meu_estat?.entry_id}
-                  eventLabel={detail.event.tipus === 'cursa' ? 'cursa' : 'sortida'}
+                  eventLabel={
+                    detail.event.tipus === 'cursa'
+                      ? t('clubCarpool.eventLabelRace')
+                      : detail.event.tipus === 'training_camp'
+                      ? t('clubCarpool.eventLabelCamp')
+                      : t('clubCarpool.eventLabelOuting')
+                  }
                   transportTipus={transportTipus}
                   onChangeTransportTipus={setTransportTipus}
                   cotxeOrigen={cotxeOrigen}
@@ -539,7 +562,7 @@ export const ClubCarpoolHubPage: React.FC = () => {
                     className="btn-primary px-5 py-2.5 rounded-xl text-xs sm:text-sm font-black inline-flex items-center gap-2 shadow-sm disabled:opacity-50"
                   >
                     {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
-                    <span>Guardar preferència de cotxe</span>
+                    <span>{t('clubCarpool.saveBtn')}</span>
                   </button>
                 </div>
               </form>
@@ -551,16 +574,16 @@ export const ClubCarpoolHubPage: React.FC = () => {
                   <div className="flex items-center justify-between">
                     <h3 className="text-sm font-black text-emerald-900 flex items-center gap-1.5">
                       <Car className="w-4 h-4 text-emerald-600" />
-                      Cotxes Oferts ({detail.cotxes.length})
+                      {t('clubCarpool.offeredCarsTitle', { count: detail.cotxes.length })}
                     </h3>
                     <span className="text-[11px] font-extrabold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                      {detail.event.places_lliures} places lliures
+                      {t('clubCarpool.totalFreeSeats', { count: detail.event.places_lliures })}
                     </span>
                   </div>
 
                   {detail.cotxes.length === 0 ? (
                     <p className="text-xs text-text-muted italic py-2">
-                      Encara no hi ha cap cotxe ofert per aquest esdeveniment.
+                      {t('clubCarpool.noCarsOffered')}
                     </p>
                   ) : (
                     <div className="space-y-3">
@@ -575,12 +598,12 @@ export const ClubCarpoolHubPage: React.FC = () => {
                                   <span>{car.nom}</span>
                                   {car.tipus === 'extern' && (
                                     <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[9px] font-black uppercase">
-                                      Extern
+                                      {t('clubCarpool.externBadge')}
                                     </span>
                                   )}
                                 </p>
                                 <p className="text-[11px] font-bold text-emerald-800 mt-0.5">
-                                  📍 Surt de: {car.cotxe_origen || 'Sense especificar'}
+                                  {t('clubCarpool.departsFrom', { origin: car.cotxe_origen || t('clubCarpool.unspecified') })}
                                   {car.cotxe_hora ? ` · 🕒 ${car.cotxe_hora}` : ''}
                                 </p>
                               </div>
@@ -588,7 +611,7 @@ export const ClubCarpoolHubPage: React.FC = () => {
                                 {car.usuari_id && !isMine && (
                                   <Link
                                     to={`/missatges?to=${car.usuari_id}`}
-                                    title={`Enviar missatge a ${car.nom}`}
+                                    title={t('clubCarpool.messageUserTitle', { name: car.nom })}
                                     className="px-2 py-0.5 rounded-lg bg-white hover:bg-indigo-50 border border-emerald-200 text-indigo-700 font-bold text-[11px] inline-flex items-center gap-1"
                                   >
                                     <MessageSquare className="w-3 h-3" />
@@ -601,14 +624,16 @@ export const ClubCarpoolHubPage: React.FC = () => {
                                       : 'bg-slate-200 text-slate-700'
                                   }`}
                                 >
-                                  {car.places_lliures}/{car.cotxe_places_totals} lliures
+                                  {t('clubCarpool.carFreeSeats', { free: car.places_lliures, total: car.cotxe_places_totals })}
                                 </span>
                               </div>
                             </div>
 
                             {car.solicituds_pendents > 0 && (
                               <div className="px-2.5 py-1 rounded-xl bg-amber-100/80 border border-amber-300 text-amber-950 text-[11px] font-extrabold">
-                                ⏳ {car.solicituds_pendents} sol·licitud{car.solicituds_pendents > 1 ? 's' : ''} pendent{car.solicituds_pendents > 1 ? 's' : ''} d’aprovació
+                                {car.solicituds_pendents === 1
+                                  ? t('clubCarpool.pendingRequestsOne', { count: car.solicituds_pendents })
+                                  : t('clubCarpool.pendingRequestsMany', { count: car.solicituds_pendents })}
                               </div>
                             )}
 
@@ -621,10 +646,10 @@ export const ClubCarpoolHubPage: React.FC = () => {
                             {/* Passengers */}
                             <div className="space-y-1.5">
                               <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 flex items-center gap-1">
-                                <Users className="w-3 h-3" /> Passatgers ({car.passatgers.length})
+                                <Users className="w-3 h-3" /> {t('clubCarpool.passengersTitle', { count: car.passatgers.length })}
                               </p>
                               {car.passatgers.length === 0 ? (
-                                <p className="text-[11px] text-slate-400 italic">Cap passatger ni sol·licitud encara.</p>
+                                <p className="text-[11px] text-slate-400 italic">{t('clubCarpool.noPassengers')}</p>
                               ) : (
                                 <div className="space-y-1.5">
                                   {car.passatgers.map(p => {
@@ -642,7 +667,7 @@ export const ClubCarpoolHubPage: React.FC = () => {
                                         <span className="text-[11px] font-bold truncate">
                                           {isPending ? '⏳ ' : '✓ '}
                                           {p.nom}
-                                          {isPending && <span className="text-[10px] font-normal ml-1">(pendent)</span>}
+                                          {isPending && <span className="text-[10px] font-normal ml-1">{t('clubCarpool.pendingTag')}</span>}
                                         </span>
 
                                         <div className="flex items-center gap-1 shrink-0">
@@ -652,19 +677,19 @@ export const ClubCarpoolHubPage: React.FC = () => {
                                                 type="button"
                                                 disabled={saving}
                                                 onClick={() => void handleRespondRequest(p.entry_id, 'acceptar')}
-                                                title="Acceptar passatger"
+                                                title={t('clubCarpool.acceptTitle')}
                                                 className="px-2 py-0.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-black inline-flex items-center gap-0.5"
                                               >
-                                                <Check className="w-3 h-3" /> Acceptar
+                                                <Check className="w-3 h-3" /> {t('clubCarpool.acceptBtn')}
                                               </button>
                                               <button
                                                 type="button"
                                                 disabled={saving}
                                                 onClick={() => void handleRespondRequest(p.entry_id, 'rebutjar')}
-                                                title="Rebutjar sol·licitud"
+                                                title={t('clubCarpool.rejectTitle')}
                                                 className="px-2 py-0.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[10px] font-black inline-flex items-center gap-0.5"
                                               >
-                                                <X className="w-3 h-3" /> Rebutjar
+                                                <X className="w-3 h-3" /> {t('clubCarpool.rejectBtn')}
                                               </button>
                                             </>
                                           )}
@@ -683,14 +708,14 @@ export const ClubCarpoolHubPage: React.FC = () => {
                                 onClick={() => handleQuickJoinCar(car.entry_id)}
                                 className="w-full py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-black transition disabled:opacity-50"
                               >
-                                Sol·licitar plaça en aquest cotxe
+                                {t('clubCarpool.requestSeatBtn')}
                               </button>
                             )}
                             {isPassengerHere && (
                               <p className={`text-[11px] font-black ${detail.meu_estat?.estat_solicitud === 'pendent' ? 'text-amber-700' : 'text-indigo-700'}`}>
                                 {detail.meu_estat?.estat_solicitud === 'pendent'
-                                  ? '⏳ Sol·licitud enviada (esperant resposta del conductor)'
-                                  : '✓ Hi vas com a passatger confirmat'}
+                                  ? t('clubCarpool.passengerPending')
+                                  : t('clubCarpool.passengerConfirmed')}
                               </p>
                             )}
                           </div>
@@ -705,13 +730,13 @@ export const ClubCarpoolHubPage: React.FC = () => {
                   <div className="flex items-center justify-between">
                     <h3 className="text-sm font-black text-amber-950 flex items-center gap-1.5">
                       <MapPin className="w-4 h-4 text-amber-600" />
-                      Busquen Cotxe ({detail.pendents.length})
+                      {t('clubCarpool.seekingCarsTitle', { count: detail.pendents.length })}
                     </h3>
                   </div>
 
                   {detail.pendents.length === 0 ? (
                     <p className="text-xs text-text-muted italic py-2">
-                      Tothom ja té cotxe assignat o ve pel seu compte!
+                      {t('clubCarpool.nobodySeeking')}
                     </p>
                   ) : (
                     <div className="space-y-2.5 text-xs">
@@ -722,7 +747,7 @@ export const ClubCarpoolHubPage: React.FC = () => {
                               <span>{p.nom}</span>
                               {p.tipus === 'extern' && (
                                 <span className="px-1.5 py-0.5 rounded bg-amber-200 text-amber-900 text-[9px] font-black uppercase">
-                                  Extern
+                                  {t('clubCarpool.externBadge')}
                                 </span>
                               )}
                             </p>
@@ -730,7 +755,7 @@ export const ClubCarpoolHubPage: React.FC = () => {
                               {p.usuari_id && p.usuari_id !== user?.id && (
                                 <Link
                                   to={`/missatges?to=${p.usuari_id}`}
-                                  title={`Enviar missatge a ${p.nom}`}
+                                  title={t('clubCarpool.messageUserTitle', { name: p.nom })}
                                   className="px-2 py-0.5 rounded-lg bg-white hover:bg-indigo-50 border border-amber-300 text-indigo-700 text-[11px] font-bold inline-flex items-center gap-1"
                                 >
                                   <MessageSquare className="w-3 h-3" />
@@ -738,14 +763,14 @@ export const ClubCarpoolHubPage: React.FC = () => {
                               )}
                               {p.alerta_sense_cotxe && (
                                 <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 text-[10px] font-black">
-                                  Conductor baixa!
+                                  {t('clubCarpool.driverDroppedBadge')}
                                 </span>
                               )}
                             </div>
                           </div>
 
                           <p className="text-[11px] font-extrabold text-amber-900">
-                            🔍 Busca cotxe des de: {p.cotxe_origen || 'Sense especificar'}
+                            {t('clubCarpool.seekingFrom', { origin: p.cotxe_origen || t('clubCarpool.unspecified') })}
                           </p>
                           {p.cotxe_notes && (
                             <p className="text-[11px] text-amber-800 bg-white/80 px-2.5 py-1 rounded-lg border border-amber-200">
@@ -761,12 +786,16 @@ export const ClubCarpoolHubPage: React.FC = () => {
                               }}
                               className="w-full bg-white border border-amber-300 rounded-xl px-2.5 py-1.5 text-[11px] font-extrabold text-slate-800 mt-1"
                             >
-                              <option value="">Assignar manualment a un cotxe...</option>
+                              <option value="">{t('clubCarpool.manualAssignPlaceholder')}</option>
                               {detail.cotxes
                                 .filter(c => c.places_lliures > 0)
                                 .map(c => (
                                   <option key={c.entry_id} value={c.entry_id}>
-                                    🚗 {c.nom} ({c.cotxe_origen}) — {c.places_lliures} lliures
+                                    {t('clubCarpool.manualAssignOption', {
+                                      name: c.nom,
+                                      origin: c.cotxe_origen,
+                                      free: c.places_lliures
+                                    })}
                                   </option>
                                 ))}
                             </select>

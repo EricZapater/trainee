@@ -65,7 +65,7 @@ func (h *AcademiaHandler) populateSignedStreamURLs(c *gin.Context, llico *models
 func (h *AcademiaHandler) ListCategories(c *gin.Context) {
 	cats, err := h.Store.ListAcademiaCategories(c.Request.Context())
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error carregant categories d'acadèmia", err)
 		return
 	}
 	c.JSON(http.StatusOK, cats)
@@ -85,7 +85,7 @@ func (h *AcademiaHandler) ListLlicons(c *gin.Context) {
 
 	list, err := h.Store.ListAcademiaLlicons(c.Request.Context(), includeDrafts, uidPtr)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error carregant lliçons d'acadèmia", err)
 		return
 	}
 
@@ -267,7 +267,7 @@ func (h *AcademiaHandler) PresignVideoUpload(c *gin.Context) {
 
 	uploadURL, r2Key, _, err := h.Uploader.GeneratePresignedPutURL(c.Request.Context(), "academia/videos", req.Filename, ct, 45*time.Minute)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error generant URL de pujada", err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{
@@ -284,14 +284,11 @@ func (h *AcademiaHandler) UploadAsset(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "cal adjuntar el fitxer al camp 'file'"})
 		return
 	}
-	folder := c.DefaultPostForm("folder", "academia/assets")
-	if !strings.HasPrefix(folder, "academia") {
-		folder = "academia/assets"
-	}
+	folder := uploader.SanitizeSubfolder(c.DefaultPostForm("folder", "academia/assets"), "academia", "academia/assets")
 
 	r2Key, finalURL, err := h.Uploader.UploadAssetR2(c.Request.Context(), fileHeader, folder)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "error pujant el fitxer: " + err.Error()})
+		respondUploadError(c, "error pujant el fitxer", err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{

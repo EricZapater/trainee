@@ -2,20 +2,20 @@ package handlers
 
 import (
 	"fmt"
-	"io"
 	"net/http"
 	"path/filepath"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 	"trainee-backend/internal/models"
+	"trainee-backend/internal/uploader"
 )
 
 func (h *Handler) ListTeamCompetitions(c *gin.Context) {
 	usuariID := c.GetString("user_id")
 	competitions, err := h.Store.ListTeamCompetitions(c.Request.Context(), usuariID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "error carregant curses d'equip: " + err.Error()})
+		respondInternalError(c, "error carregant curses d'equip", err)
 		return
 	}
 
@@ -40,9 +40,16 @@ func (h *Handler) CreateTeamCompetition(c *gin.Context) {
 		return
 	}
 
+	for _, m := range req.Modalitats {
+		if !uploader.ValidateStorageKeyPrefix(m.GpxR2Key, m.GpxURL, "team-races/", "gpx/") {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "clau o URL de GPX no vàlida"})
+			return
+		}
+	}
+
 	comp, err := h.Store.CreateTeamCompetition(c.Request.Context(), usuariID, req)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "error creant cursa d'equip: " + err.Error()})
+		respondInternalError(c, "error creant cursa d'equip", err)
 		return
 	}
 
@@ -72,6 +79,13 @@ func (h *Handler) UpdateTeamCompetition(c *gin.Context) {
 		return
 	}
 
+	for _, m := range req.Modalitats {
+		if !uploader.ValidateStorageKeyPrefix(m.GpxR2Key, m.GpxURL, "team-races/", "gpx/") {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "clau o URL de GPX no vàlida"})
+			return
+		}
+	}
+
 	comp, removedKeys, err := h.Store.UpdateTeamCompetition(c.Request.Context(), compID, usuariID, isCoachOrAdmin, req)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
@@ -79,7 +93,9 @@ func (h *Handler) UpdateTeamCompetition(c *gin.Context) {
 	}
 	if h.Uploader != nil {
 		for _, k := range removedKeys {
-			_ = h.Uploader.DeleteR2Object(c.Request.Context(), k, "")
+			if uploader.ValidateStorageKeyPrefix(k, "", "team-races/", "gpx/") {
+				_ = h.Uploader.DeleteR2Object(c.Request.Context(), k, "")
+			}
 		}
 	}
 
@@ -97,12 +113,14 @@ func (h *Handler) DeleteTeamCompetition(c *gin.Context) {
 
 	keys, err := h.Store.DeleteTeamCompetition(c.Request.Context(), compID, usuariID, isCoachOrAdmin)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "error eliminant cursa d'equip: " + err.Error()})
+		respondInternalError(c, "error eliminant cursa d'equip", err)
 		return
 	}
 	if h.Uploader != nil {
 		for _, k := range keys {
-			_ = h.Uploader.DeleteR2Object(c.Request.Context(), k, "")
+			if uploader.ValidateStorageKeyPrefix(k, "", "team-races/", "gpx/") {
+				_ = h.Uploader.DeleteR2Object(c.Request.Context(), k, "")
+			}
 		}
 	}
 
@@ -135,7 +153,7 @@ func (h *Handler) LeaveTeamCompetition(c *gin.Context) {
 	compID := c.Param("id")
 
 	if err := h.Store.LeaveTeamCompetition(c.Request.Context(), compID, usuariID); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "error cancel·lant inscripció: " + err.Error()})
+		respondInternalError(c, "error cancel·lant inscripció", err)
 		return
 	}
 
@@ -157,7 +175,7 @@ func (h *Handler) UploadTeamCompetitionGPX(c *gin.Context) {
 
 	r2Key, finalURL, err := h.Uploader.UploadAssetR2(c.Request.Context(), file, "team-races/gpx")
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("error pujant fitxer gpx: %v", err)})
+		respondUploadError(c, "error pujant fitxer gpx", err)
 		return
 	}
 
@@ -179,7 +197,7 @@ func (h *Handler) GetTeamCompetitionModalitatGPX(c *gin.Context) {
 		return
 	}
 
-	if h.Uploader != nil && (r2Key != "" || strings.HasPrefix(gpxURL, "/api/uploads/")) {
+	if h.Uploader != nil && (r2Key != "" || strings.HasPrefix(gpxURL, "/api/uploads/")) && uploader.ValidateStorageKeyPrefix(r2Key, gpxURL, "team-races/", "gpx/") {
 		data, _, errRead := h.Uploader.GetR2ObjectBytes(c.Request.Context(), r2Key, gpxURL)
 		if errRead == nil && len(data) > 0 {
 			c.Header("Content-Disposition", fmt.Sprintf("inline; filename=%q", filename))
@@ -188,19 +206,10 @@ func (h *Handler) GetTeamCompetitionModalitatGPX(c *gin.Context) {
 		}
 	}
 
-	if strings.HasPrefix(gpxURL, "http://") || strings.HasPrefix(gpxURL, "https://") {
-		resp, errHTTP := http.Get(gpxURL)
-		if errHTTP == nil {
-			defer resp.Body.Close()
-			if resp.StatusCode >= 200 && resp.StatusCode < 300 {
-				body, errB := io.ReadAll(io.LimitReader(resp.Body, 25*1024*1024))
-				if errB == nil {
-					c.Header("Content-Disposition", fmt.Sprintf("inline; filename=%q", filename))
-					c.Data(http.StatusOK, "application/gpx+xml; charset=utf-8", body)
-					return
-				}
-			}
-		}
+	if body, ok := fetchAllowedGPX(gpxURL, h.Uploader); ok {
+		c.Header("Content-Disposition", fmt.Sprintf("inline; filename=%q", filename))
+		c.Data(http.StatusOK, "application/gpx+xml; charset=utf-8", body)
+		return
 	}
 	c.JSON(http.StatusNotFound, gin.H{"error": "fitxer GPX no disponible"})
 }

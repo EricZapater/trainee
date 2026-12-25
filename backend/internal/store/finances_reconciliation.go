@@ -368,6 +368,7 @@ func (s *PostgresStore) ImportarFinMovimentsBancarisCSV(ctx context.Context, csv
 	}
 
 	resp := &models.FinImportCSVResponse{}
+	seenSyntheticKeys := make(map[string]int)
 	rowOrder := 0
 	for {
 		rec, errR := reader.Read()
@@ -407,7 +408,10 @@ func (s *PostgresStore) ImportarFinMovimentsBancarisCSV(ctx context.Context, csv
 		oficina := getField(rec, "oficina")
 		remesa := getField(rec, "remesa")
 		if remesa == "" {
-			hashInput := fmt.Sprintf("%s|%s|%.2f|%s|%s|%d", dataProces, dataValor, imp, concepte, observacions, rowOrder)
+			baseKey := fmt.Sprintf("%s|%s|%.2f|%s|%s", dataProces, dataValor, imp, concepte, observacions)
+			seenSyntheticKeys[baseKey]++
+			occ := seenSyntheticKeys[baseKey]
+			hashInput := fmt.Sprintf("%s|%d", baseKey, occ)
 			sum := sha256.Sum256([]byte(hashInput))
 			remesa = "SYNTH-" + hex.EncodeToString(sum[:10])
 		}
@@ -443,9 +447,6 @@ type clientMatchRef struct {
 }
 
 func (s *PostgresStore) ListFinMovimentsBancaris(ctx context.Context, estatFilter, tipusImport string) (*models.FinConciliacioListResponse, error) {
-	// Sincronitzar atletes a fin_clients per assegurar que tots els atletes existeixen com a clients candidats
-	_, _ = s.SyncAtletesToFinClients(ctx)
-
 	// 1. Carregar tots els moviments ordenats com a l'extracte BBVA
 	rows, err := s.pool.Query(ctx, `
 		SELECT id, remesa, TO_CHAR(data_proces, 'YYYY-MM-DD'), TO_CHAR(data_valor, 'YYYY-MM-DD'),
@@ -507,6 +508,10 @@ func (s *PostgresStore) ListFinMovimentsBancaris(ctx context.Context, estatFilte
 				clientRefs = append(clientRefs, cr)
 				clientByID[cr.ClientID] = cr
 			}
+		}
+		if err := rowsC.Err(); err != nil {
+			rowsC.Close()
+			return nil, err
 		}
 		rowsC.Close()
 	}
@@ -1013,6 +1018,19 @@ func (s *PostgresStore) getMovimentBancariByID(ctx context.Context, id string) (
 }
 
 func (s *PostgresStore) ConciliarFinMovimentBancari(ctx context.Context, movimentID string, req models.ConciliarMovimentBancariRequest, userID *string) (*models.FinMovimentBancari, *CreatedAthleteCredentials, error) {
+	var (
+		outMov   *models.FinMovimentBancari
+		outCreds *CreatedAthleteCredentials
+	)
+	err := s.withAdvisoryLock(ctx, "conciliar_mov:"+movimentID, func(lockCtx context.Context) error {
+		var errInner error
+		outMov, outCreds, errInner = s.conciliarFinMovimentBancariLocked(lockCtx, movimentID, req, userID)
+		return errInner
+	})
+	return outMov, outCreds, err
+}
+
+func (s *PostgresStore) conciliarFinMovimentBancariLocked(ctx context.Context, movimentID string, req models.ConciliarMovimentBancariRequest, userID *string) (*models.FinMovimentBancari, *CreatedAthleteCredentials, error) {
 	mov, err := s.getMovimentBancariByID(ctx, movimentID)
 	if err != nil {
 		return nil, nil, err
@@ -1698,11 +1716,23 @@ func (s *PostgresStore) ToggleIgnorarFinMovimentBancari(ctx context.Context, mov
 }
 
 func (s *PostgresStore) DesferConciliacioFinMovimentBancari(ctx context.Context, movimentID string) (*models.FinMovimentBancari, error) {
-	mov, err := s.getMovimentBancariByID(ctx, movimentID)
+	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if mov.Estat != "conciliat" {
+	defer tx.Rollback(ctx)
+
+	var estat string
+	var detallRaw []byte
+	if err := tx.QueryRow(ctx, `
+		SELECT estat, COALESCE(detall_conciliacio, '{}'::jsonb)
+		FROM fin_moviments_bancaris
+		WHERE id = $1
+		FOR UPDATE
+	`, movimentID).Scan(&estat, &detallRaw); err != nil {
+		return nil, fmt.Errorf("moviment bancari no trobat: %w", err)
+	}
+	if estat != "conciliat" {
 		return nil, fmt.Errorf("aquest moviment no està conciliat")
 	}
 
@@ -1712,7 +1742,7 @@ func (s *PostgresStore) DesferConciliacioFinMovimentBancari(ctx context.Context,
 		CompraID     string   `json:"compra_id"`
 		DespesaID    string   `json:"despesa_id"`
 	}
-	_ = json.Unmarshal(mov.DetallConciliacio, &detall)
+	_ = json.Unmarshal(detallRaw, &detall)
 
 	// 1. Revertir cobraments de factures de venda vinculats a aquest moviment bancari
 	affectedFactures := map[string]bool{}
@@ -1721,42 +1751,61 @@ func (s *PostgresStore) DesferConciliacioFinMovimentBancari(ctx context.Context,
 			affectedFactures[fid] = true
 		}
 	}
-	rowsF, errRF := s.pool.Query(ctx, `SELECT DISTINCT factura_id::text FROM fin_factures_cobraments WHERE moviment_bancari_id = $1`, mov.ID)
-	if errRF == nil {
-		for rowsF.Next() {
-			var fid string
-			if err := rowsF.Scan(&fid); err == nil {
-				affectedFactures[fid] = true
-			}
-		}
-		rowsF.Close()
+	rowsF, errRF := tx.Query(ctx, `SELECT DISTINCT factura_id::text FROM fin_factures_cobraments WHERE moviment_bancari_id = $1`, movimentID)
+	if errRF != nil {
+		return nil, errRF
 	}
+	for rowsF.Next() {
+		var fid string
+		if err := rowsF.Scan(&fid); err != nil {
+			rowsF.Close()
+			return nil, err
+		}
+		affectedFactures[fid] = true
+	}
+	if err := rowsF.Err(); err != nil {
+		rowsF.Close()
+		return nil, err
+	}
+	rowsF.Close()
 
-	_, _ = s.pool.Exec(ctx, `DELETE FROM fin_factures_cobraments WHERE moviment_bancari_id = $1`, mov.ID)
+	if _, err := tx.Exec(ctx, `DELETE FROM fin_factures_cobraments WHERE moviment_bancari_id = $1`, movimentID); err != nil {
+		return nil, err
+	}
 	for _, cid := range detall.CobramentIDs {
 		if cid != "" {
-			_, _ = s.pool.Exec(ctx, `DELETE FROM fin_factures_cobraments WHERE id = $1`, cid)
+			if _, err := tx.Exec(ctx, `DELETE FROM fin_factures_cobraments WHERE id = $1`, cid); err != nil {
+				return nil, err
+			}
 		}
 	}
 	for fid := range affectedFactures {
-		_, _ = s.pool.Exec(ctx, `UPDATE fin_factures_venda SET estat_cobrament = 'pendent' WHERE id = $1 AND estat_cobrament = 'pagada'`, fid)
-		_, _ = s.recalcFacturaCobrament(ctx, fid)
+		if _, err := tx.Exec(ctx, `UPDATE fin_factures_venda SET estat_cobrament = 'pendent' WHERE id = $1 AND estat_cobrament = 'pagada'`, fid); err != nil {
+			return nil, err
+		}
+		if err := s.recalcFacturaCobramentTx(ctx, tx, fid); err != nil {
+			return nil, err
+		}
 	}
 
 	// 2. Revertir estat de compra o despesa si s'escau
 	if detall.CompraID != "" {
-		_, _ = s.pool.Exec(ctx, `
+		if _, err := tx.Exec(ctx, `
 			UPDATE fin_compres SET estat_pagament = 'pendent', data_conciliacio = NULL, updated_at = now() WHERE id = $1
-		`, detall.CompraID)
+		`, detall.CompraID); err != nil {
+			return nil, err
+		}
 	}
 	if detall.DespesaID != "" {
-		_, _ = s.pool.Exec(ctx, `
+		if _, err := tx.Exec(ctx, `
 			UPDATE fin_despeses SET estat_pagament = 'pendent', data_conciliacio = NULL, updated_at = now() WHERE id = $1
-		`, detall.DespesaID)
+		`, detall.DespesaID); err != nil {
+			return nil, err
+		}
 	}
 
 	// 3. Deixar el moviment novament en estat pendent
-	_, err = s.pool.Exec(ctx, `
+	if _, err := tx.Exec(ctx, `
 		UPDATE fin_moviments_bancaris
 		SET estat = 'pendent',
 		    tipus_conciliacio = '',
@@ -1766,11 +1815,13 @@ func (s *PostgresStore) DesferConciliacioFinMovimentBancari(ctx context.Context,
 		    conciliat_per = NULL,
 		    updated_at = now()
 		WHERE id = $1
-	`, mov.ID)
-	if err != nil {
+	`, movimentID); err != nil {
 		return nil, err
 	}
-	return s.getMovimentBancariByID(ctx, mov.ID)
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return s.getMovimentBancariByID(ctx, movimentID)
 }
 
 func (s *PostgresStore) ListFinConciliacioAlies(ctx context.Context) ([]models.FinConciliacioAlies, error) {

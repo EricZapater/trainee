@@ -57,6 +57,10 @@ func (s *PostgresStore) ListTeamCompetitions(ctx context.Context, currentUserID 
 		idxByID[c.ID] = len(result)
 		result = append(result, c)
 	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, err
+	}
 	rows.Close()
 
 	// Fetch N modalities per race with participant counts
@@ -82,6 +86,10 @@ func (s *PostgresStore) ListTeamCompetitions(ctx context.Context, currentUserID 
 		if idx, ok := idxByID[m.TeamCompetitionID]; ok {
 			result[idx].Modalitats = append(result[idx].Modalitats, m)
 		}
+	}
+	if err := mRows.Err(); err != nil {
+		mRows.Close()
+		return nil, err
 	}
 	mRows.Close()
 
@@ -110,6 +118,10 @@ func (s *PostgresStore) ListTeamCompetitions(ctx context.Context, currentUserID 
 					result[idx].TotalPlacesCotxe = lliures
 				}
 			}
+		}
+		if err := cRows.Err(); err != nil {
+			cRows.Close()
+			return nil, err
 		}
 		cRows.Close()
 	}
@@ -188,7 +200,7 @@ func (s *PostgresStore) ListTeamCompetitions(ctx context.Context, currentUserID 
 		}
 	}
 
-	return result, nil
+	return result, pRows.Err()
 }
 
 func (s *PostgresStore) getTeamCompetitionByID(ctx context.Context, compID, currentUserID string) (*models.TeamCompetition, error) {
@@ -217,6 +229,10 @@ func (s *PostgresStore) syncTeamCompetitionModalitatsTx(ctx context.Context, tx 
 			return nil, err
 		}
 		oldMap[oid] = gpxKey
+	}
+	if err := oldRows.Err(); err != nil {
+		oldRows.Close()
+		return nil, err
 	}
 	oldRows.Close()
 
@@ -483,6 +499,10 @@ func (s *PostgresStore) DeleteTeamCompetition(ctx context.Context, compID, usuar
 		if mRows.Scan(&k) == nil && k != "" {
 			keys = append(keys, k)
 		}
+	}
+	if err := mRows.Err(); err != nil {
+		mRows.Close()
+		return nil, err
 	}
 	mRows.Close()
 

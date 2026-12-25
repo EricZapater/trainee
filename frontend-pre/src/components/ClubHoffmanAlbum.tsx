@@ -1,4 +1,9 @@
 import React, { useState, useEffect } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useDialog } from '../context/DialogContext'
+import { safeExternalUrl } from '../utils/url'
+import { getApiErrorMessage } from '../utils/errors'
+import { getDateLocale } from '../i18n'
 import {
   Camera,
   Upload,
@@ -47,10 +52,10 @@ interface ClubHoffmanAlbumProps {
   fotos: ClubAlbumFoto[]
   savedEmail?: string
   manageToken?: string
-  onFotosChanged: (nextFotos: any[]) => void
+  onFotosChanged: (nextFotos: ClubAlbumFoto[]) => void
   customUploadPhoto?: (params: { rawFile: File; peuFoto: string }) => Promise<ClubAlbumFoto>
   customDeletePhoto?: (fotoId: string) => Promise<void>
-  customDeleteBatch?: (payload: { fotoIds?: string[]; deleteAll?: boolean }) => Promise<any>
+  customDeleteBatch?: (payload: { fotoIds?: string[]; deleteAll?: boolean }) => Promise<unknown>
 }
 
 export const ClubHoffmanAlbum: React.FC<ClubHoffmanAlbumProps> = ({
@@ -61,7 +66,7 @@ export const ClubHoffmanAlbum: React.FC<ClubHoffmanAlbumProps> = ({
   isAuthenticated,
   canManageAlbum = false,
   allowUpload = true,
-  entityLabel = 'sortida',
+  entityLabel,
   fotos,
   savedEmail = '',
   manageToken = '',
@@ -70,6 +75,9 @@ export const ClubHoffmanAlbum: React.FC<ClubHoffmanAlbumProps> = ({
   customDeletePhoto,
   customDeleteBatch
 }) => {
+  const { t, i18n } = useTranslation()
+  const { confirm, alert: showAlert } = useDialog()
+  const resolvedEntityLabel = entityLabel ?? t('clubAlbum.defaultEntityLabel')
   const [peuDraft, setPeuDraft] = useState('')
   const [externEmail, setExternEmail] = useState(savedEmail)
   const [showExternEmailGate, setShowExternEmailGate] = useState(false)
@@ -83,9 +91,11 @@ export const ClubHoffmanAlbum: React.FC<ClubHoffmanAlbumProps> = ({
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [batchDeleting, setBatchDeleting] = useState(false)
 
-  useEffect(() => {
+  const [prevSavedEmail, setPrevSavedEmail] = useState(savedEmail)
+  if (savedEmail !== prevSavedEmail) {
+    setPrevSavedEmail(savedEmail)
     if (savedEmail) setExternEmail(savedEmail)
-  }, [savedEmail])
+  }
 
   useEffect(() => {
     if (lightboxIdx === null) return
@@ -107,7 +117,7 @@ export const ClubHoffmanAlbum: React.FC<ClubHoffmanAlbumProps> = ({
 
     if (effectivePublic && !manageToken && !externEmail.trim()) {
       setShowExternEmailGate(true)
-      setUploadError(`Indica primer el correu electrònic amb què et vas inscriure (${entityLabel}).`)
+      setUploadError(t('clubAlbum.emailRequiredError', { entity: resolvedEntityLabel }))
       return
     }
 
@@ -138,13 +148,11 @@ export const ClubHoffmanAlbum: React.FC<ClubHoffmanAlbumProps> = ({
         onFotosChanged([...added.reverse(), ...fotos])
         setPeuDraft('')
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       if (added.length > 0) {
         onFotosChanged([...added.reverse(), ...fotos])
       }
-      setUploadError(
-        err.response?.data?.error || err.message || 'Error pujant les fotografies al servidor.'
-      )
+      setUploadError(getApiErrorMessage(err, t('clubAlbum.uploadError')))
     } finally {
       setUploadingProgress(null)
     }
@@ -152,7 +160,7 @@ export const ClubHoffmanAlbum: React.FC<ClubHoffmanAlbumProps> = ({
 
   const handleDeletePhoto = async (e: React.MouseEvent, foto: ClubAlbumFoto) => {
     e.stopPropagation()
-    if (!window.confirm('Vols eliminar aquesta fotografia de l’àlbum?')) return
+    if (!(await confirm({ message: t('clubAlbum.confirmDeleteOne'), variant: 'danger' }))) return
     setDeletingId(foto.id)
     try {
       if (customDeletePhoto) {
@@ -167,8 +175,8 @@ export const ClubHoffmanAlbum: React.FC<ClubHoffmanAlbumProps> = ({
       }
       onFotosChanged(fotos.filter(x => x.id !== foto.id))
       if (lightboxIdx !== null) setLightboxIdx(null)
-    } catch (err: any) {
-      alert(err.response?.data?.error || 'No s’ha pogut esborrar aquesta fotografia.')
+    } catch (err: unknown) {
+      await showAlert(getApiErrorMessage(err, t('clubAlbum.deleteOneError')))
     } finally {
       setDeletingId(null)
     }
@@ -185,7 +193,7 @@ export const ClubHoffmanAlbum: React.FC<ClubHoffmanAlbumProps> = ({
 
   const handleDeleteSelected = async () => {
     if (selectedIds.length === 0) return
-    if (!window.confirm(`Vols eliminar les ${selectedIds.length} fotografies seleccionades de forma permanent?`)) return
+    if (!(await confirm({ message: t('clubAlbum.confirmDeleteSelected', { count: selectedIds.length }), variant: 'danger' }))) return
     setBatchDeleting(true)
     try {
       if (customDeleteBatch) {
@@ -196,8 +204,8 @@ export const ClubHoffmanAlbum: React.FC<ClubHoffmanAlbumProps> = ({
       onFotosChanged(fotos.filter(f => !selectedIds.includes(f.id)))
       setSelectedIds([])
       setSelectionMode(false)
-    } catch (err: any) {
-      alert(err.response?.data?.error || 'Error esborrant les fotografies seleccionades.')
+    } catch (err: unknown) {
+      await showAlert(getApiErrorMessage(err, t('clubAlbum.deleteSelectedError')))
     } finally {
       setBatchDeleting(false)
     }
@@ -205,11 +213,7 @@ export const ClubHoffmanAlbum: React.FC<ClubHoffmanAlbumProps> = ({
 
   const handleDeleteWholeAlbum = async () => {
     if (fotos.length === 0) return
-    if (
-      !window.confirm(
-        `ATENCIÓ: Vols esborrar TOT l'àlbum sencer (${fotos.length} fotografies) de manera permanent?`
-      )
-    ) {
+    if (!(await confirm({ message: t('clubAlbum.confirmDeleteAll', { count: fotos.length }), variant: 'danger' }))) {
       return
     }
     setBatchDeleting(true)
@@ -222,8 +226,8 @@ export const ClubHoffmanAlbum: React.FC<ClubHoffmanAlbumProps> = ({
       onFotosChanged([])
       setSelectedIds([])
       setSelectionMode(false)
-    } catch (err: any) {
-      alert(err.response?.data?.error || 'Error esborrant l’àlbum complet.')
+    } catch (err: unknown) {
+      await showAlert(getApiErrorMessage(err, t('clubAlbum.deleteAllError')))
     } finally {
       setBatchDeleting(false)
     }
@@ -237,13 +241,13 @@ export const ClubHoffmanAlbum: React.FC<ClubHoffmanAlbumProps> = ({
       <div className="glass-card p-5 sm:p-7 border-t-4 border-t-amber-500 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="space-y-1.5">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-black uppercase tracking-wider">
-            <Sparkles className="w-3.5 h-3.5" /> Àlbum de Fotos Col·laboratiu
+            <Sparkles className="w-3.5 h-3.5" /> {t('clubAlbum.badge')}
           </div>
           <h2 className="text-xl sm:text-2xl font-black text-text-primary">
-            Records de: {sortidaTitol}
+            {t('clubAlbum.title', { title: sortidaTitol })}
           </h2>
           <p className="text-xs sm:text-sm text-text-secondary max-w-2xl">
-            Obert a tothom qui hagi vingut! Les fotos s’optimitzen automàticament abans de pujar perquè carreguin ràpid des del mòbil.
+            {t('clubAlbum.description')}
           </p>
         </div>
 
@@ -255,7 +259,7 @@ export const ClubHoffmanAlbum: React.FC<ClubHoffmanAlbumProps> = ({
                 type="text"
                 value={peuDraft}
                 onChange={e => setPeuDraft(e.target.value)}
-                placeholder="Peu de foto opcional (per 1 foto)..."
+                placeholder={t('clubAlbum.captionPlaceholder')}
                 className="bg-bg-surface border border-border rounded-xl px-3 py-2 text-xs w-full sm:w-56"
               />
               <label
@@ -266,8 +270,8 @@ export const ClubHoffmanAlbum: React.FC<ClubHoffmanAlbumProps> = ({
                 {uploadingProgress ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
                 <span>
                   {uploadingProgress
-                    ? `Optimitzant i pujant (${uploadingProgress.current}/${uploadingProgress.total})...`
-                    : '+ Pujar Fotos (en lot)'}
+                    ? t('clubAlbum.uploadingProgress', { current: uploadingProgress.current, total: uploadingProgress.total })
+                    : t('clubAlbum.uploadBatchBtn')}
                 </span>
                 <input
                   type="file"
@@ -281,7 +285,7 @@ export const ClubHoffmanAlbum: React.FC<ClubHoffmanAlbumProps> = ({
             </div>
           ) : (
             <span className="text-xs font-bold text-text-muted">
-              Inicia sessió al club per pujar fotos a l’àlbum.
+              {t('clubAlbum.loginToUpload')}
             </span>
           )}
 
@@ -296,7 +300,7 @@ export const ClubHoffmanAlbum: React.FC<ClubHoffmanAlbumProps> = ({
                 className="px-3 py-1.5 rounded-xl border border-border bg-bg-surface hover:bg-bg-hover text-xs font-extrabold inline-flex items-center gap-1.5"
               >
                 <CheckSquare className="w-3.5 h-3.5 text-indigo-600" />
-                <span>{selectionMode ? 'Cancel·lar selecció' : 'Seleccionar fotos'}</span>
+                <span>{selectionMode ? t('clubAlbum.cancelSelection') : t('clubAlbum.selectPhotos')}</span>
               </button>
 
               {selectionMode && (
@@ -306,7 +310,7 @@ export const ClubHoffmanAlbum: React.FC<ClubHoffmanAlbumProps> = ({
                     onClick={handleSelectAll}
                     className="px-3 py-1.5 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-xs font-extrabold"
                   >
-                    {selectedIds.length === fotos.length ? 'Desmarcar totes' : 'Seleccionar totes'}
+                    {selectedIds.length === fotos.length ? t('clubAlbum.deselectAll') : t('clubAlbum.selectAll')}
                   </button>
                   {selectedIds.length > 0 && (
                     <button
@@ -316,7 +320,7 @@ export const ClubHoffmanAlbum: React.FC<ClubHoffmanAlbumProps> = ({
                       className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold inline-flex items-center gap-1"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
-                      <span>Esborrar ({selectedIds.length})</span>
+                      <span>{t('clubAlbum.deleteCount', { count: selectedIds.length })}</span>
                     </button>
                   )}
                 </>
@@ -329,7 +333,7 @@ export const ClubHoffmanAlbum: React.FC<ClubHoffmanAlbumProps> = ({
                 className="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-extrabold inline-flex items-center gap-1"
               >
                 <Trash2 className="w-3.5 h-3.5" />
-                <span>Esborrar àlbum sencer</span>
+                <span>{t('clubAlbum.deleteWholeAlbum')}</span>
               </button>
             </div>
           )}
@@ -341,7 +345,7 @@ export const ClubHoffmanAlbum: React.FC<ClubHoffmanAlbumProps> = ({
                 type="email"
                 value={externEmail}
                 onChange={e => setExternEmail(e.target.value)}
-                placeholder="El teu email d’inscrit (per verificar i pujar fotos)"
+                placeholder={t('clubAlbum.emailVerifyPlaceholder')}
                 className="bg-bg-surface border border-border rounded-xl px-3 py-1.5 text-xs w-64"
               />
             </div>
@@ -359,9 +363,9 @@ export const ClubHoffmanAlbum: React.FC<ClubHoffmanAlbumProps> = ({
       {fotos.length === 0 ? (
         <div className="glass-card p-10 text-center space-y-2">
           <Camera className="w-10 h-10 text-text-muted mx-auto opacity-60" />
-          <p className="text-sm font-black text-text-primary">Encara no hi ha cap foto a l’àlbum</p>
+          <p className="text-sm font-black text-text-primary">{t('clubAlbum.emptyTitle')}</p>
           <p className="text-xs text-text-muted">
-            Sigues el primer a penjar els millors moments de la sortida!
+            {t('clubAlbum.emptyDesc', { entity: resolvedEntityLabel })}
           </p>
         </div>
       ) : (
@@ -406,8 +410,8 @@ export const ClubHoffmanAlbum: React.FC<ClubHoffmanAlbumProps> = ({
                       </p>
                     )}
                     <p className="text-[11px] text-slate-500 truncate">
-                      📷 {foto.pujat_per_nom || 'Participant'} ·{' '}
-                      {new Date(foto.created_at).toLocaleDateString('ca-ES', {
+                      📷 {foto.pujat_per_nom || t('clubAlbum.defaultUploader')} ·{' '}
+                      {new Date(foto.created_at).toLocaleDateString(getDateLocale(i18n.language), {
                         day: '2-digit',
                         month: 'short'
                       })}
@@ -419,7 +423,7 @@ export const ClubHoffmanAlbum: React.FC<ClubHoffmanAlbumProps> = ({
                       type="button"
                       disabled={deletingId === foto.id}
                       onClick={e => handleDeletePhoto(e, foto)}
-                      title="Eliminar foto de l’àlbum"
+                      title={t('clubAlbum.deletePhotoTitle')}
                       className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 transition shrink-0"
                     >
                       {deletingId === foto.id ? (
@@ -448,17 +452,17 @@ export const ClubHoffmanAlbum: React.FC<ClubHoffmanAlbumProps> = ({
           >
             <div className="w-full flex items-center justify-between text-white text-xs">
               <span className="font-bold text-slate-300">
-                📷 {activeFoto.pujat_per_nom || 'Participant'} · {lightboxIdx + 1} / {fotos.length}
+                📷 {activeFoto.pujat_per_nom || t('clubAlbum.defaultUploader')} · {lightboxIdx + 1} / {fotos.length}
               </span>
               <div className="flex items-center gap-2">
                 <a
-                  href={activeFoto.url}
+                  href={safeExternalUrl(activeFoto.url)}
                   target="_blank"
                   rel="noopener noreferrer"
                   download
                   className="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 font-bold inline-flex items-center gap-1.5"
                 >
-                  <Download className="w-3.5 h-3.5" /> Descarregar
+                  <Download className="w-3.5 h-3.5" /> {t('clubAlbum.downloadBtn')}
                 </a>
                 {activeFoto.pot_esborrar && (
                   <button
@@ -466,15 +470,16 @@ export const ClubHoffmanAlbum: React.FC<ClubHoffmanAlbumProps> = ({
                     onClick={e => handleDeletePhoto(e, activeFoto)}
                     className="px-3 py-1.5 rounded-xl bg-rose-600/80 hover:bg-rose-600 font-bold inline-flex items-center gap-1"
                   >
-                    <Trash2 className="w-3.5 h-3.5" /> Eliminar
+                    <Trash2 className="w-3.5 h-3.5" /> {t('common.delete')}
                   </button>
                 )}
                 <button
                   type="button"
                   onClick={() => setLightboxIdx(null)}
+                  aria-label={t('clubAlbum.closeLightboxAria')}
                   className="px-3 py-1.5 rounded-xl bg-white text-slate-900 font-black inline-flex items-center gap-1"
                 >
-                  <X className="w-4 h-4" /> Tancar
+                  <X className="w-4 h-4" /> {t('common.close')}
                 </button>
               </div>
             </div>
@@ -484,6 +489,7 @@ export const ClubHoffmanAlbum: React.FC<ClubHoffmanAlbumProps> = ({
                 <button
                   type="button"
                   onClick={() => setLightboxIdx((lightboxIdx - 1 + fotos.length) % fotos.length)}
+                  aria-label={t('clubAlbum.prevPhotoAria')}
                   className="absolute left-2 sm:left-4 w-10 h-10 rounded-full bg-black/60 hover:bg-black/80 text-white flex items-center justify-center"
                 >
                   <ChevronLeft className="w-6 h-6" />
@@ -500,6 +506,7 @@ export const ClubHoffmanAlbum: React.FC<ClubHoffmanAlbumProps> = ({
                 <button
                   type="button"
                   onClick={() => setLightboxIdx((lightboxIdx + 1) % fotos.length)}
+                  aria-label={t('clubAlbum.nextPhotoAria')}
                   className="absolute right-2 sm:right-4 w-10 h-10 rounded-full bg-black/60 hover:bg-black/80 text-white flex items-center justify-center"
                 >
                   <ChevronRight className="w-6 h-6" />

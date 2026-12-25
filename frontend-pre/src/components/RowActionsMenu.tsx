@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { useTranslation } from 'react-i18next'
 import { MoreHorizontal } from 'lucide-react'
+import { safeExternalUrl } from '../utils/url'
 
 export interface RowActionItem {
   key: string
@@ -28,6 +30,7 @@ const TONE_CLASS: Record<NonNullable<RowActionItem['tone']>, string> = {
 }
 
 export const RowActionsMenu: React.FC<RowActionsMenuProps> = ({ items, ariaLabel }) => {
+  const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const [coords, setCoords] = useState<{ right: number; top?: number; bottom?: number }>({ right: 16, top: 0 })
   const btnRef = useRef<HTMLButtonElement | null>(null)
@@ -91,9 +94,9 @@ export const RowActionsMenu: React.FC<RowActionsMenuProps> = ({ items, ariaLabel
         ref={btnRef}
         type="button"
         onClick={toggle}
-        aria-label={ariaLabel || 'Més accions'}
+        aria-label={ariaLabel || t('common.moreActions')}
         aria-expanded={open}
-        title={ariaLabel || 'Més accions'}
+        title={ariaLabel || t('common.moreActions')}
         className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 hover:text-slate-900 transition-colors inline-flex items-center justify-center"
       >
         <MoreHorizontal className="w-3.5 h-3.5" />
@@ -122,12 +125,12 @@ export const RowActionsMenu: React.FC<RowActionsMenuProps> = ({ items, ariaLabel
               return (
                 <React.Fragment key={item.key}>
                   {item.dividerBefore && idx > 0 && <div className="my-1 border-t border-slate-100" />}
-                  {item.href ? (
+                  {item.href && safeExternalUrl(item.href) ? (
                     <a
                       role="menuitem"
-                      href={item.href}
+                      href={safeExternalUrl(item.href)}
                       target={item.target || '_blank'}
-                      rel="noreferrer"
+                      rel="noopener noreferrer"
                       onClick={() => setOpen(false)}
                       className={baseClass}
                     >

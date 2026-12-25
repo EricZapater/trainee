@@ -75,6 +75,40 @@ func (s *PostgresStore) loadModalitatsBySortidaID(ctx context.Context, sortidaID
 	return list, rows.Err()
 }
 
+func (s *PostgresStore) loadModalitatsBySortidaIDs(ctx context.Context, sortidaIDs []string) (map[string][]models.ClubSortidaModalitat, error) {
+	result := make(map[string][]models.ClubSortidaModalitat, len(sortidaIDs))
+	if len(sortidaIDs) == 0 {
+		return result, nil
+	}
+	rows, err := s.pool.Query(ctx, `
+		SELECT m.id, m.sortida_id, m.nom, m.etiqueta, m.color_hex,
+		       m.distancia_km, m.desnivell_positiu, m.nivell,
+		       m.gpx_r2_key, m.gpx_url, m.enllac_extern, m.ordre,
+		       (SELECT COUNT(*) FROM club_sortida_inscripcions i
+		        WHERE i.modalitat_id = m.id AND i.estat = 'confirmat') AS total_inscrits
+		FROM club_sortida_modalitats m
+		WHERE m.sortida_id = ANY($1::uuid[])
+		ORDER BY m.ordre ASC, m.created_at ASC
+	`, sortidaIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var m models.ClubSortidaModalitat
+		if err := rows.Scan(
+			&m.ID, &m.SortidaID, &m.Nom, &m.Etiqueta, &m.ColorHex,
+			&m.DistanciaKm, &m.DesnivellPositiu, &m.Nivell,
+			&m.GpxR2Key, &m.GpxURL, &m.EnllacExtern, &m.Ordre, &m.TotalInscrits,
+		); err != nil {
+			return nil, err
+		}
+		result[m.SortidaID] = append(result[m.SortidaID], m)
+	}
+	return result, rows.Err()
+}
+
 func (s *PostgresStore) ListClubSortides(ctx context.Context, includeDrafts bool, viewerUserID *string) ([]models.ClubSortida, error) {
 	whereClause := "WHERE s.estat <> 'esborrany'"
 	if includeDrafts {
@@ -139,13 +173,19 @@ func (s *PostgresStore) ListClubSortides(ctx context.Context, includeDrafts bool
 		return nil, err
 	}
 
+	sortidaIDs := make([]string, len(list))
 	for i := range list {
-		mods, errM := s.loadModalitatsBySortidaID(ctx, list[i].ID)
+		sortidaIDs[i] = list[i].ID
+	}
+	modsBySortida, errM := s.loadModalitatsBySortidaIDs(ctx, sortidaIDs)
+	for i := range list {
 		if errM == nil {
-			list[i].Modalitats = mods
-		} else {
-			list[i].Modalitats = []models.ClubSortidaModalitat{}
+			if mods := modsBySortida[list[i].ID]; mods != nil {
+				list[i].Modalitats = mods
+				continue
+			}
 		}
+		list[i].Modalitats = []models.ClubSortidaModalitat{}
 	}
 	return list, nil
 }
@@ -249,6 +289,10 @@ func (s *PostgresStore) buildClubSortidaDetail(ctx context.Context, sortida *mod
 			CotxeNotes:        notes,
 		})
 	}
+	if err := carRows.Err(); err != nil {
+		carRows.Close()
+		return nil, err
+	}
 	carRows.Close()
 
 	// 2. Participants resumits públicament (Nom curt + modalitat + opció transport)
@@ -280,6 +324,10 @@ func (s *PostgresStore) buildClubSortidaDetail(ctx context.Context, sortida *mod
 			CotxeOrigen:    cOrigen,
 			CotxeNotes:     cNotes,
 		})
+	}
+	if err := partRows.Err(); err != nil {
+		partRows.Close()
+		return nil, err
 	}
 	partRows.Close()
 
@@ -384,6 +432,10 @@ func (s *PostgresStore) syncSortidaModalitatsTx(ctx context.Context, tx pgx.Tx, 
 			return nil, err
 		}
 		oldMap[oid] = gpxKey
+	}
+	if err := oldRows.Err(); err != nil {
+		oldRows.Close()
+		return nil, err
 	}
 	oldRows.Close()
 
@@ -569,6 +621,10 @@ func (s *PostgresStore) DeleteClubSortida(ctx context.Context, id string) ([]str
 			keys = append(keys, k)
 		}
 	}
+	if err := mRows.Err(); err != nil {
+		mRows.Close()
+		return nil, err
+	}
 	mRows.Close()
 
 	fRows, _ := tx.Query(ctx, `SELECT r2_key FROM club_sortida_fotos WHERE sortida_id = $1 AND r2_key <> ''`, id)
@@ -577,6 +633,10 @@ func (s *PostgresStore) DeleteClubSortida(ctx context.Context, id string) ([]str
 		if fRows.Scan(&k) == nil && k != "" {
 			keys = append(keys, k)
 		}
+	}
+	if err := fRows.Err(); err != nil {
+		fRows.Close()
+		return nil, err
 	}
 	fRows.Close()
 
@@ -970,11 +1030,14 @@ func (s *PostgresStore) UpsertClubInscripcioExternaByToken(ctx context.Context, 
 		`, sortidaID, strings.TrimSpace(req.ManageToken)).Scan(&existingID)
 	}
 	if existingID == "" {
-		_ = tx.QueryRow(ctx, `
+		var dupID string
+		if errDup := tx.QueryRow(ctx, `
 			SELECT id FROM club_sortida_inscripcions
 			WHERE sortida_id = $1 AND email_normalitzat = $2 AND estat = 'confirmat'
 			LIMIT 1
-		`, sortidaID, emailNorm).Scan(&existingID)
+		`, sortidaID, emailNorm).Scan(&dupID); errDup == nil && dupID != "" {
+			return nil, nil, fmt.Errorf("ja existeix una inscripció confirmada amb aquest correu; utilitza l'enllaç de gestió del correu de confirmació per modificar-la")
+		}
 	}
 
 	res, err := s.applyRegistrationWithCarpoolTx(
@@ -1110,6 +1173,9 @@ func (s *PostgresStore) GetClubSortidaCoordinacio(ctx context.Context, sortidaID
 		default:
 			propis = append(propis, r)
 		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 
 	cotxes := []models.ClubCarCoordGroup{}
@@ -1339,7 +1405,7 @@ func (s *PostgresStore) DeleteClubSortidaFotosBatch(ctx context.Context, sortida
 	if deleteAll {
 		rows, err = tx.Query(ctx, `SELECT r2_key FROM club_sortida_fotos WHERE sortida_id = $1 AND r2_key <> ''`, sortidaID)
 	} else if len(fotoIDs) > 0 {
-		rows, err = tx.Query(ctx, `SELECT r2_key FROM club_sortida_fotos WHERE sortida_id = $1 AND id::text = ANY($2) AND r2_key <> ''`, sortidaID, fotoIDs)
+		rows, err = tx.Query(ctx, `SELECT r2_key FROM club_sortida_fotos WHERE sortida_id = $1 AND id = ANY($2::uuid[]) AND r2_key <> ''`, sortidaID, fotoIDs)
 	} else {
 		return []string{}, nil
 	}
@@ -1353,6 +1419,10 @@ func (s *PostgresStore) DeleteClubSortidaFotosBatch(ctx context.Context, sortida
 			keys = append(keys, k)
 		}
 	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, err
+	}
 	rows.Close()
 
 	if deleteAll {
@@ -1360,7 +1430,7 @@ func (s *PostgresStore) DeleteClubSortidaFotosBatch(ctx context.Context, sortida
 			return nil, err
 		}
 	} else {
-		if _, err := tx.Exec(ctx, `DELETE FROM club_sortida_fotos WHERE sortida_id = $1 AND id::text = ANY($2)`, sortidaID, fotoIDs); err != nil {
+		if _, err := tx.Exec(ctx, `DELETE FROM club_sortida_fotos WHERE sortida_id = $1 AND id = ANY($2::uuid[])`, sortidaID, fotoIDs); err != nil {
 			return nil, err
 		}
 	}

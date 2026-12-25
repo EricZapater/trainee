@@ -49,11 +49,37 @@ func (h *Handler) CreateWeek(c *gin.Context) {
 
 func (h *Handler) UpdateWeek(c *gin.Context) {
 	weekID := c.Param("id")
+	rol := c.GetString("rol")
+	userID := c.GetString("user_id")
 
 	var req models.UpdateWeekRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
+	}
+
+	if rol != "admin" {
+		entrenador, err := h.Store.GetEntrenadorByUsuariID(c.Request.Context(), userID)
+		if err != nil {
+			c.JSON(http.StatusForbidden, gin.H{"error": "no tens permís per modificar aquesta setmana"})
+			return
+		}
+		weeks, err := h.Store.ListManagedWeeksByEntrenador(c.Request.Context(), entrenador.ID)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "error validant la propietat de la setmana"})
+			return
+		}
+		owned := false
+		for _, w := range weeks {
+			if w.ID == weekID {
+				owned = true
+				break
+			}
+		}
+		if !owned {
+			c.JSON(http.StatusForbidden, gin.H{"error": "no tens permís per modificar aquesta setmana"})
+			return
+		}
 	}
 
 	week, err := h.Store.UpdateManagedWeekEstat(c.Request.Context(), weekID, req.Estat)

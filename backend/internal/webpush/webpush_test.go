@@ -136,3 +136,31 @@ func TestVAPIDKeysAndES256JWT(t *testing.T) {
 		t.Fatalf("VAPID JWT failed signature verification: %v", err)
 	}
 }
+
+func TestValidateEndpointURL(t *testing.T) {
+	blocked := []string{
+		"http://fcm.googleapis.com/fcm/send/abc",
+		"https://localhost/push",
+		"https://127.0.0.1/push",
+		"https://169.254.169.254/latest/meta-data",
+		"https://10.0.0.1/push",
+		"https://192.168.1.1/push",
+		"https://service.internal/push",
+		"not-a-url",
+	}
+	for _, raw := range blocked {
+		if err := ValidateEndpointURL(raw); err == nil {
+			t.Errorf("expected %q to be blocked", raw)
+		}
+	}
+
+	allowed := []string{
+		"https://fcm.googleapis.com/fcm/send/abc123",
+		"https://web.push.apple.com/QABCD",
+	}
+	for _, raw := range allowed {
+		if err := ValidateEndpointURL(raw); err != nil {
+			t.Errorf("expected %q to be allowed, got: %v", raw, err)
+		}
+	}
+}

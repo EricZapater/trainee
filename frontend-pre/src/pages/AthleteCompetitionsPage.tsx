@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useCallback } from 'react'
+import { useTranslation } from 'react-i18next'
 import { 
   Trophy, 
   Plus, 
@@ -14,6 +15,7 @@ import { getAtletaCompeticions, createCompeticio, updateCompeticio } from '../ap
 import type { Competicio } from '../types'
 
 export const AthleteCompetitionsPage: React.FC = () => {
+  const { t } = useTranslation()
   const [competicions, setCompeticions] = useState<Competicio[]>([])
   const [loading, setLoading] = useState(true)
   const [activeTab, setActiveTab] = useState<'actives' | 'descartades'>('actives')
@@ -32,27 +34,33 @@ export const AthleteCompetitionsPage: React.FC = () => {
   const [comentaris, setComentaris] = useState('')
   const [gpxFile, setGpxFile] = useState<File | null>(null)
 
-  useEffect(() => {
-    loadData()
+  const showNotification = useCallback((type: 'success' | 'error', text: string) => {
+    setFeedback({ type, text })
+    setTimeout(() => setFeedback(null), 4000)
   }, [])
 
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     setLoading(true)
     try {
       const data = await getAtletaCompeticions()
       setCompeticions(data)
     } catch (err) {
       console.error('Error carregant competicions:', err)
-      showNotification('error', 'No s\'han pogut carregar les teves competicions.')
+      showNotification('error', t('athleteCompetitions.loadError'))
     } finally {
       setLoading(false)
     }
-  }
+  }, [showNotification, t])
 
-  const showNotification = (type: 'success' | 'error', text: string) => {
-    setFeedback({ type, text })
-    setTimeout(() => setFeedback(null), 4000)
-  }
+  useEffect(() => {
+    let cancelled = false
+    void Promise.resolve().then(() => {
+      if (!cancelled) return loadData()
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [loadData])
 
   const openCreateModal = () => {
     setEditingComp(null)
@@ -83,7 +91,7 @@ export const AthleteCompetitionsPage: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!nom || !data) {
-      showNotification('error', 'El nom i la data són obligatoris.')
+      showNotification('error', t('athleteCompetitions.requiredFields'))
       return
     }
 
@@ -102,16 +110,16 @@ export const AthleteCompetitionsPage: React.FC = () => {
       if (editingComp) {
         formData.append('estat', editingComp.estat)
         await updateCompeticio(editingComp.id, formData)
-        showNotification('success', 'Competició actualitzada correctament!')
+        showNotification('success', t('athleteCompetitions.updated'))
       } else {
         await createCompeticio(formData)
-        showNotification('success', 'Nova competició afegida al teu calendari!')
+        showNotification('success', t('athleteCompetitions.created'))
       }
       setShowModal(false)
       loadData()
     } catch (err) {
       console.error('Error guardant competició:', err)
-      showNotification('error', 'Error en desar la competició.')
+      showNotification('error', t('athleteCompetitions.saveError'))
     } finally {
       setSubmitting(false)
     }
@@ -131,11 +139,11 @@ export const AthleteCompetitionsPage: React.FC = () => {
 
     try {
       await updateCompeticio(comp.id, formData)
-      showNotification('success', nouEstat === 'descartada' ? 'Competició descartada.' : 'Competició reactivada.')
+      showNotification('success', nouEstat === 'descartada' ? t('athleteCompetitions.discardedMsg') : t('athleteCompetitions.reactivatedMsg'))
       loadData()
     } catch (err) {
       console.error('Error canviant estat:', err)
-      showNotification('error', 'Error canviant l\'estat de la competició.')
+      showNotification('error', t('athleteCompetitions.statusError'))
     }
   }
 
@@ -146,11 +154,11 @@ export const AthleteCompetitionsPage: React.FC = () => {
   const getTipusBadge = (tipus: 'A' | 'B' | 'C') => {
     switch (tipus) {
       case 'A':
-        return <span className="bg-rose-100 text-rose-800 border border-rose-300 text-xs font-bold px-2.5 py-0.5 rounded-full">Obj. A (Principal)</span>
+        return <span className="bg-rose-100 text-rose-800 border border-rose-300 text-xs font-bold px-2.5 py-0.5 rounded-full">{t('athleteCompetitions.objA')}</span>
       case 'B':
-        return <span className="bg-amber-100 text-amber-800 border border-amber-300 text-xs font-bold px-2.5 py-0.5 rounded-full">Obj. B (Secundari)</span>
+        return <span className="bg-amber-100 text-amber-800 border border-amber-300 text-xs font-bold px-2.5 py-0.5 rounded-full">{t('athleteCompetitions.objB')}</span>
       case 'C':
-        return <span className="bg-sky-100 text-sky-800 border border-sky-300 text-xs font-bold px-2.5 py-0.5 rounded-full">Obj. C (Entrenament)</span>
+        return <span className="bg-sky-100 text-sky-800 border border-sky-300 text-xs font-bold px-2.5 py-0.5 rounded-full">{t('athleteCompetitions.objC')}</span>
     }
   }
 
@@ -172,10 +180,10 @@ export const AthleteCompetitionsPage: React.FC = () => {
       <div className="glass-card p-4 sm:p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-xl sm:text-2xl font-bold text-text-primary flex items-center gap-2.5">
-            <Trophy className="w-6 h-6 text-brand-500" /> Les meves Competicions
+            <Trophy className="w-6 h-6 text-brand-500" /> {t('athleteCompetitions.title')}
           </h2>
           <p className="text-xs sm:text-sm text-text-muted mt-0.5">
-            Planifica els teus objectius de cursa de la temporada perquè el teu entrenador els tingui en compte.
+            {t('athleteCompetitions.subtitle')}
           </p>
         </div>
 
@@ -183,7 +191,7 @@ export const AthleteCompetitionsPage: React.FC = () => {
           onClick={openCreateModal}
           className="btn-primary text-sm py-2.5 px-4 w-full sm:w-auto flex items-center justify-center gap-2"
         >
-          <Plus className="w-4 h-4" /> Nova Competició
+          <Plus className="w-4 h-4" /> {t('athleteCompetitions.newBtn')}
         </button>
       </div>
 
@@ -197,7 +205,7 @@ export const AthleteCompetitionsPage: React.FC = () => {
               : 'bg-white/60 text-text-secondary hover:text-text-primary'
           }`}
         >
-          Actives ({competicions.filter(c => c.estat === 'activa').length})
+          {t('athleteCompetitions.tabActive', { count: competicions.filter(c => c.estat === 'activa').length })}
         </button>
         <button
           onClick={() => setActiveTab('descartades')}
@@ -207,7 +215,7 @@ export const AthleteCompetitionsPage: React.FC = () => {
               : 'bg-white/60 text-text-secondary hover:text-text-primary'
           }`}
         >
-          Descartades ({competicions.filter(c => c.estat === 'descartada').length})
+          {t('athleteCompetitions.tabDiscarded', { count: competicions.filter(c => c.estat === 'descartada').length })}
         </button>
       </div>
 
@@ -215,17 +223,17 @@ export const AthleteCompetitionsPage: React.FC = () => {
       {loading ? (
         <div className="flex flex-col items-center justify-center py-12 gap-3">
           <div className="w-8 h-8 border-4 border-brand-500 border-t-transparent rounded-full animate-spin"></div>
-          <p className="text-text-muted text-sm font-medium">Carregant competicions...</p>
+          <p className="text-text-muted text-sm font-medium">{t('athleteCompetitions.loading')}</p>
         </div>
       ) : filteredCompeticions.length === 0 ? (
         <div className="glass-card p-12 text-center text-text-muted space-y-3">
           <Trophy className="w-12 h-12 mx-auto text-slate-300" />
-          <p className="font-semibold text-sm">No tens cap competició en aquesta secció.</p>
+          <p className="font-semibold text-sm">{t('athleteCompetitions.empty')}</p>
           <button
             onClick={openCreateModal}
             className="btn-primary text-xs py-2 px-4 inline-flex items-center gap-1.5"
           >
-            <Plus className="w-4 h-4" /> Afegeix la teva primera cursa
+            <Plus className="w-4 h-4" /> {t('athleteCompetitions.addFirst')}
           </button>
         </div>
       ) : (
@@ -273,7 +281,7 @@ export const AthleteCompetitionsPage: React.FC = () => {
                       target="_blank" 
                       rel="noreferrer"
                       className="p-1.5 rounded-lg bg-bg-surface hover:bg-white text-text-secondary hover:text-brand-600 transition-colors"
-                      title="Web oficial"
+                      title={t('athleteCompetitions.officialWeb')}
                     >
                       <ExternalLink className="w-4 h-4" />
                     </a>
@@ -283,7 +291,7 @@ export const AthleteCompetitionsPage: React.FC = () => {
                       href={comp.track_gpx_path}
                       download
                       className="p-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 transition-colors flex items-center gap-1 text-[11px] font-bold"
-                      title="Descarregar GPX"
+                      title={t('athleteCompetitions.downloadGpx')}
                     >
                       <Download className="w-3.5 h-3.5" /> GPX
                     </a>
@@ -294,7 +302,7 @@ export const AthleteCompetitionsPage: React.FC = () => {
                   <button
                     onClick={() => openEditModal(comp)}
                     className="p-1.5 rounded-lg bg-bg-surface hover:bg-white text-text-secondary hover:text-text-primary transition-colors"
-                    title="Editar"
+                    title={t('common.edit')}
                   >
                     <Edit2 className="w-4 h-4" />
                   </button>
@@ -302,7 +310,7 @@ export const AthleteCompetitionsPage: React.FC = () => {
                     onClick={() => toggleDescartar(comp)}
                     className="px-2.5 py-1 text-xs font-semibold rounded-lg border border-border-light text-text-muted hover:text-rose-600 hover:border-rose-300 transition-colors"
                   >
-                    {comp.estat === 'activa' ? 'Descartar' : 'Reactivar'}
+                    {comp.estat === 'activa' ? t('athleteCompetitions.discard') : t('athleteCompetitions.reactivate')}
                   </button>
                 </div>
               </div>
@@ -318,10 +326,11 @@ export const AthleteCompetitionsPage: React.FC = () => {
             <div className="flex items-center justify-between pb-2 border-b border-border-light">
               <h3 className="font-bold text-lg text-text-primary flex items-center gap-2">
                 <Trophy className="w-5 h-5 text-brand-500" />
-                {editingComp ? 'Editar Competició' : 'Nova Competició'}
+                {editingComp ? t('athleteCompetitions.editTitle') : t('athleteCompetitions.newBtn')}
               </h3>
               <button 
                 onClick={() => setShowModal(false)}
+                aria-label={t('common.close')}
                 className="text-text-muted hover:text-text-primary"
               >
                 <X className="w-5 h-5" />
@@ -330,11 +339,11 @@ export const AthleteCompetitionsPage: React.FC = () => {
 
             <form onSubmit={handleSubmit} className="space-y-4 text-xs sm:text-sm">
               <div>
-                <label className="block font-bold text-text-primary mb-1">Nom de la cursa *</label>
+                <label className="block font-bold text-text-primary mb-1">{t('athleteCompetitions.nameLabel')} *</label>
                 <input
                   type="text"
                   required
-                  placeholder="Ex: Ultra Pirineu, Marató dels Cims..."
+                  placeholder={t('athleteCompetitions.namePlaceholder')}
                   value={nom}
                   onChange={(e) => setNom(e.target.value)}
                   className="w-full p-2.5 rounded-xl border border-border-light focus:ring-2 focus:ring-brand-500/30 outline-none"
@@ -343,7 +352,7 @@ export const AthleteCompetitionsPage: React.FC = () => {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-bold text-text-primary mb-1">Data *</label>
+                  <label className="block font-bold text-text-primary mb-1">{t('athleteCompetitions.dateLabel')} *</label>
                   <input
                     type="date"
                     required
@@ -353,22 +362,22 @@ export const AthleteCompetitionsPage: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-text-primary mb-1">Prioritat / Objectiu *</label>
+                  <label className="block font-bold text-text-primary mb-1">{t('athleteCompetitions.priorityLabel')} *</label>
                   <select
                     value={tipus}
                     onChange={(e) => setTipus(e.target.value as 'A' | 'B' | 'C')}
                     className="w-full p-2.5 rounded-xl border border-border-light focus:ring-2 focus:ring-brand-500/30 outline-none font-semibold"
                   >
-                    <option value="A">Objectiu A (Principal)</option>
-                    <option value="B">Objectiu B (Secundari)</option>
-                    <option value="C">Objectiu C (Entrenament)</option>
+                    <option value="A">{t('athleteCompetitions.optA')}</option>
+                    <option value="B">{t('athleteCompetitions.optB')}</option>
+                    <option value="C">{t('athleteCompetitions.optC')}</option>
                   </select>
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-bold text-text-primary mb-1">Distància (km)</label>
+                  <label className="block font-bold text-text-primary mb-1">{t('athleteCompetitions.distanceLabel')}</label>
                   <input
                     type="number"
                     step="0.1"
@@ -379,7 +388,7 @@ export const AthleteCompetitionsPage: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-text-primary mb-1">Desnivell positiu (+m)</label>
+                  <label className="block font-bold text-text-primary mb-1">{t('athleteCompetitions.elevationLabel')}</label>
                   <input
                     type="number"
                     placeholder="Ex: 2800"
@@ -391,7 +400,7 @@ export const AthleteCompetitionsPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block font-bold text-text-primary mb-1">Web oficial de la cursa</label>
+                <label className="block font-bold text-text-primary mb-1">{t('athleteCompetitions.webLabel')}</label>
                 <input
                   type="url"
                   placeholder="https://..."
@@ -402,7 +411,7 @@ export const AthleteCompetitionsPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block font-bold text-text-primary mb-1">Fitxer de track GPX (.gpx)</label>
+                <label className="block font-bold text-text-primary mb-1">{t('athleteCompetitions.gpxLabel')}</label>
                 <input
                   type="file"
                   accept=".gpx"
@@ -412,10 +421,10 @@ export const AthleteCompetitionsPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block font-bold text-text-primary mb-1">Comentaris o objectiu específic</label>
+                <label className="block font-bold text-text-primary mb-1">{t('athleteCompetitions.commentsLabel')}</label>
                 <textarea
                   rows={2}
-                  placeholder="Ex: Vull provar material i nutrició de cursa..."
+                  placeholder={t('athleteCompetitions.commentsPlaceholder')}
                   value={comentaris}
                   onChange={(e) => setComentaris(e.target.value)}
                   className="w-full p-2.5 rounded-xl border border-border-light focus:ring-2 focus:ring-brand-500/30 outline-none"
@@ -428,14 +437,14 @@ export const AthleteCompetitionsPage: React.FC = () => {
                   onClick={() => setShowModal(false)}
                   className="px-4 py-2 text-xs font-bold text-text-secondary hover:text-text-primary rounded-xl"
                 >
-                  Cancel·lar
+                  {t('common.cancel')}
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
                   className="btn-primary text-xs py-2 px-5 disabled:opacity-50"
                 >
-                  {submitting ? 'Desant...' : editingComp ? 'Desar Canvis' : 'Crear Competició'}
+                  {submitting ? t('common.saving') : editingComp ? t('common.saveChanges') : t('athleteCompetitions.createSubmit')}
                 </button>
               </div>
             </form>

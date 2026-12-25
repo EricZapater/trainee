@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Tag, Plus, X } from 'lucide-react'
 
 const DEFAULT_TAG_SUGGESTIONS = ['1r contacte', 'força', 'trail', 'nutrició', 'onboarding']
@@ -14,9 +15,11 @@ export const FormTagsInput: React.FC<FormTagsInputProps> = ({
   tags,
   onChange,
   existingTags = [],
-  placeholder = 'Escriu un o diversos tags separats per coma (ex: 1r contacte, força)...'
+  placeholder
 }) => {
+  const { t } = useTranslation()
   const [draft, setDraft] = useState('')
+  const resolvedPlaceholder = placeholder ?? t('formTags.placeholder')
 
   const addRawTags = (raw: string) => {
     const parts = raw
@@ -27,7 +30,7 @@ export const FormTagsInput: React.FC<FormTagsInputProps> = ({
 
     const next = [...tags]
     for (const p of parts) {
-      const exists = next.some(t => t.toLowerCase() === p.toLowerCase())
+      const exists = next.some(tagItem => tagItem.toLowerCase() === p.toLowerCase())
       if (!exists) next.push(p)
     }
     onChange(next)
@@ -35,7 +38,7 @@ export const FormTagsInput: React.FC<FormTagsInputProps> = ({
   }
 
   const removeTag = (target: string) => {
-    onChange(tags.filter(t => t !== target))
+    onChange(tags.filter(tagItem => tagItem !== target))
   }
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -49,7 +52,7 @@ export const FormTagsInput: React.FC<FormTagsInputProps> = ({
 
   const suggestions = useMemo(() => {
     const pool: string[] = []
-    const seen = new Set<string>(tags.map(t => t.toLowerCase()))
+    const seen = new Set<string>(tags.map(tagItem => tagItem.toLowerCase()))
     for (const candidate of [...existingTags, ...DEFAULT_TAG_SUGGESTIONS]) {
       const clean = candidate.trim()
       if (!clean) continue
@@ -78,7 +81,7 @@ export const FormTagsInput: React.FC<FormTagsInputProps> = ({
                   type="button"
                   onClick={() => removeTag(tag)}
                   className="ml-0.5 text-indigo-400 hover:text-indigo-800 rounded-full p-0.5 transition-colors"
-                  title={`Treure tag ${tag}`}
+                  title={t('formTags.removeTagTitle', { tag })}
                 >
                   <X className="w-3 h-3" />
                 </button>
@@ -96,7 +99,7 @@ export const FormTagsInput: React.FC<FormTagsInputProps> = ({
             onBlur={() => {
               if (draft.trim()) addRawTags(draft)
             }}
-            placeholder={placeholder}
+            placeholder={resolvedPlaceholder}
             className="flex-1 bg-transparent px-2 py-1 text-xs sm:text-sm text-text-primary placeholder-text-muted outline-none"
           />
           {draft.trim() && (
@@ -106,7 +109,7 @@ export const FormTagsInput: React.FC<FormTagsInputProps> = ({
               className="px-2.5 py-1 rounded-lg bg-brand-50 hover:bg-brand-100 text-brand-700 border border-brand-200 text-xs font-bold flex items-center gap-1 shrink-0"
             >
               <Plus className="w-3 h-3" />
-              <span>Afegir</span>
+              <span>{t('formTags.addBtn')}</span>
             </button>
           )}
         </div>
@@ -115,7 +118,7 @@ export const FormTagsInput: React.FC<FormTagsInputProps> = ({
       {/* Suggeriments ràpids 1-clic */}
       {suggestions.length > 0 && (
         <div className="flex items-center gap-1.5 flex-wrap">
-          <span className="text-[11px] text-text-muted font-semibold">Suggeriments ràpids:</span>
+          <span className="text-[11px] text-text-muted font-semibold">{t('formTags.quickSuggestions')}</span>
           {suggestions.map(sug => (
             <button
               key={sug}

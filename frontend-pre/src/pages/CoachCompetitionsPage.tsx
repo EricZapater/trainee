@@ -1,4 +1,7 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useCallback } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useDialog } from '../context/DialogContext'
+import { getApiErrorMessage } from '../utils/errors'
 import { 
   Trophy, 
   Calendar, 
@@ -20,6 +23,8 @@ import {
 import type { Competicio } from '../types'
 
 export const CoachCompetitionsPage: React.FC = () => {
+  const { t } = useTranslation()
+  const { confirm } = useDialog()
   const [competicions, setCompeticions] = useState<Competicio[]>([])
   const [loading, setLoading] = useState(true)
   const [activeTab, setActiveTab] = useState<'pendents' | 'historic'>('pendents')
@@ -28,11 +33,12 @@ export const CoachCompetitionsPage: React.FC = () => {
   const [traspassantId, setTraspassantId] = useState<string | null>(null)
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
 
-  useEffect(() => {
-    loadData(activeTab)
-  }, [activeTab])
+  const showNotification = useCallback((type: 'success' | 'error', text: string) => {
+    setFeedback({ type, text })
+    setTimeout(() => setFeedback(null), 4000)
+  }, [])
 
-  const loadData = async (tab: 'pendents' | 'historic') => {
+  const loadData = useCallback(async (tab: 'pendents' | 'historic') => {
     setLoading(true)
     try {
       if (tab === 'pendents') {
@@ -44,30 +50,36 @@ export const CoachCompetitionsPage: React.FC = () => {
       }
     } catch (err) {
       console.error('Error carregant competicions:', err)
-      showNotification('error', 'No s\'han pogut carregar les competicions.')
+      showNotification('error', t('coachCompetitions.loadError'))
     } finally {
       setLoading(false)
     }
-  }
+  }, [showNotification, t])
 
-  const showNotification = (type: 'success' | 'error', text: string) => {
-    setFeedback({ type, text })
-    setTimeout(() => setFeedback(null), 4000)
-  }
+  useEffect(() => {
+    let cancelled = false
+    void Promise.resolve().then(() => {
+      if (!cancelled) return loadData(activeTab)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [activeTab, loadData])
 
   const handleTraspassar = async (comp: Competicio) => {
-    if (!window.confirm(`Vols traspassar "${comp.nom}" al calendari de ${comp.atleta_nom || 'l\'atleta'} per al dia ${comp.data}?`)) {
+    const athleteLabel = comp.atleta_nom || t('coachCompetitions.defaultAthlete')
+    if (!(await confirm({ message: t('coachCompetitions.confirmTransfer', { name: comp.nom, athlete: athleteLabel, date: comp.data }), variant: 'warning' }))) {
       return
     }
 
     setTraspassantId(comp.id)
     try {
       await traspassarCompeticio(comp.id)
-      showNotification('success', `Competició traspassada amb èxit al calendari de ${comp.atleta_nom || 'l\'atleta'}!`)
+      showNotification('success', t('coachCompetitions.transferSuccess', { athlete: athleteLabel }))
       loadData(activeTab)
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Error traspassant competició:', err)
-      showNotification('error', err.response?.data?.error || 'Error traspassant la competició al calendari.')
+      showNotification('error', getApiErrorMessage(err, t('coachCompetitions.transferError')))
     } finally {
       setTraspassantId(null)
     }
@@ -76,11 +88,11 @@ export const CoachCompetitionsPage: React.FC = () => {
   const handleChangeTipus = async (comp: Competicio, nouTipus: string) => {
     try {
       await updateCompeticioTipus(comp.id, nouTipus)
-      showNotification('success', `Objectiu canviat a tipus ${nouTipus}.`)
-      setCompeticions(prev => prev.map(c => c.id === comp.id ? { ...c, tipus: nouTipus as any } : c))
-    } catch (err: any) {
+      showNotification('success', t('coachCompetitions.typeUpdated', { type: nouTipus }))
+      setCompeticions(prev => prev.map(c => c.id === comp.id ? { ...c, tipus: nouTipus as 'A' | 'B' | 'C' } : c))
+    } catch (err: unknown) {
       console.error('Error canviant tipus:', err)
-      showNotification('error', 'Error actualitzant tipus d\'objectiu.')
+      showNotification('error', getApiErrorMessage(err, t('coachCompetitions.typeUpdateError')))
     }
   }
 
@@ -121,15 +133,15 @@ export const CoachCompetitionsPage: React.FC = () => {
         <div>
           <div className="flex items-center gap-2">
             <span className="text-xs font-bold uppercase tracking-wider text-rose-700 bg-rose-50 px-2.5 py-0.5 rounded-full border border-rose-200">
-              Gestió Tècnica
+              {t('coachCompetitions.badge')}
             </span>
           </div>
           <h2 className="text-xl sm:text-2xl font-bold text-text-primary flex items-center gap-2.5 mt-1">
             <Trophy className="w-6 h-6 text-rose-600" />
-            Competicions dels Atletes i Traspàs
+            {t('coachCompetitions.title')}
           </h2>
           <p className="text-xs sm:text-sm text-text-muted mt-0.5">
-            Revisa les curses proposades pels teus atletes, valida els objectius A/B/C i traspassa-les directament al seu calendari.
+            {t('coachCompetitions.subtitle')}
           </p>
         </div>
       </div>
@@ -143,7 +155,7 @@ export const CoachCompetitionsPage: React.FC = () => {
               activeTab === 'pendents' ? 'bg-brand-500 text-white shadow-sm' : 'bg-white/60 text-text-secondary hover:text-text-primary'
             }`}
           >
-            <Clock className="w-4 h-4" /> Properes Curses
+            <Clock className="w-4 h-4" /> {t('coachCompetitions.tabUpcoming')}
           </button>
           <button
             onClick={() => setActiveTab('historic')}
@@ -151,7 +163,7 @@ export const CoachCompetitionsPage: React.FC = () => {
               activeTab === 'historic' ? 'bg-brand-500 text-white shadow-sm' : 'bg-white/60 text-text-secondary hover:text-text-primary'
             }`}
           >
-            <History className="w-4 h-4" /> Històric de Curses
+            <History className="w-4 h-4" /> {t('coachCompetitions.tabHistory')}
           </button>
         </div>
 
@@ -160,7 +172,7 @@ export const CoachCompetitionsPage: React.FC = () => {
             <Search className="w-4 h-4 text-text-muted absolute left-3 top-3" />
             <input
               type="text"
-              placeholder="Cerca cursa o atleta..."
+              placeholder={t('coachCompetitions.searchPlaceholder')}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="w-full text-xs sm:text-sm pl-9 pr-3 py-2 rounded-xl bg-white/80 border border-border-light focus:outline-none focus:ring-2 focus:ring-brand-500/20"
@@ -169,13 +181,13 @@ export const CoachCompetitionsPage: React.FC = () => {
 
           <select
             value={tipusFilter}
-            onChange={(e) => setTipusFilter(e.target.value as any)}
+            onChange={(e) => setTipusFilter(e.target.value as 'tots' | 'A' | 'B' | 'C')}
             className="px-3 py-2 text-xs font-bold rounded-xl bg-white border border-border-light text-text-primary shadow-sm focus:outline-none"
           >
-            <option value="tots">Tots els objectius</option>
-            <option value="A">Només Obj. A</option>
-            <option value="B">Només Obj. B</option>
-            <option value="C">Només Obj. C</option>
+            <option value="tots">{t('coachCompetitions.filterAll')}</option>
+            <option value="A">{t('coachCompetitions.filterA')}</option>
+            <option value="B">{t('coachCompetitions.filterB')}</option>
+            <option value="C">{t('coachCompetitions.filterC')}</option>
           </select>
         </div>
       </div>
@@ -184,12 +196,12 @@ export const CoachCompetitionsPage: React.FC = () => {
       {loading ? (
         <div className="flex flex-col items-center justify-center py-16 gap-3">
           <div className="w-8 h-8 border-4 border-brand-500 border-t-transparent rounded-full animate-spin"></div>
-          <p className="text-text-muted text-sm font-medium">Carregant competicions...</p>
+          <p className="text-text-muted text-sm font-medium">{t('coachCompetitions.loading')}</p>
         </div>
       ) : filteredCompeticions.length === 0 ? (
         <div className="glass-card p-12 text-center text-text-muted">
           <Trophy className="w-10 h-10 mx-auto text-slate-300 mb-2" />
-          <p className="font-semibold text-sm">Cap competició en aquest apartat.</p>
+          <p className="font-semibold text-sm">{t('coachCompetitions.empty')}</p>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -215,9 +227,9 @@ export const CoachCompetitionsPage: React.FC = () => {
                     onChange={(e) => handleChangeTipus(comp, e.target.value)}
                     className={`text-[11px] font-bold px-2 py-0.5 rounded-full border cursor-pointer outline-none ${getTipusBadgeColor(comp.tipus)}`}
                   >
-                    <option value="A">Obj. A (Principal)</option>
-                    <option value="B">Obj. B (Secundari)</option>
-                    <option value="C">Obj. C (Entrenament)</option>
+                    <option value="A">{t('coachCompetitions.objA')}</option>
+                    <option value="B">{t('coachCompetitions.objB')}</option>
+                    <option value="C">{t('coachCompetitions.objC')}</option>
                   </select>
                 </div>
 
@@ -252,7 +264,7 @@ export const CoachCompetitionsPage: React.FC = () => {
                       target="_blank" 
                       rel="noreferrer"
                       className="p-1.5 rounded-lg bg-bg-surface hover:bg-white text-text-secondary hover:text-brand-600 transition-colors"
-                      title="Web oficial"
+                      title={t('coachCompetitions.officialWeb')}
                     >
                       <ExternalLink className="w-4 h-4" />
                     </a>
@@ -262,7 +274,7 @@ export const CoachCompetitionsPage: React.FC = () => {
                       href={comp.track_gpx_path}
                       download
                       className="p-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 transition-colors flex items-center gap-1 text-[11px] font-bold"
-                      title="Descarregar GPX"
+                      title={t('coachCompetitions.downloadGpx')}
                     >
                       <Download className="w-3.5 h-3.5" /> GPX
                     </a>
@@ -276,7 +288,7 @@ export const CoachCompetitionsPage: React.FC = () => {
                     className="btn-primary text-xs py-1.5 px-3 flex items-center gap-1.5 shadow-sm disabled:opacity-50"
                   >
                     <ArrowRightLeft className="w-3.5 h-3.5" />
-                    <span>{traspassantId === comp.id ? 'Traspassant...' : 'Traspassar al Calendari'}</span>
+                    <span>{traspassantId === comp.id ? t('coachCompetitions.transferring') : t('coachCompetitions.transferBtn')}</span>
                   </button>
                 )}
               </div>

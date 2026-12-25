@@ -1,5 +1,7 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useCallback } from 'react'
 import { Link } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
+import { getApiErrorMessage } from '../utils/errors'
 import { 
   Calendar, 
   ChevronLeft, 
@@ -28,12 +30,13 @@ import {
   toggleAtletaAbsent,
   getEntrenadorWellnessOverview,
   type ManagedWeekWithCount, 
-  type AtletaSubmissionSummary 
+  type AtletaSubmissionSummary,
+  type AthleteWellnessSummary
 } from '../api/entrenador'
 
-const DIES_CURTS = ['Dl', 'Dm', 'Dc', 'Dj', 'Dv', 'Ds', 'Dg']
-
 export const CoachSubmissionsMatrixPage: React.FC = () => {
+  const { t } = useTranslation()
+  const daysShort = [0, 1, 2, 3, 4, 5, 6].map(i => t(`coachSubmissions.daysShort.${i}`))
   const [weeks, setWeeks] = useState<ManagedWeekWithCount[]>([])
   const [selectedWeek, setSelectedWeek] = useState<string>('')
   const [atletes, setAtletes] = useState<AtletaSubmissionSummary[]>([])
@@ -60,22 +63,12 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
     }
   }
 
-  useEffect(() => {
-    loadWeeks()
-  }, [])
-
-  useEffect(() => {
-    if (selectedWeek) {
-      loadSubmissionsAndWellness(selectedWeek)
-    }
-  }, [selectedWeek])
-
-  const showNotification = (type: 'success' | 'error', text: string) => {
+  const showNotification = useCallback((type: 'success' | 'error', text: string) => {
     setFeedback({ type, text })
     setTimeout(() => setFeedback(null), 4000)
-  }
+  }, [])
 
-  const loadWeeks = async () => {
+  const loadWeeks = useCallback(async () => {
     setLoading(true)
     try {
       const allWeeks = await getEntrenadorWeeks()
@@ -95,13 +88,13 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
       }
     } catch (err) {
       console.error('Error carregant setmanes:', err)
-      showNotification('error', 'Error carregant les setmanes de planificació.')
+      showNotification('error', t('coachSubmissions.errorLoadingWeeks'))
     } finally {
       setLoading(false)
     }
-  }
+  }, [showNotification, t])
 
-  const loadSubmissionsAndWellness = async (weekStart: string) => {
+  const loadSubmissionsAndWellness = useCallback(async (weekStart: string) => {
     setLoading(true)
     try {
       const [submissionsRes, wellnessRes] = await Promise.all([
@@ -112,7 +105,7 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
         })
       ])
 
-      const wellnessMap: { [atletaId: string]: any } = {}
+      const wellnessMap: Record<string, AthleteWellnessSummary> = {}
       if (wellnessRes.atletes) {
         wellnessRes.atletes.forEach(w => {
           wellnessMap[w.atleta_id] = w
@@ -143,11 +136,32 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
       setAtletes(mergedAtletes)
     } catch (err) {
       console.error('Error carregant submissions:', err)
-      showNotification('error', 'No s\'han pogut carregar les disponibilitats de la setmana.')
+      showNotification('error', t('coachSubmissions.errorLoadingSubmissions'))
     } finally {
       setLoading(false)
     }
-  }
+  }, [showNotification, t])
+
+  useEffect(() => {
+    let cancelled = false
+    void Promise.resolve().then(() => {
+      if (!cancelled) return loadWeeks()
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [loadWeeks])
+
+  useEffect(() => {
+    if (!selectedWeek) return
+    let cancelled = false
+    void Promise.resolve().then(() => {
+      if (!cancelled) return loadSubmissionsAndWellness(selectedWeek)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [selectedWeek, loadSubmissionsAndWellness])
 
   const handleToggleGestionat = async (athlete: AtletaSubmissionSummary) => {
     if (!athlete.submission_id) return
@@ -158,10 +172,15 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
 
     try {
       await toggleSubmissionGestionat(athlete.submission_id, nouEstat)
-      showNotification('success', nouEstat ? `${athlete.nom} marcat com a Gestionat (TrainingPeaks actualitzat)` : `${athlete.nom} desmarcat.`)
+      showNotification(
+        'success',
+        nouEstat
+          ? t('coachSubmissions.toastManaged', { name: athlete.nom })
+          : t('coachSubmissions.toastUnmanaged', { name: athlete.nom })
+      )
     } catch (err) {
       console.error('Error toggle gestionat:', err)
-      showNotification('error', 'Error actualitzant estat de gestionat.')
+      showNotification('error', t('coachSubmissions.errorToggleManaged'))
       // Rollback
       setAtletes(prev => prev.map(a => a.atleta_id === athlete.atleta_id ? { ...a, gestionat: !nouEstat } : a))
     }
@@ -170,14 +189,14 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
   const handleSendReminder = async (athlete: AtletaSubmissionSummary) => {
     try {
       await sendManualReminder(athlete.atleta_id, selectedWeek)
-      showNotification('success', `Recordatori enviat correctament a ${athlete.nom} (${athlete.email})!`)
+      showNotification('success', t('coachSubmissions.toastReminderSent', { name: athlete.nom, email: athlete.email }))
       setAtletes(prev => prev.map(a => a.atleta_id === athlete.atleta_id ? {
         ...a,
         reminders_manual: (a.reminders_manual || 0) + 1
       } : a))
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Error enviant recordatori:', err)
-      showNotification('error', err.response?.data?.error || 'Error enviant recordatori.')
+      showNotification('error', getApiErrorMessage(err, t('coachSubmissions.errorSendReminder')))
     }
   }
 
@@ -185,11 +204,16 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
     const nouAbsent = !athlete.absent
     try {
       await toggleAtletaAbsent(athlete.atleta_id, selectedWeek, nouAbsent)
-      showNotification('success', nouAbsent ? `${athlete.nom} marcat com a absent aquesta setmana.` : `${athlete.nom} marcat com a disponible.`)
+      showNotification(
+        'success',
+        nouAbsent
+          ? t('coachSubmissions.toastAbsent', { name: athlete.nom })
+          : t('coachSubmissions.toastAvailable', { name: athlete.nom })
+      )
       setAtletes(prev => prev.map(a => a.atleta_id === athlete.atleta_id ? { ...a, absent: nouAbsent } : a))
     } catch (err) {
       console.error('Error canviant absència:', err)
-      showNotification('error', 'Error canviant absència.')
+      showNotification('error', t('coachSubmissions.errorToggleAbsent'))
     }
   }
 
@@ -216,7 +240,7 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
 
   // Sorting
   const sortedAndFilteredAtletes = [...filteredAtletes].sort((a, b) => {
-    let comparison = 0
+    let comparison: number
 
     if (sortField === 'estat') {
       const getEstatRank = (ath: AtletaSubmissionSummary) => {
@@ -291,14 +315,14 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
         <div>
           <div className="flex items-center gap-2">
             <span className="text-xs font-bold uppercase tracking-wider text-blue-600 bg-blue-50 px-2.5 py-0.5 rounded-full border border-blue-200">
-              Panell d'Entrenador
+              {t('coachSubmissions.badge')}
             </span>
           </div>
           <h2 className="text-xl sm:text-2xl font-bold text-text-primary flex items-center gap-2.5 mt-1">
-            <Calendar className="w-6 h-6 text-brand-500" /> Matriu de Disponibilitats i Gestió
+            <Calendar className="w-6 h-6 text-brand-500" /> {t('coachSubmissions.title')}
           </h2>
           <p className="text-xs sm:text-sm text-text-muted mt-0.5">
-            Supervisa la disponibilitat de tots els atletes, revisa el semàfor de Wellness i marca les setmanes gestionades.
+            {t('coachSubmissions.subtitle')}
           </p>
         </div>
 
@@ -311,7 +335,7 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
             }}
             disabled={weeks.findIndex(w => w.week_start === selectedWeek) <= 0}
             className="p-2 rounded-xl bg-white/70 hover:bg-white text-text-primary border border-border-light shadow-sm disabled:opacity-40 transition-colors"
-            title="Setmana anterior"
+            title={t('coachSubmissions.prevWeekTitle')}
           >
             <ChevronLeft className="w-5 h-5" />
           </button>
@@ -323,7 +347,11 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
           >
             {weeks.map(w => (
               <option key={w.id} value={w.week_start}>
-                Setmana {formatDate(w.week_start)} - {formatDate(w.week_start, 6)} ({w.estat})
+                {t('coachSubmissions.weekOption', {
+                  start: formatDate(w.week_start),
+                  end: formatDate(w.week_start, 6),
+                  status: w.estat === 'oberta' ? t('coachSubmissions.weekStatusOpen') : t('coachSubmissions.weekStatusClosed')
+                })}
               </option>
             ))}
           </select>
@@ -335,7 +363,7 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
             }}
             disabled={weeks.findIndex(w => w.week_start === selectedWeek) >= weeks.length - 1}
             className="p-2 rounded-xl bg-white/70 hover:bg-white text-text-primary border border-border-light shadow-sm disabled:opacity-40 transition-colors"
-            title="Setmana següent"
+            title={t('coachSubmissions.nextWeekTitle')}
           >
             <ChevronRight className="w-5 h-5" />
           </button>
@@ -343,9 +371,9 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
           <Link
             to="/weeks"
             className="btn-primary text-xs py-2 px-3 shrink-0 ml-1 flex items-center gap-1.5"
-            title="Gestionar totes les setmanes"
+            title={t('coachSubmissions.manageWeeksTitle')}
           >
-            <Clock className="w-4 h-4" /> <span className="hidden sm:inline">Setmanes</span>
+            <Clock className="w-4 h-4" /> <span className="hidden sm:inline">{t('coachSubmissions.weeksBtn')}</span>
           </Link>
         </div>
       </div>
@@ -353,19 +381,19 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
       {/* Summary KPI Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
         <div className="glass-card p-4 text-center space-y-1">
-          <span className="text-xs font-semibold text-text-muted">Total Atletes</span>
+          <span className="text-xs font-semibold text-text-muted">{t('coachSubmissions.kpiTotalAthletes')}</span>
           <p className="text-2xl font-extrabold text-text-primary">{totalAtletes}</p>
         </div>
         <div className="glass-card p-4 text-center space-y-1 border-b-2 border-b-blue-500">
-          <span className="text-xs font-semibold text-text-muted">Respostes Rebudes</span>
+          <span className="text-xs font-semibold text-text-muted">{t('coachSubmissions.kpiResponsesReceived')}</span>
           <p className="text-2xl font-extrabold text-blue-600">{atletesResposts} / {totalAtletes}</p>
         </div>
         <div className="glass-card p-4 text-center space-y-1 border-b-2 border-b-amber-500">
-          <span className="text-xs font-semibold text-text-muted">Pendents Planificar</span>
+          <span className="text-xs font-semibold text-text-muted">{t('coachSubmissions.kpiPendingPlan')}</span>
           <p className="text-2xl font-extrabold text-amber-600">{atletesPendentsPlanificar}</p>
         </div>
         <div className="glass-card p-4 text-center space-y-1 border-b-2 border-b-emerald-500">
-          <span className="text-xs font-semibold text-text-muted">Gestionats a TP</span>
+          <span className="text-xs font-semibold text-text-muted">{t('coachSubmissions.kpiManagedTP')}</span>
           <p className="text-2xl font-extrabold text-emerald-600">{atletesGestionats}</p>
         </div>
       </div>
@@ -377,7 +405,7 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
             <Search className="w-4 h-4 text-text-muted absolute left-3 top-3" />
             <input
               type="text"
-              placeholder="Cerca atleta per nom..."
+              placeholder={t('coachSubmissions.searchPlaceholder')}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="w-full text-xs sm:text-sm pl-9 pr-3 py-2 rounded-xl bg-white/80 border border-border-light focus:outline-none focus:ring-2 focus:ring-brand-500/20"
@@ -391,7 +419,7 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
                 statusFilter === 'tots' ? 'bg-brand-500 text-white shadow-sm' : 'bg-white/60 text-text-secondary hover:text-text-primary'
               }`}
             >
-              Tots ({atletes.length})
+              {t('coachSubmissions.filterAll', { count: atletes.length })}
             </button>
             <button
               onClick={() => setStatusFilter('unplanned')}
@@ -399,7 +427,7 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
                 statusFilter === 'unplanned' ? 'bg-amber-500 text-white shadow-sm' : 'bg-white/60 text-text-secondary hover:text-text-primary'
               }`}
             >
-              Per Planificar ({atletesPendentsPlanificar})
+              {t('coachSubmissions.filterUnplanned', { count: atletesPendentsPlanificar })}
             </button>
             <button
               onClick={() => setStatusFilter('planned')}
@@ -407,7 +435,7 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
                 statusFilter === 'planned' ? 'bg-emerald-600 text-white shadow-sm' : 'bg-white/60 text-text-secondary hover:text-text-primary'
               }`}
             >
-              Gestionats ({atletesGestionats})
+              {t('coachSubmissions.filterPlanned', { count: atletesGestionats })}
             </button>
             <button
               onClick={() => setStatusFilter('absent')}
@@ -415,7 +443,7 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
                 statusFilter === 'absent' ? 'bg-slate-700 text-white shadow-sm' : 'bg-white/60 text-text-secondary hover:text-text-primary'
               }`}
             >
-              Absents ({atletes.filter(a => a.absent).length})
+              {t('coachSubmissions.filterAbsent', { count: atletes.filter(a => a.absent).length })}
             </button>
           </div>
         </div>
@@ -424,7 +452,7 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
         <div className="pt-2 border-t border-border-light flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="flex items-center gap-1.5 flex-wrap">
             <span className="font-bold text-text-muted flex items-center gap-1 mr-1">
-              <SlidersHorizontal className="w-3.5 h-3.5 text-brand-500" /> Ordenar per:
+              <SlidersHorizontal className="w-3.5 h-3.5 text-brand-500" /> {t('coachSubmissions.sortBy')}
             </span>
             <button
               type="button"
@@ -435,7 +463,7 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
                   : 'bg-white/50 text-text-secondary hover:text-text-primary border border-transparent'
               }`}
             >
-              <span>Nom</span>
+              <span>{t('coachSubmissions.sortName')}</span>
               {sortField === 'nom' ? (
                 sortDirection === 'asc' ? <ArrowUp className="w-3 h-3 text-brand-500" /> : <ArrowDown className="w-3 h-3 text-brand-500" />
               ) : (
@@ -452,7 +480,7 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
                   : 'bg-white/50 text-text-secondary hover:text-text-primary border border-transparent'
               }`}
             >
-              <span>Estat</span>
+              <span>{t('coachSubmissions.sortStatus')}</span>
               {sortField === 'estat' ? (
                 sortDirection === 'asc' ? <ArrowUp className="w-3 h-3 text-brand-500" /> : <ArrowDown className="w-3 h-3 text-brand-500" />
               ) : (
@@ -470,7 +498,7 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
               }`}
             >
               <HeartPulse className="w-3 h-3 text-emerald-500" />
-              <span>Wellness</span>
+              <span>{t('coachSubmissions.sortWellness')}</span>
               {sortField === 'wellness' ? (
                 sortDirection === 'asc' ? <ArrowUp className="w-3 h-3 text-brand-500" /> : <ArrowDown className="w-3 h-3 text-brand-500" />
               ) : (
@@ -488,7 +516,7 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
               }`}
             >
               <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-              <span>Gestionat</span>
+              <span>{t('coachSubmissions.sortManaged')}</span>
               {sortField === 'gestionat' ? (
                 sortDirection === 'asc' ? <ArrowUp className="w-3 h-3 text-brand-500" /> : <ArrowDown className="w-3 h-3 text-brand-500" />
               ) : (
@@ -498,7 +526,7 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
           </div>
 
           <div className="text-[11px] text-text-muted">
-            Mostrant {sortedAndFilteredAtletes.length} de {atletes.length} atletes
+            {t('coachSubmissions.showingCount', { shown: sortedAndFilteredAtletes.length, total: atletes.length })}
           </div>
         </div>
       </div>
@@ -507,12 +535,12 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
       {loading ? (
         <div className="flex flex-col items-center justify-center py-16 gap-3">
           <div className="w-8 h-8 border-4 border-brand-500 border-t-transparent rounded-full animate-spin"></div>
-          <p className="text-text-muted text-sm font-medium">Carregant matriu de disponibilitat...</p>
+          <p className="text-text-muted text-sm font-medium">{t('coachSubmissions.loadingMatrix')}</p>
         </div>
       ) : sortedAndFilteredAtletes.length === 0 ? (
         <div className="glass-card p-12 text-center text-text-muted">
           <Users className="w-10 h-10 mx-auto text-slate-300 mb-2" />
-          <p className="font-semibold text-sm">Cap atleta coincideix amb els criteris de cerca.</p>
+          <p className="font-semibold text-sm">{t('coachSubmissions.emptyFiltered')}</p>
         </div>
       ) : (
         <>
@@ -526,10 +554,10 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
                   <th 
                     onClick={() => handleSort('nom')}
                     className="py-3 px-3 w-48 cursor-pointer hover:text-text-primary transition-colors select-none"
-                    title="Clica per ordenar per nom"
+                    title={t('coachSubmissions.thAthleteTitle')}
                   >
                     <div className="flex items-center gap-1.5">
-                      <span>Atleta</span>
+                      <span>{t('coachSubmissions.thAthlete')}</span>
                       {sortField === 'nom' ? (
                         sortDirection === 'asc' ? <ArrowUp className="w-3.5 h-3.5 text-brand-500" /> : <ArrowDown className="w-3.5 h-3.5 text-brand-500" />
                       ) : (
@@ -540,10 +568,10 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
                   <th 
                     onClick={() => handleSort('estat')}
                     className="py-3 px-2 text-center w-24 cursor-pointer hover:text-text-primary transition-colors select-none"
-                    title="Clica per ordenar per estat"
+                    title={t('coachSubmissions.thStatusTitle')}
                   >
                     <div className="flex items-center justify-center gap-1.5">
-                      <span>Estat</span>
+                      <span>{t('coachSubmissions.thStatus')}</span>
                       {sortField === 'estat' ? (
                         sortDirection === 'asc' ? <ArrowUp className="w-3.5 h-3.5 text-brand-500" /> : <ArrowDown className="w-3.5 h-3.5 text-brand-500" />
                       ) : (
@@ -554,10 +582,10 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
                   <th 
                     onClick={() => handleSort('wellness')}
                     className="py-3 px-2 text-center w-28 cursor-pointer hover:text-text-primary transition-colors select-none"
-                    title="Clica per ordenar per semàfor de wellness"
+                    title={t('coachSubmissions.thWellnessTitle')}
                   >
                     <div className="flex items-center justify-center gap-1.5">
-                      <span>Wellness</span>
+                      <span>{t('coachSubmissions.thWellness')}</span>
                       {sortField === 'wellness' ? (
                         sortDirection === 'asc' ? <ArrowUp className="w-3.5 h-3.5 text-brand-500" /> : <ArrowDown className="w-3.5 h-3.5 text-brand-500" />
                       ) : (
@@ -565,8 +593,8 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
                       )}
                     </div>
                   </th>
-                  {DIES_CURTS.map((diaNom, idx) => (
-                    <th key={diaNom} className="py-3 px-1 text-center w-28">
+                  {daysShort.map((diaNom, idx) => (
+                    <th key={idx} className="py-3 px-1 text-center w-28">
                       <div>{diaNom}</div>
                       <div className="text-[10px] text-text-muted font-normal">{formatDate(selectedWeek, idx)}</div>
                     </th>
@@ -574,10 +602,10 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
                   <th 
                     onClick={() => handleSort('gestionat')}
                     className="py-3 px-3 text-center w-28 cursor-pointer hover:text-text-primary transition-colors select-none"
-                    title="Clica per ordenar per estat de gestió"
+                    title={t('coachSubmissions.thManagedTitle')}
                   >
                     <div className="flex items-center justify-center gap-1.5">
-                      <span>Gestionat</span>
+                      <span>{t('coachSubmissions.thManaged')}</span>
                       {sortField === 'gestionat' ? (
                         sortDirection === 'asc' ? <ArrowUp className="w-3.5 h-3.5 text-brand-500" /> : <ArrowDown className="w-3.5 h-3.5 text-brand-500" />
                       ) : (
@@ -585,7 +613,7 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
                       )}
                     </div>
                   </th>
-                  <th className="py-3 px-2 text-right w-16">Acció</th>
+                  <th className="py-3 px-2 text-right w-16">{t('coachSubmissions.thAction')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border-light">
@@ -612,7 +640,7 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
                           <div>
                             <div className="truncate max-w-[120px]">{ath.nom} {ath.cognoms}</div>
                             <div className="text-[10px] text-text-muted font-normal">
-                              Total: <strong className="text-brand-600">{totalHores}h</strong>
+                              {t('coachSubmissions.totalLabel')} <strong className="text-brand-600">{totalHores}h</strong>
                             </div>
                           </div>
                         </div>
@@ -621,22 +649,22 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
                       {/* Submission Status */}
                       <td className="py-3 px-2 text-center">
                         {ath.absent ? (
-                          <span className="bg-slate-100 text-slate-600 text-[10px] font-bold px-2 py-0.5 rounded-full">Absent</span>
+                          <span className="bg-slate-100 text-slate-600 text-[10px] font-bold px-2 py-0.5 rounded-full">{t('coachSubmissions.statusAbsent')}</span>
                         ) : ath.ha_respost ? (
                           <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
                             ath.estat === 'completada' ? 'bg-blue-100 text-blue-800' : 'bg-amber-100 text-amber-800'
                           }`}>
-                            {ath.estat === 'completada' ? 'Enviat' : 'Esborrany'}
+                            {ath.estat === 'completada' ? t('coachSubmissions.statusSent') : t('coachSubmissions.statusDraft')}
                           </span>
                         ) : (
-                          <span className="bg-rose-100 text-rose-800 text-[10px] font-bold px-2 py-0.5 rounded-full">Pendent</span>
+                          <span className="bg-rose-100 text-rose-800 text-[10px] font-bold px-2 py-0.5 rounded-full">{t('coachSubmissions.statusPending')}</span>
                         )}
                       </td>
 
                       {/* Wellness Semaphore Column */}
                       <td className="py-3 px-2 text-center">
                         {!ath.wellness ? (
-                          <span className="text-xs text-text-muted" title="Sense compromís de wellness actiu">—</span>
+                          <span className="text-xs text-text-muted" title={t('coachSubmissions.wellnessNoCommitment')}>—</span>
                         ) : ath.wellness.ha_respost ? (
                           <button
                             type="button"
@@ -644,7 +672,7 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
                               setWellnessModalAthlete(ath)
                               setIsWellnessModalOpen(true)
                             }}
-                            title={`Wellness: ${ath.wellness.score || 0}/20. RPE: ${ath.wellness.rpe_setmanal || 0}/10 — Clica per obrir el detall complet`}
+                            title={t('coachSubmissions.wellnessTooltip', { score: ath.wellness.score || 0, rpe: ath.wellness.rpe_setmanal || 0 })}
                             className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border transition-all hover:scale-105 shadow-2xs cursor-pointer"
                             style={{
                               backgroundColor: ath.wellness.alerta === 'vermell' ? '#fee2e2' : ath.wellness.alerta === 'groc' ? '#fef3c7' : '#d1fae5',
@@ -655,7 +683,13 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
                             <span className={`w-2 h-2 rounded-full ${
                               ath.wellness.alerta === 'vermell' ? 'bg-rose-600 animate-pulse' : ath.wellness.alerta === 'groc' ? 'bg-amber-500' : 'bg-emerald-500'
                             }`} />
-                            <span>{ath.wellness.alerta === 'vermell' ? 'Risc Alt' : ath.wellness.alerta === 'groc' ? 'Alerta' : 'Òptim'}</span>
+                            <span>
+                              {ath.wellness.alerta === 'vermell'
+                                ? t('coachSubmissions.wellnessHighRisk')
+                                : ath.wellness.alerta === 'groc'
+                                ? t('coachSubmissions.wellnessAlert')
+                                : t('coachSubmissions.wellnessOptimal')}
+                            </span>
                             <Eye className="w-3 h-3 opacity-60 ml-0.5" />
                           </button>
                         ) : (
@@ -665,16 +699,16 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
                               setWellnessModalAthlete(ath)
                               setIsWellnessModalOpen(true)
                             }}
-                            title="Aquest atleta encara no ha enviat el check-in de wellness"
+                            title={t('coachSubmissions.wellnessPendingTooltip')}
                             className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-medium text-slate-500 bg-slate-100 border border-slate-200 hover:bg-slate-200 transition-colors cursor-pointer"
                           >
-                            <span>Pendent</span>
+                            <span>{t('coachSubmissions.statusPending')}</span>
                           </button>
                         )}
                       </td>
 
                       {/* 7 Days Columns */}
-                      {DIES_CURTS.map((_, diaIdx) => {
+                      {daysShort.map((_, diaIdx) => {
                         const daySlots = getDaySlots(ath.slots, diaIdx)
 
                         return (
@@ -719,7 +753,7 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
                             }`}
                           >
                             <CheckCircle2 className={`w-3.5 h-3.5 ${isGestionat ? 'text-white' : 'text-slate-400'}`} />
-                            <span>{isGestionat ? 'Fet' : 'Pendent'}</span>
+                            <span>{isGestionat ? t('coachSubmissions.managedDone') : t('coachSubmissions.managedPending')}</span>
                           </button>
                         ) : (
                           <span className="text-[10px] text-text-muted italic">-</span>
@@ -733,7 +767,7 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
                             <button
                               onClick={() => handleSendReminder(ath)}
                               className="p-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 transition-colors"
-                              title="Enviar recordatori de disponibilitat"
+                              title={t('coachSubmissions.sendReminderTitle')}
                             >
                               <Send className="w-3.5 h-3.5" />
                             </button>
@@ -741,7 +775,7 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
                           <button
                             onClick={() => setSelectedAthlete(ath)}
                             className="p-1.5 rounded-lg bg-bg-surface hover:bg-white text-text-muted hover:text-text-primary transition-colors"
-                            title="Veure detall complet"
+                            title={t('coachSubmissions.viewFullDetailTitle')}
                           >
                             <ExternalLink className="w-3.5 h-3.5" />
                           </button>
@@ -778,17 +812,17 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
                       <div>
                         <h4 className="font-bold text-sm text-text-primary">{ath.nom} {ath.cognoms}</h4>
                         <div className="flex items-center gap-2 mt-0.5">
-                          <span className="text-xs text-brand-600 font-semibold">{totalHores}h totals</span>
+                          <span className="text-xs text-brand-600 font-semibold">{t('coachSubmissions.totalHoursMobile', { hours: totalHores })}</span>
                           {ath.absent ? (
-                            <span className="bg-slate-100 text-slate-600 text-[10px] font-bold px-2 py-0.5 rounded-full">Absent</span>
+                            <span className="bg-slate-100 text-slate-600 text-[10px] font-bold px-2 py-0.5 rounded-full">{t('coachSubmissions.statusAbsent')}</span>
                           ) : ath.ha_respost ? (
                             <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
                               ath.estat === 'completada' ? 'bg-blue-100 text-blue-800' : 'bg-amber-100 text-amber-800'
                             }`}>
-                              {ath.estat === 'completada' ? 'Enviat' : 'Esborrany'}
+                              {ath.estat === 'completada' ? t('coachSubmissions.statusSent') : t('coachSubmissions.statusDraft')}
                             </span>
                           ) : (
-                            <span className="bg-rose-100 text-rose-800 text-[10px] font-bold px-2 py-0.5 rounded-full">Pendent</span>
+                            <span className="bg-rose-100 text-rose-800 text-[10px] font-bold px-2 py-0.5 rounded-full">{t('coachSubmissions.statusPending')}</span>
                           )}
                         </div>
                       </div>
@@ -809,7 +843,13 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
                         }`}
                       >
                         <HeartPulse className="w-3 h-3" />
-                        Wellness: {ath.wellness.alerta === 'vermell' ? 'Risc Alt' : ath.wellness.alerta === 'groc' ? 'Alerta' : 'Òptim'}
+                        {t('coachSubmissions.wellnessBadgeLabel', {
+                          label: ath.wellness.alerta === 'vermell'
+                            ? t('coachSubmissions.wellnessHighRisk')
+                            : ath.wellness.alerta === 'groc'
+                            ? t('coachSubmissions.wellnessAlert')
+                            : t('coachSubmissions.wellnessOptimal')
+                        })}
                       </button>
                     ) : (
                       <button
@@ -820,20 +860,20 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
                         }}
                         className="text-[10px] font-semibold px-2 py-0.5 rounded-full border bg-slate-100 text-slate-500 border-slate-200 flex items-center gap-1"
                       >
-                        <HeartPulse className="w-3 h-3 text-slate-400" /> Wellness: Pendent
+                        <HeartPulse className="w-3 h-3 text-slate-400" /> {t('coachSubmissions.wellnessBadgeLabel', { label: t('coachSubmissions.statusPending') })}
                       </button>
                     )}
                   </div>
 
                   {/* 7 Days Preview Pills */}
                   <div className="grid grid-cols-7 gap-1 pt-1">
-                    {DIES_CURTS.map((diaNom, diaIdx) => {
+                    {daysShort.map((diaNom, diaIdx) => {
                       const daySlots = getDaySlots(ath.slots, diaIdx)
                       const hasSlots = daySlots.length > 0
 
                       return (
                         <div 
-                          key={diaNom}
+                          key={diaIdx}
                           className={`p-1 text-center rounded-lg border text-[10px] ${
                             hasSlots ? 'bg-brand-50 border-brand-200 text-brand-800 font-bold' : 'bg-bg-surface/50 border-border-light text-slate-400'
                           }`}
@@ -858,7 +898,7 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
                       onClick={() => handleToggleAbsent(ath)}
                       className="text-xs text-text-muted hover:text-slate-700 font-medium"
                     >
-                      {ath.absent ? 'Desmarcar absent' : 'Marcar absent'}
+                      {ath.absent ? t('coachSubmissions.unmarkAbsent') : t('coachSubmissions.markAbsent')}
                     </button>
 
                     <div className="flex items-center gap-2">
@@ -867,7 +907,7 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
                           onClick={() => handleSendReminder(ath)}
                           className="px-2.5 py-1.5 rounded-xl bg-amber-50 text-amber-700 text-xs font-bold border border-amber-200 flex items-center gap-1"
                         >
-                          <Send className="w-3 h-3" /> Recordar
+                          <Send className="w-3 h-3" /> {t('coachSubmissions.remindBtn')}
                         </button>
                       )}
 
@@ -881,14 +921,14 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
                           }`}
                         >
                           <CheckCircle2 className="w-3.5 h-3.5" />
-                          <span>{isGestionat ? 'Gestionat' : 'Marcar Gestionat'}</span>
+                          <span>{isGestionat ? t('coachSubmissions.sortManaged') : t('coachSubmissions.markManagedBtn')}</span>
                         </button>
                       )}
 
                       <button
                         onClick={() => setSelectedAthlete(ath)}
                         className="p-1.5 rounded-xl bg-bg-surface border border-border-light text-text-secondary"
-                        title="Detalls"
+                        title={t('coachSubmissions.detailsTitle')}
                       >
                         <ExternalLink className="w-4 h-4" />
                       </button>
@@ -914,6 +954,7 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
               </div>
               <button 
                 onClick={() => setSelectedAthlete(null)}
+                aria-label={t('common.close')}
                 className="text-text-muted hover:text-text-primary"
               >
                 <X className="w-5 h-5" />
@@ -942,13 +983,15 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
                         ? 'text-amber-600'
                         : 'text-emerald-600'
                     }`} />
-                    Wellness: {!selectedAthlete.wellness.ha_respost 
-                      ? 'PENDENT' 
-                      : selectedAthlete.wellness.alerta === 'vermell' 
-                      ? 'RISC ALT' 
-                      : selectedAthlete.wellness.alerta === 'groc' 
-                      ? 'ALERTA / MODERAT' 
-                      : 'ÒPTIM'}
+                    {t('coachSubmissions.wellnessBadgeLabel', {
+                      label: !selectedAthlete.wellness.ha_respost
+                        ? t('coachSubmissions.wellnessModalPending')
+                        : selectedAthlete.wellness.alerta === 'vermell'
+                        ? t('coachSubmissions.wellnessModalHighRisk')
+                        : selectedAthlete.wellness.alerta === 'groc'
+                        ? t('coachSubmissions.wellnessModalAlert')
+                        : t('coachSubmissions.wellnessModalOptimal')
+                    })}
                   </span>
                   {selectedAthlete.wellness.ha_respost && (
                     <span className="font-extrabold text-text-primary">
@@ -972,7 +1015,7 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
                     }}
                     className="text-[11px] font-bold text-brand-600 hover:text-brand-700 bg-white/80 hover:bg-white px-2.5 py-1 rounded-lg border border-brand-200 shadow-2xs flex items-center gap-1"
                   >
-                    <Eye className="w-3.5 h-3.5" /> Veure Check Hooper & Foster Complet
+                    <Eye className="w-3.5 h-3.5" /> {t('coachSubmissions.viewFullCheck')}
                   </button>
                 </div>
               </div>
@@ -980,17 +1023,17 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
 
             {/* Daily Schedule */}
             <div className="space-y-2">
-              <h4 className="font-bold text-xs uppercase tracking-wider text-text-muted">Horari Setmanal</h4>
+              <h4 className="font-bold text-xs uppercase tracking-wider text-text-muted">{t('coachSubmissions.weeklyScheduleTitle')}</h4>
               <div className="space-y-1.5">
-                {DIES_CURTS.map((diaNom, diaIdx) => {
+                {daysShort.map((diaNom, diaIdx) => {
                   const daySlots = getDaySlots(selectedAthlete.slots, diaIdx)
 
                   return (
-                    <div key={diaNom} className="p-2.5 rounded-xl bg-bg-surface flex items-start justify-between gap-3 text-xs">
+                    <div key={diaIdx} className="p-2.5 rounded-xl bg-bg-surface flex items-start justify-between gap-3 text-xs">
                       <span className="font-bold text-text-primary w-12 shrink-0">{diaNom} {formatDate(selectedWeek, diaIdx)}</span>
                       <div className="flex-1 space-y-1">
                         {daySlots.length === 0 ? (
-                          <span className="text-text-muted italic">Sense activitat</span>
+                          <span className="text-text-muted italic">{t('coachSubmissions.noActivity')}</span>
                         ) : (
                           daySlots.map((s, idx) => (
                             <div key={idx} className="flex items-center gap-2">
@@ -1011,7 +1054,7 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
             {/* General Athlete Notes */}
             {selectedAthlete.notes_setmana && (
               <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1">
-                <span className="font-bold text-text-primary">Notes generals de l'atleta:</span>
+                <span className="font-bold text-text-primary">{t('coachSubmissions.generalNotesLabel')}</span>
                 <p className="italic text-slate-700">"{selectedAthlete.notes_setmana}"</p>
               </div>
             )}
@@ -1024,14 +1067,14 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
                 }`}
               >
                 <CheckCircle2 className="w-4 h-4" />
-                {selectedAthlete.gestionat ? 'Marcat com a Gestionat' : 'Marcar Gestionat a TrainingPeaks'}
+                {selectedAthlete.gestionat ? t('coachSubmissions.modalMarkedManaged') : t('coachSubmissions.modalMarkManagedTP')}
               </button>
 
               <button
                 onClick={() => setSelectedAthlete(null)}
                 className="px-4 py-2 text-xs font-bold text-text-secondary hover:text-text-primary rounded-xl"
               >
-                Tancar
+                {t('common.close')}
               </button>
             </div>
           </div>

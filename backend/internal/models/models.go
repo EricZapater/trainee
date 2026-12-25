@@ -23,6 +23,7 @@ type Usuari struct {
 	NotificacionsTauler bool      `json:"notificacions_tauler"`
 	BrevoID             *string   `json:"brevo_id"`
 	BrevoSyncStatus     string    `json:"brevo_sync_status"`
+	TokenVersion        int       `json:"-"`
 	CreatedAt           time.Time `json:"created_at"`
 }
 

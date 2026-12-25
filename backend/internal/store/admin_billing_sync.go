@@ -179,6 +179,10 @@ func (s *PostgresStore) GetAdminBillingSyncPreview(ctx context.Context, formID s
 			}
 		}
 	}
+	if err := rowsF.Err(); err != nil {
+		rowsF.Close()
+		return nil, err
+	}
 	rowsF.Close()
 
 	if selectedID == "" && len(formsOpts) > 0 {
@@ -204,6 +208,10 @@ func (s *PostgresStore) GetAdminBillingSyncPreview(ctx context.Context, formID s
 			if err := rowsAUN.Scan(&uid, &unid); err == nil {
 				uneByUser[uid] = append(uneByUser[uid], unid)
 			}
+		}
+		if err := rowsAUN.Err(); err != nil {
+			rowsAUN.Close()
+			return nil, err
 		}
 		rowsAUN.Close()
 	}
@@ -244,6 +252,10 @@ func (s *PostgresStore) GetAdminBillingSyncPreview(ctx context.Context, formID s
 			athletes = append(athletes, al)
 			athleteOpts = append(athleteOpts, al.opt)
 		}
+	}
+	if err := rowsAtl.Err(); err != nil {
+		rowsAtl.Close()
+		return nil, err
 	}
 	rowsAtl.Close()
 
@@ -304,6 +316,10 @@ func (s *PostgresStore) GetAdminBillingSyncPreview(ctx context.Context, formID s
 				}
 			}
 		}
+		if err := rowsQ.Err(); err != nil {
+			rowsQ.Close()
+			return nil, err
+		}
 		rowsQ.Close()
 	}
 
@@ -334,6 +350,10 @@ func (s *PostgresStore) GetAdminBillingSyncPreview(ctx context.Context, formID s
 			resps = append(resps, rr)
 		}
 	}
+	if err := rowsR.Err(); err != nil {
+		rowsR.Close()
+		return nil, err
+	}
 	rowsR.Close()
 
 	// Carregar totes les form_answers d'aquest formulari d'un sol cop
@@ -353,6 +373,10 @@ func (s *PostgresStore) GetAdminBillingSyncPreview(ctx context.Context, formID s
 				}
 				answersByResp[rid][qid] = val
 			}
+		}
+		if err := rowsAns.Err(); err != nil {
+			rowsAns.Close()
+			return nil, err
 		}
 		rowsAns.Close()
 	}
@@ -610,17 +634,30 @@ func (s *PostgresStore) ApplyAdminBillingSync(ctx context.Context, req models.Ad
 		}
 
 		// 2. Actualitzar les 1..N Unitats de Negoci de l'atleta (atleta_unitats_negoci)
-		_, _ = tx.Exec(ctx, `DELETE FROM atleta_unitats_negoci WHERE usuari_id = $1`, uid)
+		if _, errDel := tx.Exec(ctx, `DELETE FROM atleta_unitats_negoci WHERE usuari_id = $1`, uid); errDel != nil {
+			_ = tx.Rollback(ctx)
+			resp.Errors = append(resp.Errors, fmt.Sprintf("%s: error netejant unitats de negoci: %v", nomFiscal, errDel))
+			continue
+		}
+		uneFailed := false
 		for _, rawUNE := range it.UnitatNegociIDs {
 			uneID := strings.TrimSpace(rawUNE)
 			if uneID == "" {
 				continue
 			}
-			_, _ = tx.Exec(ctx, `
+			if _, errUNE := tx.Exec(ctx, `
 				INSERT INTO atleta_unitats_negoci (usuari_id, unitat_negoci_id)
 				VALUES ($1, $2)
 				ON CONFLICT DO NOTHING
-			`, uid, uneID)
+			`, uid, uneID); errUNE != nil {
+				_ = tx.Rollback(ctx)
+				resp.Errors = append(resp.Errors, fmt.Sprintf("%s: error assignant unitat de negoci: %v", nomFiscal, errUNE))
+				uneFailed = true
+				break
+			}
+		}
+		if uneFailed {
+			continue
 		}
 
 		// 3. Marcar resposta com a vinculada i sincronitzada

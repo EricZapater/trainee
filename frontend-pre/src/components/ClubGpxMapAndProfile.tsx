@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react'
+import { useTranslation } from 'react-i18next'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
+import { safeExternalUrl } from '../utils/url'
 import { Download, ExternalLink, Map as MapIcon, Mountain, Loader2 } from 'lucide-react'
 import {
   getClubModalitatGPXText,
@@ -124,7 +126,9 @@ export const ClubGpxMapAndProfile: React.FC<ClubGpxMapAndProfileProps> = ({
   customFetchGpx,
   emptyMessage
 }) => {
-  const [tracks, setTracks] = useState<ParsedTrack[]>([])
+  const { t } = useTranslation()
+  const startPointLabel = t('clubGpx.startPoint')
+  const [rawTracks, setRawTracks] = useState<ParsedTrack[]>([])
   const [loading, setLoading] = useState(false)
   const [activeFilterId, setActiveFilterId] = useState<string>('ALL')
   const [baseLayerType, setBaseLayerType] = useState<'topo' | 'osm'>('topo')
@@ -143,43 +147,48 @@ export const ClubGpxMapAndProfile: React.FC<ClubGpxMapAndProfileProps> = ({
     [modalitats]
   )
 
+  const tracks = useMemo(
+    () => (modalitatsWithGpx.length === 0 ? [] : rawTracks),
+    [modalitatsWithGpx.length, rawTracks]
+  )
+
   // Carregar i parsejar els GPX via proxy propi del backend (zero CORS)
   useEffect(() => {
     if (modalitatsWithGpx.length === 0) {
-      setTracks([])
       return
     }
     let cancelled = false
-    setLoading(true)
-
-    Promise.all(
-      modalitatsWithGpx.map(async (m, idx) => {
-        try {
-          const xml = customFetchGpx
-            ? await customFetchGpx(m.id)
-            : effectivePublic
-            ? await getPublicClubModalitatGPXText(publicToken, m.id)
-            : await getClubModalitatGPXText(sortidaId, m.id)
-          const parsed = parseGPX(xml)
-          if (parsed.points.length === 0) return null
-          return {
-            modalitat: m,
-            color: m.color_hex || (idx === 0 ? '#ea580c' : '#10b981'),
-            ...parsed
-          } as ParsedTrack
-        } catch {
-          return null
-        }
-      })
-    )
-      .then(results => {
+    const loadTracks = async () => {
+      setLoading(true)
+      try {
+        const results = await Promise.all(
+          modalitatsWithGpx.map(async (m, idx) => {
+            try {
+              const xml = customFetchGpx
+                ? await customFetchGpx(m.id)
+                : effectivePublic
+                ? await getPublicClubModalitatGPXText(publicToken, m.id)
+                : await getClubModalitatGPXText(sortidaId, m.id)
+              const parsed = parseGPX(xml)
+              if (parsed.points.length === 0) return null
+              return {
+                modalitat: m,
+                color: m.color_hex || (idx === 0 ? '#ea580c' : '#10b981'),
+                ...parsed
+              } as ParsedTrack
+            } catch {
+              return null
+            }
+          })
+        )
         if (!cancelled) {
-          setTracks(results.filter((x): x is ParsedTrack => x !== null))
+          setRawTracks(results.filter((x): x is ParsedTrack => x !== null))
         }
-      })
-      .finally(() => {
+      } finally {
         if (!cancelled) setLoading(false)
-      })
+      }
+    }
+    void loadTracks()
 
     return () => {
       cancelled = true
@@ -251,7 +260,7 @@ export const ClubGpxMapAndProfile: React.FC<ClubGpxMapAndProfileProps> = ({
             fillColor: '#0f172a',
             fillOpacity: 1
           })
-            .bindTooltip('Punt de sortida')
+            .bindTooltip(startPointLabel)
             .addTo(group)
         }
       }
@@ -260,7 +269,7 @@ export const ClubGpxMapAndProfile: React.FC<ClubGpxMapAndProfileProps> = ({
     if (allBounds.isValid()) {
       map.fitBounds(allBounds, { padding: [24, 24] })
     }
-  }, [tracks, activeFilterId])
+  }, [tracks, activeFilterId, startPointLabel])
 
   // Sincronitzar marcador de hover entre perfil SVG i mapa Leaflet
   useEffect(() => {
@@ -298,7 +307,7 @@ export const ClubGpxMapAndProfile: React.FC<ClubGpxMapAndProfileProps> = ({
 
   // Càlcul global per al gràfic d'altimetria comparat
   const chartScale = useMemo(() => {
-    const active = activeFilterId === 'ALL' ? tracks : tracks.filter(t => t.modalitat.id === activeFilterId)
+    const active = activeFilterId === 'ALL' ? tracks : tracks.filter(tr => tr.modalitat.id === activeFilterId)
     const pool = active.length > 0 ? active : tracks
     let maxKm = 1
     let minEle = Infinity
@@ -315,7 +324,7 @@ export const ClubGpxMapAndProfile: React.FC<ClubGpxMapAndProfileProps> = ({
 
   const handleProfileHover = (evt: React.MouseEvent<HTMLDivElement>) => {
     const targetTrack =
-      (activeFilterId !== 'ALL' ? tracks.find(t => t.modalitat.id === activeFilterId) : tracks[0]) || tracks[0]
+      (activeFilterId !== 'ALL' ? tracks.find(tr => tr.modalitat.id === activeFilterId) : tracks[0]) || tracks[0]
     if (!targetTrack || targetTrack.points.length === 0) return
 
     const rect = evt.currentTarget.getBoundingClientRect()
@@ -374,10 +383,10 @@ export const ClubGpxMapAndProfile: React.FC<ClubGpxMapAndProfileProps> = ({
         <div>
           <h3 className="text-base font-black text-text-primary flex items-center gap-2">
             <MapIcon className="w-5 h-5 text-brand-500" />
-            <span>Tracks GPX, Mapa i Perfil d’Altimetria</span>
+            <span>{t('clubGpx.title')}</span>
           </h3>
           <p className="text-xs text-text-muted">
-            Alterna o superposa les modalitats i passa el cursor pel perfil per seguir el punt exacte sobre el mapa.
+            {t('clubGpx.subtitle')}
           </p>
         </div>
 
@@ -391,7 +400,7 @@ export const ClubGpxMapAndProfile: React.FC<ClubGpxMapAndProfileProps> = ({
                   activeFilterId === 'ALL' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
                 }`}
               >
-                Tots ({tracks.length})
+                {t('clubGpx.allCount', { count: tracks.length })}
               </button>
               {tracks.map(tr => (
                 <button
@@ -418,7 +427,7 @@ export const ClubGpxMapAndProfile: React.FC<ClubGpxMapAndProfileProps> = ({
                   baseLayerType === 'topo' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
                 }`}
               >
-                Topo
+                {t('clubGpx.layerTopo')}
               </button>
               <button
                 type="button"
@@ -427,7 +436,7 @@ export const ClubGpxMapAndProfile: React.FC<ClubGpxMapAndProfileProps> = ({
                   baseLayerType === 'osm' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
                 }`}
               >
-                Mapa
+                {t('clubGpx.layerOsm')}
               </button>
             </div>
           )}
@@ -438,7 +447,7 @@ export const ClubGpxMapAndProfile: React.FC<ClubGpxMapAndProfileProps> = ({
       {loading ? (
         <div className="h-64 rounded-2xl border border-border bg-slate-50 flex flex-col items-center justify-center gap-2 text-xs text-text-muted">
           <Loader2 className="w-7 h-7 animate-spin text-brand-500" />
-          <span>Carregant tracks GPX i mapa topogràfic...</span>
+          <span>{t('clubGpx.loading')}</span>
         </div>
       ) : tracks.length > 0 ? (
         <>
@@ -452,12 +461,12 @@ export const ClubGpxMapAndProfile: React.FC<ClubGpxMapAndProfileProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="font-extrabold text-slate-800 flex items-center gap-1.5">
                 <Mountain className="w-4 h-4 text-brand-500" />
-                Perfil d’Elevació Comparat
+                {t('clubGpx.elevationProfile')}
               </span>
               <span className="font-mono font-bold text-indigo-800 bg-indigo-50 px-2.5 py-0.5 rounded-lg">
                 {hoverInfo
-                  ? `${hoverInfo.label} · Km ${hoverInfo.distKm} · ${hoverInfo.ele} m`
-                  : `Cotes: ${chartScale.minEle} m — ${chartScale.maxEle} m`}
+                  ? t('clubGpx.hoverElevation', { label: hoverInfo.label, km: hoverInfo.distKm, ele: hoverInfo.ele })
+                  : t('clubGpx.elevationRange', { min: chartScale.minEle, max: chartScale.maxEle })}
               </span>
             </div>
 
@@ -511,7 +520,11 @@ export const ClubGpxMapAndProfile: React.FC<ClubGpxMapAndProfileProps> = ({
       ) : (
         <div className="p-4 rounded-2xl bg-slate-50 border border-dashed border-border text-xs text-text-muted text-center">
           {emptyMessage || (
-            <>Encara no s’ha pujat cap fitxer <code>.gpx</code> a les modalitats d’aquesta sortida.</>
+            <>
+              {t('clubGpx.emptyDefaultPrefix')}
+              <code>.gpx</code>
+              {t('clubGpx.emptyDefaultSuffix')}
+            </>
           )}
         </div>
       )}
@@ -545,9 +558,9 @@ export const ClubGpxMapAndProfile: React.FC<ClubGpxMapAndProfileProps> = ({
                   </a>
                 )
               )}
-              {m.enllac_extern && (
+              {safeExternalUrl(m.enllac_extern) && (
                 <a
-                  href={m.enllac_extern}
+                  href={safeExternalUrl(m.enllac_extern)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="px-2.5 py-1.5 rounded-xl border border-border bg-bg-surface hover:bg-bg-hover text-xs font-bold text-text-secondary inline-flex items-center gap-1"

@@ -1,13 +1,18 @@
 package uploader
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"log"
 	"mime/multipart"
+	"net/http"
+	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -111,13 +116,27 @@ func (u *Uploader) ensureBucketCORS() {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
+	allowedOrigins := []string{}
+	if envOrigins := strings.TrimSpace(os.Getenv("ALLOWED_ORIGINS")); envOrigins != "" {
+		for _, o := range strings.Split(envOrigins, ",") {
+			if trimmed := strings.TrimSpace(o); trimmed != "" {
+				allowedOrigins = append(allowedOrigins, trimmed)
+			}
+		}
+	} else if feURL := strings.TrimSpace(os.Getenv("FRONTEND_URL")); feURL != "" {
+		allowedOrigins = append(allowedOrigins, strings.TrimSuffix(feURL, "/"))
+	}
+	if len(allowedOrigins) == 0 {
+		allowedOrigins = []string{"*"}
+	}
+
 	maxAge := int32(86400)
 	_, err := u.s3Client.PutBucketCors(ctx, &s3.PutBucketCorsInput{
 		Bucket: aws.String(u.bucketName),
 		CORSConfiguration: &types.CORSConfiguration{
 			CORSRules: []types.CORSRule{
 				{
-					AllowedOrigins: []string{"*"},
+					AllowedOrigins: allowedOrigins,
 					AllowedMethods: []string{"GET", "PUT", "HEAD"},
 					AllowedHeaders: []string{"*"},
 					ExposeHeaders:  []string{"ETag", "Content-Length", "Content-Range", "Accept-Ranges"},
@@ -395,35 +414,335 @@ func (u *Uploader) GetR2StorageStats(ctx context.Context, forceRefresh bool) (*R
 	return &copyOut, nil
 }
 
+var (
+	// ErrUploadValidation indica que el fitxer pujat no compleix les regles de tipus, nom o contingut (HTTP 400).
+	ErrUploadValidation = errors.New("fitxer no vàlid")
+	// ErrUploadTooLarge indica que el fitxer supera la mida màxima permesa per a la seva categoria (HTTP 413).
+	ErrUploadTooLarge = errors.New("el fitxer supera la mida màxima permesa")
+)
+
+var blockedUploadExtensions = map[string]bool{
+	".html":  true,
+	".htm":   true,
+	".xhtml": true,
+	".svg":   true,
+	".js":    true,
+	".mjs":   true,
+	".cjs":   true,
+	".php":   true,
+	".sh":    true,
+	".bat":   true,
+	".exe":   true,
+	".dll":   true,
+}
+
+var blockedDetectedMIMEs = map[string]bool{
+	"text/html":                  true,
+	"application/xhtml+xml":      true,
+	"image/svg+xml":              true,
+	"application/x-msdownload":   true,
+	"application/x-dosexec":      true,
+	"application/x-executable":   true,
+	"application/x-elf":          true,
+	"application/x-mach-binary":  true,
+}
+
+func normalizeCleanFolder(folder string) (string, error) {
+	cleanFolder := strings.Trim(path.Clean("/"+strings.ReplaceAll(strings.TrimSpace(folder), "\\", "/")), "/")
+	if cleanFolder == "" || cleanFolder == "." || strings.Contains(folder, "..") {
+		return "", fmt.Errorf("%w: carpeta de destinació invàlida", ErrUploadValidation)
+	}
+	return cleanFolder, nil
+}
+
+// MaxUploadSizeForFolder retorna el límit màxim en bytes segons la categoria/carpeta de destinació.
+func MaxUploadSizeForFolder(folder string) int64 {
+	clean := strings.ToLower(strings.Trim(path.Clean("/"+strings.ReplaceAll(strings.TrimSpace(folder), "\\", "/")), "/"))
+	switch {
+	case clean == "academia/videos" || strings.HasPrefix(clean, "academia/videos/"):
+		return 500 << 20 // 500 MiB
+	case clean == "academia" || strings.HasPrefix(clean, "academia/"):
+		return 50 << 20 // 50 MiB
+	case clean == "gpx" || strings.HasSuffix(clean, "/gpx"):
+		return 20 << 20 // 20 MiB
+	case clean == "finances" || strings.HasPrefix(clean, "finances/") || clean == "forms" || strings.HasPrefix(clean, "forms/"):
+		return 20 << 20 // 20 MiB
+	default:
+		return 25 << 20 // 25 MiB
+	}
+}
+
+// ValidateUploadedFilename rebutja extensions de fitxer actives/perilloses (Stored XSS / execució).
+func ValidateUploadedFilename(filename string) error {
+	ext := strings.ToLower(strings.TrimSpace(filepath.Ext(filename)))
+	if blockedUploadExtensions[ext] {
+		return fmt.Errorf("%w: tipus de fitxer no permès (%s)", ErrUploadValidation, ext)
+	}
+	return nil
+}
+
+// ValidateUploadedContent valida magic bytes (http.DetectContentType), bloqueja payloads actius
+// i comprova coherència entre l'extensió i el contingut real. Retorna el Content-Type segur canònic.
+func ValidateUploadedContent(filename string, sniff []byte) (string, error) {
+	if err := ValidateUploadedFilename(filename); err != nil {
+		return "", err
+	}
+	if len(sniff) == 0 {
+		return "", fmt.Errorf("%w: el fitxer està buit", ErrUploadValidation)
+	}
+
+	ext := strings.ToLower(strings.TrimSpace(filepath.Ext(filename)))
+	cleanSniff := bytes.TrimPrefix(sniff, []byte{0xEF, 0xBB, 0xBF})
+	detectedRaw := http.DetectContentType(sniff)
+	detected := strings.ToLower(strings.TrimSpace(strings.Split(detectedRaw, ";")[0]))
+	trimmedLower := strings.ToLower(strings.TrimSpace(string(cleanSniff)))
+
+	if blockedDetectedMIMEs[detected] {
+		return "", fmt.Errorf("%w: contingut no permès (%s)", ErrUploadValidation, detected)
+	}
+	if bytes.HasPrefix(bytes.TrimSpace(cleanSniff), []byte("#!")) {
+		return "", fmt.Errorf("%w: no es permeten scripts executables", ErrUploadValidation)
+	}
+	if strings.HasPrefix(detected, "text/") || strings.Contains(detected, "xml") {
+		if strings.Contains(trimmedLower, "<script") ||
+			strings.HasPrefix(trimmedLower, "<!doctype html") ||
+			strings.HasPrefix(trimmedLower, "<html") ||
+			strings.Contains(trimmedLower, "<svg") {
+			return "", fmt.Errorf("%w: contingut HTML o SVG no permès", ErrUploadValidation)
+		}
+	}
+
+	isISOBMFF := len(sniff) >= 8 && bytes.Equal(sniff[4:8], []byte("ftyp"))
+
+	switch ext {
+	case ".jpg", ".jpeg":
+		if detected != "image/jpeg" {
+			return "", fmt.Errorf("%w: el contingut no correspon a una imatge JPEG", ErrUploadValidation)
+		}
+		return "image/jpeg", nil
+	case ".png":
+		if detected != "image/png" {
+			return "", fmt.Errorf("%w: el contingut no correspon a una imatge PNG", ErrUploadValidation)
+		}
+		return "image/png", nil
+	case ".gif":
+		if detected != "image/gif" {
+			return "", fmt.Errorf("%w: el contingut no correspon a una imatge GIF", ErrUploadValidation)
+		}
+		return "image/gif", nil
+	case ".webp":
+		if detected != "image/webp" {
+			return "", fmt.Errorf("%w: el contingut no correspon a una imatge WebP", ErrUploadValidation)
+		}
+		return "image/webp", nil
+	case ".pdf":
+		if detected != "application/pdf" {
+			return "", fmt.Errorf("%w: el contingut no correspon a un document PDF", ErrUploadValidation)
+		}
+		return "application/pdf", nil
+	case ".zip":
+		if detected != "application/zip" {
+			return "", fmt.Errorf("%w: el contingut no correspon a un fitxer ZIP", ErrUploadValidation)
+		}
+		return "application/zip", nil
+	case ".docx":
+		if detected != "application/zip" {
+			return "", fmt.Errorf("%w: el contingut no correspon a un document DOCX", ErrUploadValidation)
+		}
+		return "application/vnd.openxmlformats-officedocument.wordprocessingml.document", nil
+	case ".xlsx":
+		if detected != "application/zip" {
+			return "", fmt.Errorf("%w: el contingut no correspon a un full de càlcul XLSX", ErrUploadValidation)
+		}
+		return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", nil
+	case ".pptx":
+		if detected != "application/zip" {
+			return "", fmt.Errorf("%w: el contingut no correspon a una presentació PPTX", ErrUploadValidation)
+		}
+		return "application/vnd.openxmlformats-officedocument.presentationml.presentation", nil
+	case ".gpx":
+		if (detected != "text/xml" && detected != "application/xml" && detected != "text/plain") ||
+			(!strings.HasPrefix(trimmedLower, "<?xml") && !strings.HasPrefix(trimmedLower, "<gpx")) {
+			return "", fmt.Errorf("%w: el contingut no correspon a un track GPX/XML vàlid", ErrUploadValidation)
+		}
+		return "application/gpx+xml", nil
+	case ".csv":
+		if detected != "text/plain" {
+			return "", fmt.Errorf("%w: el contingut no correspon a un fitxer CSV de text", ErrUploadValidation)
+		}
+		return "text/csv; charset=utf-8", nil
+	case ".txt":
+		if detected != "text/plain" {
+			return "", fmt.Errorf("%w: el contingut no correspon a un fitxer de text", ErrUploadValidation)
+		}
+		return "text/plain; charset=utf-8", nil
+	case ".mp4", ".m4v":
+		if detected != "video/mp4" && detected != "video/quicktime" && !(detected == "application/octet-stream" && isISOBMFF) {
+			return "", fmt.Errorf("%w: el contingut no correspon a un vídeo MP4 vàlid", ErrUploadValidation)
+		}
+		return "video/mp4", nil
+	case ".mov":
+		if detected != "video/quicktime" && detected != "video/mp4" && !(detected == "application/octet-stream" && isISOBMFF) {
+			return "", fmt.Errorf("%w: el contingut no correspon a un vídeo MOV vàlid", ErrUploadValidation)
+		}
+		return "video/quicktime", nil
+	case ".heic", ".heif":
+		if detected != "image/heic" && detected != "image/heif" && !(detected == "application/octet-stream" && isISOBMFF) {
+			return "", fmt.Errorf("%w: el contingut no correspon a una imatge HEIC/HEIF vàlida", ErrUploadValidation)
+		}
+		if ext == ".heif" {
+			return "image/heif", nil
+		}
+		return "image/heic", nil
+	default:
+		if detectedRaw == "" {
+			return "application/octet-stream", nil
+		}
+		return detected, nil
+	}
+}
+
+func readUploadSniff(file multipart.File) ([]byte, error) {
+	buf := make([]byte, 512)
+	n, err := io.ReadFull(file, buf)
+	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
+		return nil, fmt.Errorf("error llegint capçalera del fitxer: %w", err)
+	}
+	return buf[:n], nil
+}
+
+func rewindOrMultiReader(file multipart.File, sniff []byte) io.Reader {
+	if seeker, ok := file.(io.Seeker); ok {
+		if _, err := seeker.Seek(0, io.SeekStart); err == nil {
+			return file
+		}
+	}
+	return io.MultiReader(bytes.NewReader(sniff), file)
+}
+
+func formatMaxBytesMB(maxBytes int64) int64 {
+	return maxBytes >> 20
+}
+
+// SanitizeSubfolder neteja una subcarpeta i garanteix que roman estrictament sota requiredPrefix sense '..'.
+func SanitizeSubfolder(folder, requiredPrefix, fallback string) string {
+	req := strings.Trim(path.Clean(strings.ReplaceAll(strings.TrimSpace(requiredPrefix), "\\", "/")), "/")
+	raw := strings.ReplaceAll(strings.TrimSpace(folder), "\\", "/")
+	if raw == "" || strings.Contains(raw, "..") {
+		return fallback
+	}
+	cleaned := strings.Trim(path.Clean("/"+raw), "/")
+	if cleaned == req || strings.HasPrefix(cleaned, req+"/") {
+		return cleaned
+	}
+	return fallback
+}
+
+// ValidateStorageKeyPrefix comprova que una clau R2 o ruta /api/uploads/ pertany a un dels prefixos permesos i no conté traversal.
+func ValidateStorageKeyPrefix(r2Key, urlStr string, allowedPrefixes ...string) bool {
+	if strings.Contains(r2Key, "..") || strings.Contains(r2Key, "\\") ||
+		strings.Contains(urlStr, "..") || strings.Contains(urlStr, "\\") {
+		return false
+	}
+
+	matchesPrefix := func(val string) bool {
+		clean := strings.TrimLeft(path.Clean("/"+val), "/")
+		for _, p := range allowedPrefixes {
+			norm := strings.TrimLeft(path.Clean("/"+p), "/")
+			if norm != "" && strings.HasPrefix(clean, norm) {
+				return true
+			}
+		}
+		return false
+	}
+
+	trimmedKey := strings.TrimSpace(r2Key)
+	if trimmedKey != "" {
+		if !matchesPrefix(trimmedKey) {
+			return false
+		}
+	}
+
+	trimmedURL := strings.TrimSpace(urlStr)
+	if strings.HasPrefix(trimmedURL, "/api/uploads/") {
+		rel := strings.TrimPrefix(trimmedURL, "/api/uploads/")
+		if !matchesPrefix(rel) {
+			return false
+		}
+	}
+	return true
+}
+
+// PublicURLHost retorna el host configurat per al bucket públic R2 (o cadena buida).
+func (u *Uploader) PublicURLHost() string {
+	if u == nil || strings.TrimSpace(u.publicURL) == "" {
+		return ""
+	}
+	parsed, err := url.Parse(strings.TrimSpace(u.publicURL))
+	if err != nil {
+		return ""
+	}
+	return strings.ToLower(parsed.Host)
+}
+
 // UploadAssetR2 puja imatges o documents directament a R2 sense deixar còpia al disc local del VPS (amb fallback local en dev).
 func (u *Uploader) UploadAssetR2(ctx context.Context, fileHeader *multipart.FileHeader, folder string) (r2Key string, finalURL string, err error) {
+	cleanFolder, err := normalizeCleanFolder(folder)
+	if err != nil {
+		return "", "", err
+	}
+	if err := ValidateUploadedFilename(fileHeader.Filename); err != nil {
+		return "", "", err
+	}
+	maxBytes := MaxUploadSizeForFolder(cleanFolder)
+	if fileHeader.Size > maxBytes {
+		return "", "", fmt.Errorf("%w (%d MB màx.)", ErrUploadTooLarge, formatMaxBytesMB(maxBytes))
+	}
+
 	file, err := fileHeader.Open()
 	if err != nil {
 		return "", "", fmt.Errorf("error obrint fitxer: %w", err)
 	}
 	defer file.Close()
 
+	sniff, err := readUploadSniff(file)
+	if err != nil {
+		return "", "", err
+	}
+	safeContentType, err := ValidateUploadedContent(fileHeader.Filename, sniff)
+	if err != nil {
+		return "", "", err
+	}
+	bodyReader := rewindOrMultiReader(file, sniff)
+
 	ext := filepath.Ext(fileHeader.Filename)
 	newFilename := fmt.Sprintf("%d_%s%s", time.Now().UnixNano(), uuid.New().String(), ext)
-	key := fmt.Sprintf("%s/%s", strings.Trim(folder, "/"), newFilename)
+	key := fmt.Sprintf("%s/%s", cleanFolder, newFilename)
 
 	if u.useR2 && u.s3Client != nil {
+		limited := io.LimitReader(bodyReader, maxBytes+1)
+		var buf bytes.Buffer
+		written, errCopy := io.Copy(&buf, limited)
+		if errCopy != nil {
+			return "", "", fmt.Errorf("error llegint fitxer: %w", errCopy)
+		}
+		if written > maxBytes {
+			return "", "", fmt.Errorf("%w (%d MB màx.)", ErrUploadTooLarge, formatMaxBytesMB(maxBytes))
+		}
 		_, errPut := u.s3Client.PutObject(ctx, &s3.PutObjectInput{
 			Bucket:      aws.String(u.bucketName),
 			Key:         aws.String(key),
-			Body:        file,
-			ContentType: aws.String(fileHeader.Header.Get("Content-Type")),
+			Body:        bytes.NewReader(buf.Bytes()),
+			ContentType: aws.String(safeContentType),
 		})
 		if errPut == nil {
 			return key, u.PublicURLForKey(key), nil
 		}
 		log.Printf("Avis: Error pujant recurs d'Academia a R2 (%v), usant fallback local.", errPut)
-		if seeker, ok := file.(io.Seeker); ok {
-			_, _ = seeker.Seek(0, io.SeekStart)
-		}
+		bodyReader = bytes.NewReader(buf.Bytes())
 	}
 
-	localFolder := filepath.Join("uploads", folder)
+	localFolder := filepath.Join("uploads", filepath.FromSlash(cleanFolder))
 	if err := os.MkdirAll(localFolder, 0755); err != nil {
 		return "", "", err
 	}
@@ -432,27 +751,55 @@ func (u *Uploader) UploadAssetR2(ctx context.Context, fileHeader *multipart.File
 	if err != nil {
 		return "", "", err
 	}
-	defer out.Close()
-	if _, err := io.Copy(out, file); err != nil {
-		return "", "", err
+	written, errCopy := io.Copy(out, io.LimitReader(bodyReader, maxBytes+1))
+	out.Close()
+	if errCopy != nil {
+		_ = os.Remove(localPath)
+		return "", "", errCopy
 	}
-	localURL := fmt.Sprintf("/api/uploads/%s/%s", folder, newFilename)
+	if written > maxBytes {
+		_ = os.Remove(localPath)
+		return "", "", fmt.Errorf("%w (%d MB màx.)", ErrUploadTooLarge, formatMaxBytesMB(maxBytes))
+	}
+	localURL := fmt.Sprintf("/api/uploads/%s/%s", cleanFolder, newFilename)
 	return "", localURL, nil
 }
 
 func (u *Uploader) UploadFile(ctx context.Context, fileHeader *multipart.FileHeader, folder string) (string, error) {
+	cleanFolder, err := normalizeCleanFolder(folder)
+	if err != nil {
+		return "", err
+	}
+	if err := ValidateUploadedFilename(fileHeader.Filename); err != nil {
+		return "", err
+	}
+	maxBytes := MaxUploadSizeForFolder(cleanFolder)
+	if fileHeader.Size > maxBytes {
+		return "", fmt.Errorf("%w (%d MB màx.)", ErrUploadTooLarge, formatMaxBytesMB(maxBytes))
+	}
+
 	file, err := fileHeader.Open()
 	if err != nil {
 		return "", fmt.Errorf("error obrint fitxer pujat: %w", err)
 	}
 	defer file.Close()
 
+	sniff, err := readUploadSniff(file)
+	if err != nil {
+		return "", err
+	}
+	safeContentType, err := ValidateUploadedContent(fileHeader.Filename, sniff)
+	if err != nil {
+		return "", err
+	}
+	bodyReader := rewindOrMultiReader(file, sniff)
+
 	ext := filepath.Ext(fileHeader.Filename)
 	newFilename := fmt.Sprintf("%d_%s%s", time.Now().UnixNano(), uuid.New().String(), ext)
-	key := fmt.Sprintf("%s/%s", folder, newFilename)
+	key := fmt.Sprintf("%s/%s", cleanFolder, newFilename)
 
 	// Desament local com a copia / fallback
-	localFolder := filepath.Join("uploads", folder)
+	localFolder := filepath.Join("uploads", filepath.FromSlash(cleanFolder))
 	if err := os.MkdirAll(localFolder, 0755); err != nil {
 		return "", fmt.Errorf("error creant directori local: %w", err)
 	}
@@ -463,46 +810,44 @@ func (u *Uploader) UploadFile(ctx context.Context, fileHeader *multipart.FileHea
 		return "", fmt.Errorf("error creant fitxer local: %w", err)
 	}
 
-	if _, err := io.Copy(out, file); err != nil {
-		out.Close()
-		return "", fmt.Errorf("error copiant fitxer localment: %w", err)
-	}
+	written, errCopy := io.Copy(out, io.LimitReader(bodyReader, maxBytes+1))
 	out.Close()
+	if errCopy != nil {
+		_ = os.Remove(localPath)
+		return "", fmt.Errorf("error copiant fitxer localment: %w", errCopy)
+	}
+	if written > maxBytes {
+		_ = os.Remove(localPath)
+		return "", fmt.Errorf("%w (%d MB màx.)", ErrUploadTooLarge, formatMaxBytesMB(maxBytes))
+	}
 
-	localURL := fmt.Sprintf("/api/uploads/%s/%s", folder, newFilename)
+	localURL := fmt.Sprintf("/api/uploads/%s/%s", cleanFolder, newFilename)
 
 	if !u.useR2 {
 		return localURL, nil
 	}
 
-	// Reposicionar el punter del fitxer per a la pujada a R2
-	if seeker, ok := file.(io.Seeker); ok {
-		if _, err := seeker.Seek(0, io.SeekStart); err != nil {
-			log.Printf("Avis: No s'ha pogut fer seek al fitxer per R2 (%v). S'usa URL local: %s", err, localURL)
-			return localURL, nil
-		}
-	} else {
-		// Reobrir fitxer si no admet Seek
-		file.Close()
-		reopened, err := fileHeader.Open()
-		if err != nil {
-			return localURL, nil
-		}
-		defer reopened.Close()
-		file = reopened
+	uploadFile, errOpen := os.Open(localPath)
+	if errOpen != nil {
+		log.Printf("Avis: No s'ha pogut reobrir el fitxer local per R2 (%v). S'usa URL local: %s", errOpen, localURL)
+		return localURL, nil
 	}
+	defer uploadFile.Close()
 
 	// Pujada a Cloudflare R2
 	_, err = u.s3Client.PutObject(ctx, &s3.PutObjectInput{
 		Bucket:      aws.String(u.bucketName),
 		Key:         aws.String(key),
-		Body:        file,
-		ContentType: aws.String(fileHeader.Header.Get("Content-Type")),
+		Body:        uploadFile,
+		ContentType: aws.String(safeContentType),
 	})
 	if err != nil {
 		log.Printf("Avis: Error pujant a Cloudflare R2 (%v). Retornant URL local %s", err, localURL)
 		return localURL, nil
 	}
+
+	// Un cop pujat correctament a R2, eliminem la còpia local redundant per evitar creixement infinit del volum
+	_ = os.Remove(localPath)
 
 	publicURLClean := strings.TrimSuffix(u.publicURL, "/")
 	return fmt.Sprintf("%s/%s", publicURLClean, key), nil

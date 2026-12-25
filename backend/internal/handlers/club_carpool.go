@@ -11,11 +11,11 @@ import (
 )
 
 type ClubCarpoolHandler struct {
-	Store    store.Store
+	Store    store.ClubStore
 	Notifier *MissatgesHandler
 }
 
-func NewClubCarpoolHandler(s store.Store) *ClubCarpoolHandler {
+func NewClubCarpoolHandler(s store.ClubStore) *ClubCarpoolHandler {
 	return &ClubCarpoolHandler{Store: s}
 }
 

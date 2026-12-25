@@ -1,5 +1,8 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
+import { useDialog } from '../context/DialogContext'
+import { getDateLocale } from '../i18n'
 import { useAuth } from '../context/AuthContext'
 import { 
   Apple, 
@@ -38,6 +41,9 @@ import {
 import { getAtletes } from '../api/entrenador'
 
 export const NutricioManagerPage: React.FC = () => {
+  const { t, i18n } = useTranslation()
+  const { confirm } = useDialog()
+  const dateLocale = getDateLocale(i18n.language)
   const { isEntrenador, isAdmin } = useAuth()
   const isCoach = isEntrenador || isAdmin
   const [searchParams] = useSearchParams()
@@ -53,31 +59,31 @@ export const NutricioManagerPage: React.FC = () => {
   const [selectedEstatFilter, setSelectedEstatFilter] = useState<'all' | 'actiu' | 'inactiu'>('all')
 
   // Selected plan detail view
-  const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null)
-
-  // Check URL query param for initial plan selection
-  useEffect(() => {
-    const planIdParam = searchParams.get('plan_id')
+  const planIdParam = searchParams.get('plan_id')
+  const [selectedPlanId, setSelectedPlanId] = useState<string | null>(planIdParam)
+  const [prevPlanIdParam, setPrevPlanIdParam] = useState<string | null>(planIdParam)
+  if (planIdParam !== prevPlanIdParam) {
+    setPrevPlanIdParam(planIdParam)
     if (planIdParam) {
       setSelectedPlanId(planIdParam)
     }
-  }, [searchParams])
+  }
 
   // Expanded revisions map in detail view: { [revisionId]: boolean }
   const [expandedRevisions, setExpandedRevisions] = useState<Record<string, boolean>>({})
 
   // Modal: Create Plan (Coach)
   const [createPlanOpen, setCreatePlanOpen] = useState(false)
-  const [planForm, setPlanForm] = useState({
+  const [planForm, setPlanForm] = useState(() => ({
     atleta_id: '',
-    titol: 'Estratègia Nutricional Competició',
+    titol: t('nutricio.defaultPlanTitle'),
     objectiu_ch_g_h: 60,
     objectiu_sodi_mg_h: 500,
     objectiu_fluid_ml_h: 500,
     productes_propostes: '',
     instruccions: '',
     data_revisio: ''
-  })
+  }))
   const [submittingPlan, setSubmittingPlan] = useState(false)
 
   // Modal: Create Revision (Coach)
@@ -106,10 +112,10 @@ export const NutricioManagerPage: React.FC = () => {
   })
   const [submittingFeedback, setSubmittingFeedback] = useState(false)
 
-  const showToast = (text: string, type: 'success' | 'error' = 'success') => {
+  const showToast = useCallback((text: string, type: 'success' | 'error' = 'success') => {
     setToast({ text, type })
     setTimeout(() => setToast(null), 3500)
-  }
+  }, [])
 
   const loadData = useCallback(async () => {
     setLoading(true)
@@ -121,19 +127,25 @@ export const NutricioManagerPage: React.FC = () => {
       setPlans(plansData)
       if (isCoach && atletesData) {
         setAtletes(atletesData)
-        if (atletesData.length > 0 && !planForm.atleta_id) {
-          setPlanForm(prev => ({ ...prev, atleta_id: atletesData[0].id }))
+        if (atletesData.length > 0) {
+          setPlanForm(prev => (prev.atleta_id ? prev : { ...prev, atleta_id: atletesData[0].id }))
         }
       }
     } catch {
-      showToast('Error en carregar els plans nutricionals', 'error')
+      showToast(t('nutricio.errorLoadingPlans'), 'error')
     } finally {
       setLoading(false)
     }
-  }, [isCoach, planForm.atleta_id])
+  }, [isCoach, showToast, t, setPlanForm])
 
   useEffect(() => {
-    loadData()
+    let cancelled = false
+    void Promise.resolve().then(() => {
+      if (!cancelled) return loadData()
+    })
+    return () => {
+      cancelled = true
+    }
   }, [loadData])
 
   const selectedPlan = useMemo(() => {
@@ -141,15 +153,17 @@ export const NutricioManagerPage: React.FC = () => {
     return plans.find(p => p.id === selectedPlanId) || null
   }, [plans, selectedPlanId])
 
-  // Automatically expand the current revision when opening a plan
-  useEffect(() => {
-    if (selectedPlan && selectedPlan.revisions && selectedPlan.revisions.length > 0) {
+  const firstRevisionId = selectedPlan?.revisions?.[0]?.id
+  const [prevExpandedTarget, setPrevExpandedTarget] = useState<string | undefined>(firstRevisionId)
+  if (firstRevisionId !== prevExpandedTarget) {
+    setPrevExpandedTarget(firstRevisionId)
+    if (firstRevisionId) {
       setExpandedRevisions(prev => ({
         ...prev,
-        [selectedPlan.revisions[0].id]: true
+        [firstRevisionId]: true
       }))
     }
-  }, [selectedPlan])
+  }
 
   const isRevisionOverdueOrToday = (dataRevisio?: string) => {
     if (!dataRevisio) return false
@@ -183,7 +197,7 @@ export const NutricioManagerPage: React.FC = () => {
   const handleCreatePlan = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!planForm.atleta_id || !planForm.titol.trim()) {
-      showToast('Selecciona un atleta i introdueix un títol', 'error')
+      showToast(t('nutricio.errorPlanValidation'), 'error')
       return
     }
 
@@ -199,12 +213,12 @@ export const NutricioManagerPage: React.FC = () => {
         instruccions: planForm.instruccions.trim() || undefined,
         data_revisio: planForm.data_revisio || undefined
       })
-      showToast('Pla nutricional creat correctament!')
+      showToast(t('nutricio.toastPlanCreated'))
       setCreatePlanOpen(false)
       await loadData()
       if (created?.id) setSelectedPlanId(created.id)
     } catch {
-      showToast('Error al crear el pla nutricional', 'error')
+      showToast(t('nutricio.errorCreatePlan'), 'error')
     } finally {
       setSubmittingPlan(false)
     }
@@ -237,11 +251,11 @@ export const NutricioManagerPage: React.FC = () => {
         instruccions: revisionForm.instruccions.trim() || undefined,
         data_revisio: revisionForm.data_revisio || undefined
       })
-      showToast('Nova revisió afegida al pla!')
+      showToast(t('nutricio.toastRevisionCreated'))
       setCreateRevisionOpen(false)
       await loadData()
     } catch {
-      showToast('Error al crear la revisió', 'error')
+      showToast(t('nutricio.errorCreateRevision'), 'error')
     } finally {
       setSubmittingRevision(false)
     }
@@ -251,22 +265,22 @@ export const NutricioManagerPage: React.FC = () => {
     const nouEstat = plan.estat === 'actiu' ? 'inactiu' : 'actiu'
     try {
       await updateNutricioPlanEstat(plan.id, nouEstat)
-      showToast(`El pla ara està ${nouEstat}`)
+      showToast(t('nutricio.toastStatusUpdated', { status: t(`nutricio.statusLower.${nouEstat}`) }))
       await loadData()
     } catch {
-      showToast('Error en actualitzar l\'estat del pla', 'error')
+      showToast(t('nutricio.errorUpdateStatus'), 'error')
     }
   }
 
   const handleDeletePlan = async (plan: NutricioPlanWithDetails) => {
-    if (!window.confirm(`Segur que vols eliminar el pla "${plan.titol}"? Aquesta acció no es pot desfer.`)) return
+    if (!(await confirm({ message: t('nutricio.confirmDeletePlan', { title: plan.titol }), variant: 'danger' }))) return
     try {
       await deleteNutricioPlan(plan.id)
-      showToast('Pla eliminat correctament')
+      showToast(t('nutricio.toastPlanDeleted'))
       if (selectedPlanId === plan.id) setSelectedPlanId(null)
       await loadData()
     } catch {
-      showToast('Error en eliminar el pla', 'error')
+      showToast(t('nutricio.errorDeletePlan'), 'error')
     }
   }
 
@@ -299,11 +313,11 @@ export const NutricioManagerPage: React.FC = () => {
         productes_consumits: feedbackForm.productes_consumits.trim() || undefined,
         sensacions: feedbackForm.sensacions.trim() || undefined
       })
-      showToast('Feedback nutricional registrat correctament!')
+      showToast(t('nutricio.toastFeedbackSaved'))
       setFeedbackModalOpen(false)
       await loadData()
     } catch {
-      showToast('Error en registrar el feedback', 'error')
+      showToast(t('nutricio.errorSaveFeedback'), 'error')
     } finally {
       setSubmittingFeedback(false)
     }
@@ -329,7 +343,7 @@ export const NutricioManagerPage: React.FC = () => {
             {toast.type === 'success' ? <CheckCircle2 className="w-5 h-5 text-emerald-600" /> : <AlertTriangle className="w-5 h-5 text-rose-600" />}
             <span className="text-sm font-semibold">{toast.text}</span>
           </div>
-          <button onClick={() => setToast(null)} className="opacity-70 hover:opacity-100 font-bold ml-2">&times;</button>
+          <button onClick={() => setToast(null)} aria-label={t('common.close')} className="opacity-70 hover:opacity-100 font-bold ml-2">&times;</button>
         </div>
       )}
 
@@ -344,7 +358,7 @@ export const NutricioManagerPage: React.FC = () => {
                 className="inline-flex items-center gap-1.5 text-xs text-text-muted hover:text-text-primary transition mb-1 font-semibold"
               >
                 <ArrowLeft className="w-4 h-4" />
-                <span>Tornar a la llista de plans</span>
+                <span>{t('nutricio.backToList')}</span>
               </button>
 
               <div className="flex items-center gap-2.5">
@@ -354,18 +368,18 @@ export const NutricioManagerPage: React.FC = () => {
                     ? 'bg-emerald-100 text-emerald-800 border border-emerald-300' 
                     : 'bg-slate-100 text-slate-700 border border-slate-300'
                 }`}>
-                  {selectedPlan.estat.toUpperCase()}
+                  {t(`nutricio.status.${selectedPlan.estat}`)}
                 </span>
               </div>
 
               <p className="text-xs text-text-muted mt-0.5">
                 {isCoach ? (
-                  <span>Atleta: <strong className="text-text-primary">{selectedPlan.atleta_nom} {selectedPlan.atleta_cognoms}</strong></span>
+                  <span>{t('nutricio.athleteLabel')} <strong className="text-text-primary">{selectedPlan.atleta_nom} {selectedPlan.atleta_cognoms}</strong></span>
                 ) : (
-                  <span>Entrenador: <strong className="text-text-primary">{selectedPlan.entrenador_nom || 'Equip Tècnic'}</strong></span>
+                  <span>{t('nutricio.coachLabel')} <strong className="text-text-primary">{selectedPlan.entrenador_nom || t('nutricio.technicalTeam')}</strong></span>
                 )}
                 <span className="mx-2">•</span>
-                <span>Creat el {new Date(selectedPlan.created_at).toLocaleDateString('ca-ES')}</span>
+                <span>{t('nutricio.createdOn', { date: new Date(selectedPlan.created_at).toLocaleDateString(dateLocale) })}</span>
               </p>
             </div>
 
@@ -379,23 +393,23 @@ export const NutricioManagerPage: React.FC = () => {
                       className="btn-primary flex items-center gap-1.5 text-xs py-2 px-4 font-bold shadow-sm"
                     >
                       <Plus className="w-4 h-4" />
-                      <span>Nova Revisió</span>
+                      <span>{t('nutricio.newRevision')}</span>
                     </button>
                   )}
 
                   <button
                     onClick={() => handleTogglePlanEstat(selectedPlan)}
                     className="flex items-center gap-1.5 px-3 py-2 bg-bg-surface hover:bg-bg-hover text-text-primary border border-border rounded-xl text-xs font-bold transition shadow-sm"
-                    title={selectedPlan.estat === 'actiu' ? 'Desactivar pla' : 'Activar pla'}
+                    title={selectedPlan.estat === 'actiu' ? t('nutricio.deactivatePlanTitle') : t('nutricio.activatePlanTitle')}
                   >
                     {selectedPlan.estat === 'actiu' ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-                    <span>{selectedPlan.estat === 'actiu' ? 'Desactivar' : 'Activar'}</span>
+                    <span>{selectedPlan.estat === 'actiu' ? t('nutricio.deactivate') : t('nutricio.activate')}</span>
                   </button>
 
                   <button
                     onClick={() => handleDeletePlan(selectedPlan)}
                     className="p-2 text-text-muted hover:text-rose-600 hover:bg-rose-50 rounded-xl transition border border-border"
-                    title="Eliminar pla"
+                    title={t('nutricio.deletePlanTitle')}
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -411,7 +425,7 @@ export const NutricioManagerPage: React.FC = () => {
                 <div className="flex items-center gap-2.5 flex-wrap">
                   <div className="px-3 py-1 bg-brand-50 text-brand-700 border border-brand-200 rounded-xl text-xs font-bold flex items-center gap-1.5">
                     <Zap className="w-3.5 h-3.5 text-brand-500" />
-                    <span>Versió {selectedPlan.revisions[0].versio} (Actual)</span>
+                    <span>{t('nutricio.versionCurrent', { version: selectedPlan.revisions[0].versio })}</span>
                   </div>
 
                   {selectedPlan.revisions[0].data_revisio && (
@@ -421,9 +435,9 @@ export const NutricioManagerPage: React.FC = () => {
                         : 'bg-bg-surface text-text-secondary border-border'
                     }`}>
                       <Calendar className="w-3.5 h-3.5 text-text-muted" />
-                      <span>Propera revisió: {new Date(selectedPlan.revisions[0].data_revisio).toLocaleDateString('ca-ES')}</span>
+                      <span>{t('nutricio.nextRevision', { date: new Date(selectedPlan.revisions[0].data_revisio).toLocaleDateString(dateLocale) })}</span>
                       {isRevisionOverdueOrToday(selectedPlan.revisions[0].data_revisio) && (
-                        <span className="text-amber-800 font-bold ml-1">(Pendent!)</span>
+                        <span className="text-amber-800 font-bold ml-1">{t('nutricio.pendingTag')}</span>
                       )}
                     </div>
                   )}
@@ -435,7 +449,7 @@ export const NutricioManagerPage: React.FC = () => {
                     className="flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition shadow-sm self-start sm:self-auto"
                   >
                     <MessageSquare className="w-4 h-4" />
-                    <span>Registrar Entrenament / Sensacions</span>
+                    <span>{t('nutricio.logTrainingFeedback')}</span>
                   </button>
                 )}
               </div>
@@ -447,7 +461,7 @@ export const NutricioManagerPage: React.FC = () => {
                     <Flame className="w-6 h-6" />
                   </div>
                   <div>
-                    <span className="text-xs uppercase tracking-wider text-amber-800 font-bold block">Carbohidrats</span>
+                    <span className="text-xs uppercase tracking-wider text-amber-800 font-bold block">{t('nutricio.carbs')}</span>
                     <div className="text-2xl font-black text-amber-900">
                       {selectedPlan.revisions[0].objectiu_ch_g_h ?? '-'}{' '}
                       <span className="text-xs font-normal text-amber-700">g/h</span>
@@ -460,7 +474,7 @@ export const NutricioManagerPage: React.FC = () => {
                     <Zap className="w-6 h-6" />
                   </div>
                   <div>
-                    <span className="text-xs uppercase tracking-wider text-indigo-800 font-bold block">Sodi</span>
+                    <span className="text-xs uppercase tracking-wider text-indigo-800 font-bold block">{t('nutricio.sodium')}</span>
                     <div className="text-2xl font-black text-indigo-900">
                       {selectedPlan.revisions[0].objectiu_sodi_mg_h ?? '-'}{' '}
                       <span className="text-xs font-normal text-indigo-700">mg/h</span>
@@ -473,7 +487,7 @@ export const NutricioManagerPage: React.FC = () => {
                     <Droplet className="w-6 h-6" />
                   </div>
                   <div>
-                    <span className="text-xs uppercase tracking-wider text-cyan-800 font-bold block">Hidratació</span>
+                    <span className="text-xs uppercase tracking-wider text-cyan-800 font-bold block">{t('nutricio.hydration')}</span>
                     <div className="text-2xl font-black text-cyan-900">
                       {selectedPlan.revisions[0].objectiu_fluid_ml_h ?? '-'}{' '}
                       <span className="text-xs font-normal text-cyan-700">ml/h</span>
@@ -488,7 +502,7 @@ export const NutricioManagerPage: React.FC = () => {
                   <div className="p-4 rounded-2xl bg-bg-surface border border-border space-y-1.5">
                     <h4 className="text-xs uppercase tracking-wider font-bold text-amber-800 flex items-center gap-1.5">
                       <Apple className="w-4 h-4 text-amber-600" />
-                      <span>Productes i Suplements Proposts</span>
+                      <span>{t('nutricio.proposedProducts')}</span>
                     </h4>
                     <p className="text-xs sm:text-sm text-text-secondary whitespace-pre-line leading-relaxed">
                       {selectedPlan.revisions[0].productes_propostes}
@@ -500,7 +514,7 @@ export const NutricioManagerPage: React.FC = () => {
                   <div className="p-4 rounded-2xl bg-bg-surface border border-border space-y-1.5">
                     <h4 className="text-xs uppercase tracking-wider font-bold text-emerald-800 flex items-center gap-1.5">
                       <Activity className="w-4 h-4 text-emerald-600" />
-                      <span>Instruccions / Estratègia de Cursa</span>
+                      <span>{t('nutricio.instructionsStrategy')}</span>
                     </h4>
                     <p className="text-xs sm:text-sm text-text-secondary whitespace-pre-line leading-relaxed">
                       {selectedPlan.revisions[0].instruccions}
@@ -515,7 +529,7 @@ export const NutricioManagerPage: React.FC = () => {
           <div className="space-y-3">
             <h3 className="text-base font-bold text-text-primary flex items-center gap-2">
               <History className="w-5 h-5 text-brand-500" />
-              <span>Historial de Versions & Feedbacks ({selectedPlan.revisions?.length || 0})</span>
+              <span>{t('nutricio.historyTitle', { count: selectedPlan.revisions?.length || 0 })}</span>
             </h3>
 
             <div className="space-y-2.5">
@@ -528,20 +542,20 @@ export const NutricioManagerPage: React.FC = () => {
                       className="w-full p-4 flex items-center justify-between text-left hover:bg-bg-hover/50 transition-colors"
                     >
                       <div className="flex items-center gap-2.5">
-                        <span className="font-bold text-text-primary text-sm">Versió {rev.versio}</span>
+                        <span className="font-bold text-text-primary text-sm">{t('nutricio.versionLabel', { version: rev.versio })}</span>
                         <span className="text-xs text-text-muted">
-                          ({new Date(rev.created_at).toLocaleDateString('ca-ES')})
+                          ({new Date(rev.created_at).toLocaleDateString(dateLocale)})
                         </span>
                         <span className="text-xs px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 font-bold">
-                          {rev.feedbacks?.length || 0} registres
+                          {t('nutricio.recordsCount', { count: rev.feedbacks?.length || 0 })}
                         </span>
                       </div>
 
                       <div className="flex items-center gap-4">
                         <div className="hidden sm:flex items-center gap-3 text-xs text-text-muted">
                           <span><strong>CH:</strong> {rev.objectiu_ch_g_h ?? '-'} g/h</span>
-                          <span><strong>Sodi:</strong> {rev.objectiu_sodi_mg_h ?? '-'} mg/h</span>
-                          <span><strong>Fluid:</strong> {rev.objectiu_fluid_ml_h ?? '-'} ml/h</span>
+                          <span><strong>{t('nutricio.sodium')}:</strong> {rev.objectiu_sodi_mg_h ?? '-'} mg/h</span>
+                          <span><strong>{t('nutricio.fluid')}:</strong> {rev.objectiu_fluid_ml_h ?? '-'} ml/h</span>
                         </div>
                         {isOpen ? <ChevronUp className="w-4 h-4 text-text-muted" /> : <ChevronDown className="w-4 h-4 text-text-muted" />}
                       </div>
@@ -552,7 +566,7 @@ export const NutricioManagerPage: React.FC = () => {
                         {/* Feedbacks list */}
                         {(!rev.feedbacks || rev.feedbacks.length === 0) ? (
                           <p className="text-xs text-text-muted italic">
-                            Cap registre o comentari introduït en aquesta versió.
+                            {t('nutricio.noFeedbackInVersion')}
                           </p>
                         ) : (
                           <div className="space-y-2.5">
@@ -561,37 +575,37 @@ export const NutricioManagerPage: React.FC = () => {
                                 <div className="flex items-center justify-between gap-2 text-xs">
                                   <div className="flex items-center gap-1.5 text-text-primary font-bold">
                                     <Calendar className="w-3.5 h-3.5 text-brand-500" />
-                                    <span>{new Date(fb.data_sortida).toLocaleDateString('ca-ES')}</span>
+                                    <span>{new Date(fb.data_sortida).toLocaleDateString(dateLocale)}</span>
                                     {fb.durada_hores && <span className="text-text-muted font-normal">({fb.durada_hores} h)</span>}
                                   </div>
-                                  <span className="text-text-muted font-medium">Per {fb.atleta_nom || 'Atleta'}</span>
+                                  <span className="text-text-muted font-medium">{t('nutricio.byAthlete', { name: fb.atleta_nom || t('nutricio.athleteFallback') })}</span>
                                 </div>
 
                                 {/* Comparison Pills */}
                                 <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
                                   {fb.ch_g_h_real !== undefined && (
                                     <span className="px-2 py-0.5 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 font-medium">
-                                      CH Real: <strong>{fb.ch_g_h_real}</strong> g/h{' '}
-                                      <span className="opacity-70">(obj: {rev.objectiu_ch_g_h ?? '-'})</span>
+                                      {t('nutricio.chReal')} <strong>{fb.ch_g_h_real}</strong> g/h{' '}
+                                      <span className="opacity-70">{t('nutricio.targetShort', { value: rev.objectiu_ch_g_h ?? '-' })}</span>
                                     </span>
                                   )}
                                   {fb.sodi_mg_h_real !== undefined && (
                                     <span className="px-2 py-0.5 rounded-lg bg-indigo-50 text-indigo-800 border border-indigo-200 font-medium">
-                                      Sodi Real: <strong>{fb.sodi_mg_h_real}</strong> mg/h{' '}
-                                      <span className="opacity-70">(obj: {rev.objectiu_sodi_mg_h ?? '-'})</span>
+                                      {t('nutricio.sodiumReal')} <strong>{fb.sodi_mg_h_real}</strong> mg/h{' '}
+                                      <span className="opacity-70">{t('nutricio.targetShort', { value: rev.objectiu_sodi_mg_h ?? '-' })}</span>
                                     </span>
                                   )}
                                   {fb.fluid_ml_h_real !== undefined && (
                                     <span className="px-2 py-0.5 rounded-lg bg-cyan-50 text-cyan-800 border border-cyan-200 font-medium">
-                                      Fluid Real: <strong>{fb.fluid_ml_h_real}</strong> ml/h{' '}
-                                      <span className="opacity-70">(obj: {rev.objectiu_fluid_ml_h ?? '-'})</span>
+                                      {t('nutricio.fluidReal')} <strong>{fb.fluid_ml_h_real}</strong> ml/h{' '}
+                                      <span className="opacity-70">{t('nutricio.targetShort', { value: rev.objectiu_fluid_ml_h ?? '-' })}</span>
                                     </span>
                                   )}
                                 </div>
 
                                 {fb.productes_consumits && (
                                   <div className="text-xs text-text-secondary">
-                                    <strong className="text-text-primary">Productes:</strong> {fb.productes_consumits}
+                                    <strong className="text-text-primary">{t('nutricio.productsLabel')}</strong> {fb.productes_consumits}
                                   </div>
                                 )}
 
@@ -622,12 +636,10 @@ export const NutricioManagerPage: React.FC = () => {
                 <div className="w-9 h-9 rounded-xl bg-amber-50 flex items-center justify-center text-amber-600">
                   <Apple className="w-5 h-5" />
                 </div>
-                <h1 className="text-xl sm:text-2xl font-bold text-text-primary tracking-tight">Estratègia Nutricional & Curses</h1>
+                <h1 className="text-xl sm:text-2xl font-bold text-text-primary tracking-tight">{t('nutricio.headerTitle')}</h1>
               </div>
               <p className="text-xs sm:text-sm text-text-muted mt-1">
-                {isCoach 
-                  ? 'Planificació de pautes de carbohidrats, hidratació i sodi per a cada atleta amb seguiment de tolerància.' 
-                  : 'Consulta els teus objectius nutricionals horaris i registra les sensacions dels teus entrenaments.'}
+                {isCoach ? t('nutricio.headerSubtitleCoach') : t('nutricio.headerSubtitleAthlete')}
               </p>
             </div>
 
@@ -637,7 +649,7 @@ export const NutricioManagerPage: React.FC = () => {
                 className="btn-primary text-sm py-2.5 px-4 w-full sm:w-auto flex items-center justify-center gap-2 shadow-sm"
               >
                 <Plus className="w-4 h-4" />
-                <span>Nou Pla Nutricional</span>
+                <span>{t('nutricio.newPlanBtn')}</span>
               </button>
             )}
           </div>
@@ -648,7 +660,7 @@ export const NutricioManagerPage: React.FC = () => {
               <Search className="w-4 h-4 text-text-muted absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
-                placeholder="Cercar per títol o atleta..."
+                placeholder={t('nutricio.searchPlaceholder')}
                 value={search}
                 onChange={e => setSearch(e.target.value)}
                 className="w-full bg-bg-surface border border-border rounded-xl pl-9 pr-3 py-2 text-xs text-text-primary placeholder-text-muted focus:outline-none focus:border-brand-500"
@@ -664,7 +676,7 @@ export const NutricioManagerPage: React.FC = () => {
                     onChange={e => setSelectedAtletaFilter(e.target.value)}
                     className="bg-bg-surface border border-border rounded-xl px-3 py-2 text-xs font-semibold text-text-primary focus:outline-none focus:border-brand-500"
                   >
-                    <option value="all">Tots els atletes</option>
+                    <option value="all">{t('nutricio.allAthletes')}</option>
                     {atletes.map(a => (
                       <option key={a.id} value={a.id}>
                         {a.nom} {a.cognoms || ''}
@@ -678,12 +690,12 @@ export const NutricioManagerPage: React.FC = () => {
                 <Filter className="w-4 h-4 text-text-muted" />
                 <select
                   value={selectedEstatFilter}
-                  onChange={e => setSelectedEstatFilter(e.target.value as any)}
+                  onChange={e => setSelectedEstatFilter(e.target.value as 'all' | 'actiu' | 'inactiu')}
                   className="bg-bg-surface border border-border rounded-xl px-3 py-2 text-xs font-semibold text-text-primary focus:outline-none focus:border-brand-500"
                 >
-                  <option value="all">Tots els estats</option>
-                  <option value="actiu">Actiu</option>
-                  <option value="inactiu">Inactiu</option>
+                  <option value="all">{t('nutricio.allStatuses')}</option>
+                  <option value="actiu">{t('nutricio.statusActiveOption')}</option>
+                  <option value="inactiu">{t('nutricio.statusInactiveOption')}</option>
                 </select>
               </div>
             </div>
@@ -693,16 +705,14 @@ export const NutricioManagerPage: React.FC = () => {
           {loading ? (
             <div className="flex flex-col items-center justify-center py-20 gap-3">
               <Loader2 className="w-8 h-8 text-brand-500 animate-spin" />
-              <p className="text-text-muted text-sm font-medium">Carregant plans nutricionals...</p>
+              <p className="text-text-muted text-sm font-medium">{t('nutricio.loadingPlans')}</p>
             </div>
           ) : filteredPlans.length === 0 ? (
             <div className="glass-card p-12 text-center text-text-muted space-y-3">
               <Apple className="w-12 h-12 mx-auto text-slate-300" />
-              <h3 className="text-base font-bold text-text-primary">Cap pla nutricional trobat</h3>
+              <h3 className="text-base font-bold text-text-primary">{t('nutricio.emptyTitle')}</h3>
               <p className="text-xs max-w-sm mx-auto">
-                {isCoach 
-                  ? 'Crea un pla nutricional per establir els objectius de carbohidrats i hidratació dels teus atletes.'
-                  : 'Encara no tens cap pla de nutrició assignat pel teu entrenador.'}
+                {isCoach ? t('nutricio.emptyCoach') : t('nutricio.emptyAthlete')}
               </p>
               {isCoach && (
                 <button
@@ -710,7 +720,7 @@ export const NutricioManagerPage: React.FC = () => {
                   className="btn-primary inline-flex items-center gap-1.5 text-xs py-2 px-4 font-bold"
                 >
                   <Plus className="w-4 h-4" />
-                  <span>Crear primer pla</span>
+                  <span>{t('nutricio.createFirstPlan')}</span>
                 </button>
               )}
             </div>
@@ -733,13 +743,13 @@ export const NutricioManagerPage: React.FC = () => {
                             ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
                             : 'bg-slate-100 text-slate-700 border border-slate-300'
                         }`}>
-                          {plan.estat.toUpperCase()}
+                          {t(`nutricio.status.${plan.estat}`)}
                         </span>
 
                         {isOverdue && (
                           <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300 font-bold flex items-center gap-1">
                             <AlertTriangle className="w-3 h-3 text-amber-600" />
-                            <span>Revisió Pendent!</span>
+                            <span>{t('nutricio.revisionPendingBadge')}</span>
                           </span>
                         )}
                       </div>
@@ -750,9 +760,9 @@ export const NutricioManagerPage: React.FC = () => {
 
                       <p className="text-xs text-text-muted mt-0.5">
                         {isCoach ? (
-                          <span>Atleta: <strong className="text-text-primary">{plan.atleta_nom} {plan.atleta_cognoms}</strong></span>
+                          <span>{t('nutricio.athleteLabel')} <strong className="text-text-primary">{plan.atleta_nom} {plan.atleta_cognoms}</strong></span>
                         ) : (
-                          <span>Entrenador: <strong className="text-text-primary">{plan.entrenador_nom || 'Equip'}</strong></span>
+                          <span>{t('nutricio.coachLabel')} <strong className="text-text-primary">{plan.entrenador_nom || t('nutricio.teamShort')}</strong></span>
                         )}
                       </p>
 
@@ -764,11 +774,11 @@ export const NutricioManagerPage: React.FC = () => {
                             <span className="text-sm font-black text-amber-700">{currentRev.objectiu_ch_g_h ?? '-'} <small className="text-[9px] text-text-muted">g/h</small></span>
                           </div>
                           <div>
-                            <span className="text-[10px] uppercase text-text-muted block font-bold">Sodi</span>
+                            <span className="text-[10px] uppercase text-text-muted block font-bold">{t('nutricio.sodium')}</span>
                             <span className="text-sm font-black text-indigo-700">{currentRev.objectiu_sodi_mg_h ?? '-'} <small className="text-[9px] text-text-muted">mg/h</small></span>
                           </div>
                           <div>
-                            <span className="text-[10px] uppercase text-text-muted block font-bold">Fluid</span>
+                            <span className="text-[10px] uppercase text-text-muted block font-bold">{t('nutricio.fluid')}</span>
                             <span className="text-sm font-black text-cyan-700">{currentRev.objectiu_fluid_ml_h ?? '-'} <small className="text-[9px] text-text-muted">ml/h</small></span>
                           </div>
                         </div>
@@ -778,11 +788,11 @@ export const NutricioManagerPage: React.FC = () => {
                     <div className="mt-4 pt-3 border-t border-border flex items-center justify-between text-xs text-text-muted">
                       <span className="flex items-center gap-1.5 font-medium">
                         <History className="w-3.5 h-3.5 text-text-muted" />
-                        <span>V{currentRev?.versio || 1} • {plan.revisions?.reduce((acc, r) => acc + (r.feedbacks?.length || 0), 0) || 0} feedbacks</span>
+                        <span>{t('nutricio.cardMeta', { version: currentRev?.versio || 1, count: plan.revisions?.reduce((acc, r) => acc + (r.feedbacks?.length || 0), 0) || 0 })}</span>
                       </span>
 
                       <span className="text-brand-600 font-bold group-hover:translate-x-0.5 transition-transform">
-                        Detall &gt;
+                        {t('nutricio.detailLink')}
                       </span>
                     </div>
                   </div>
@@ -800,10 +810,11 @@ export const NutricioManagerPage: React.FC = () => {
             <div className="flex items-center justify-between pb-3 border-b border-border">
               <h3 className="text-base font-bold text-text-primary flex items-center gap-2">
                 <Apple className="w-5 h-5 text-brand-500" />
-                <span>Nou Pla Nutricional</span>
+                <span>{t('nutricio.modalCreatePlanTitle')}</span>
               </h3>
               <button 
                 onClick={() => setCreatePlanOpen(false)}
+                aria-label={t('common.close')}
                 className="text-text-muted hover:text-text-primary p-1 rounded-lg"
               >
                 <X className="w-5 h-5" />
@@ -813,7 +824,7 @@ export const NutricioManagerPage: React.FC = () => {
             <form onSubmit={handleCreatePlan} className="space-y-4">
               <div>
                 <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
-                  Atleta Destinatari *
+                  {t('nutricio.fieldTargetAthlete')}
                 </label>
                 <select
                   required
@@ -821,7 +832,7 @@ export const NutricioManagerPage: React.FC = () => {
                   onChange={e => setPlanForm(prev => ({ ...prev, atleta_id: e.target.value }))}
                   className="w-full bg-bg-surface border border-border rounded-xl px-3 py-2 text-text-primary focus:outline-none focus:border-brand-500 text-sm font-semibold"
                 >
-                  <option value="">Selecciona un atleta...</option>
+                  <option value="">{t('nutricio.selectAthletePlaceholder')}</option>
                   {atletes.map(a => (
                     <option key={a.id} value={a.id}>
                       {a.nom} {a.cognoms || ''} ({a.email})
@@ -832,12 +843,12 @@ export const NutricioManagerPage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
-                  Títol del Pla *
+                  {t('nutricio.fieldPlanTitle')}
                 </label>
                 <input
                   type="text"
                   required
-                  placeholder="Ex: Pla Nutrició Cursa Ultra Trail"
+                  placeholder={t('nutricio.fieldPlanTitlePlaceholder')}
                   value={planForm.titol}
                   onChange={e => setPlanForm(prev => ({ ...prev, titol: e.target.value }))}
                   className="w-full bg-bg-surface border border-border rounded-xl px-3 py-2 text-text-primary placeholder-text-muted focus:outline-none focus:border-brand-500 text-sm font-semibold"
@@ -848,7 +859,7 @@ export const NutricioManagerPage: React.FC = () => {
               <div className="grid grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
-                    CH (g/h)
+                    {t('nutricio.fieldChLabel')}
                   </label>
                   <input
                     type="number"
@@ -860,7 +871,7 @@ export const NutricioManagerPage: React.FC = () => {
 
                 <div>
                   <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
-                    Sodi (mg/h)
+                    {t('nutricio.fieldSodiumLabel')}
                   </label>
                   <input
                     type="number"
@@ -872,7 +883,7 @@ export const NutricioManagerPage: React.FC = () => {
 
                 <div>
                   <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
-                    Fluid (ml/h)
+                    {t('nutricio.fieldFluidLabel')}
                   </label>
                   <input
                     type="number"
@@ -885,11 +896,11 @@ export const NutricioManagerPage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
-                  Productes i Suplements Recomanats
+                  {t('nutricio.fieldRecommendedProducts')}
                 </label>
                 <textarea
                   rows={2}
-                  placeholder="Ex: Gels 30g CH amb cafeïna, barretes energètiques, sals minerals..."
+                  placeholder={t('nutricio.fieldRecommendedProductsPlaceholder')}
                   value={planForm.productes_propostes}
                   onChange={e => setPlanForm(prev => ({ ...prev, productes_propostes: e.target.value }))}
                   className="w-full bg-bg-surface border border-border rounded-xl px-3 py-2 text-text-primary placeholder-text-muted focus:outline-none focus:border-brand-500 text-sm"
@@ -898,11 +909,11 @@ export const NutricioManagerPage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
-                  Instruccions / Estratègia
+                  {t('nutricio.fieldInstructions')}
                 </label>
                 <textarea
                   rows={3}
-                  placeholder="Timing de les preses, pautes de carbohidrats pre-cursa, líquids en avituallaments..."
+                  placeholder={t('nutricio.fieldInstructionsPlaceholder')}
                   value={planForm.instruccions}
                   onChange={e => setPlanForm(prev => ({ ...prev, instruccions: e.target.value }))}
                   className="w-full bg-bg-surface border border-border rounded-xl px-3 py-2 text-text-primary placeholder-text-muted focus:outline-none focus:border-brand-500 text-sm"
@@ -911,7 +922,7 @@ export const NutricioManagerPage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
-                  Data de Propera Revisió (opcional)
+                  {t('nutricio.fieldNextRevisionOptional')}
                 </label>
                 <input
                   type="date"
@@ -927,7 +938,7 @@ export const NutricioManagerPage: React.FC = () => {
                   onClick={() => setCreatePlanOpen(false)}
                   className="px-4 py-2 text-xs font-semibold text-text-secondary hover:bg-bg-hover rounded-xl border border-border transition"
                 >
-                  Cancel·lar
+                  {t('common.cancel')}
                 </button>
                 <button
                   type="submit"
@@ -935,7 +946,7 @@ export const NutricioManagerPage: React.FC = () => {
                   className="btn-primary px-5 py-2 text-xs font-bold flex items-center gap-1.5 disabled:opacity-50"
                 >
                   {submittingPlan && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  <span>Crear Pla</span>
+                  <span>{t('nutricio.createPlanSubmit')}</span>
                 </button>
               </div>
             </form>
@@ -950,10 +961,11 @@ export const NutricioManagerPage: React.FC = () => {
             <div className="flex items-center justify-between pb-3 border-b border-border">
               <h3 className="text-base font-bold text-text-primary flex items-center gap-2">
                 <Zap className="w-5 h-5 text-brand-500" />
-                <span>Nova Revisió de l'Estratègia</span>
+                <span>{t('nutricio.modalCreateRevisionTitle')}</span>
               </h3>
               <button 
                 onClick={() => setCreateRevisionOpen(false)}
+                aria-label={t('common.close')}
                 className="text-text-muted hover:text-text-primary p-1 rounded-lg"
               >
                 <X className="w-5 h-5" />
@@ -964,7 +976,7 @@ export const NutricioManagerPage: React.FC = () => {
               <div className="grid grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
-                    CH (g/h)
+                    {t('nutricio.fieldChLabel')}
                   </label>
                   <input
                     type="number"
@@ -976,7 +988,7 @@ export const NutricioManagerPage: React.FC = () => {
 
                 <div>
                   <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
-                    Sodi (mg/h)
+                    {t('nutricio.fieldSodiumLabel')}
                   </label>
                   <input
                     type="number"
@@ -988,7 +1000,7 @@ export const NutricioManagerPage: React.FC = () => {
 
                 <div>
                   <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
-                    Fluid (ml/h)
+                    {t('nutricio.fieldFluidLabel')}
                   </label>
                   <input
                     type="number"
@@ -1001,7 +1013,7 @@ export const NutricioManagerPage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
-                  Productes i Suplements Recomanats
+                  {t('nutricio.fieldRecommendedProducts')}
                 </label>
                 <textarea
                   rows={2}
@@ -1013,7 +1025,7 @@ export const NutricioManagerPage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
-                  Noves Instruccions / Ajustaments
+                  {t('nutricio.fieldNewInstructions')}
                 </label>
                 <textarea
                   rows={3}
@@ -1025,7 +1037,7 @@ export const NutricioManagerPage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
-                  Propera Data de Revisió
+                  {t('nutricio.fieldNextRevision')}
                 </label>
                 <input
                   type="date"
@@ -1041,7 +1053,7 @@ export const NutricioManagerPage: React.FC = () => {
                   onClick={() => setCreateRevisionOpen(false)}
                   className="px-4 py-2 text-xs font-semibold text-text-secondary hover:bg-bg-hover rounded-xl border border-border transition"
                 >
-                  Cancel·lar
+                  {t('common.cancel')}
                 </button>
                 <button
                   type="submit"
@@ -1049,7 +1061,7 @@ export const NutricioManagerPage: React.FC = () => {
                   className="btn-primary px-5 py-2 text-xs font-bold flex items-center gap-1.5 disabled:opacity-50"
                 >
                   {submittingRevision && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  <span>Publicar Nova Revisió</span>
+                  <span>{t('nutricio.publishRevisionSubmit')}</span>
                 </button>
               </div>
             </form>
@@ -1064,10 +1076,11 @@ export const NutricioManagerPage: React.FC = () => {
             <div className="flex items-center justify-between pb-3 border-b border-border">
               <h3 className="text-base font-bold text-text-primary flex items-center gap-2">
                 <MessageSquare className="w-5 h-5 text-emerald-600" />
-                <span>Registrar Sortida / Sensacions</span>
+                <span>{t('nutricio.modalFeedbackTitle')}</span>
               </h3>
               <button 
                 onClick={() => setFeedbackModalOpen(false)}
+                aria-label={t('common.close')}
                 className="text-text-muted hover:text-text-primary p-1 rounded-lg"
               >
                 <X className="w-5 h-5" />
@@ -1078,7 +1091,7 @@ export const NutricioManagerPage: React.FC = () => {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
-                    Data de la Sortida *
+                    {t('nutricio.fieldSessionDate')}
                   </label>
                   <input
                     type="date"
@@ -1091,7 +1104,7 @@ export const NutricioManagerPage: React.FC = () => {
 
                 <div>
                   <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
-                    Durada (hores)
+                    {t('nutricio.fieldDurationHours')}
                   </label>
                   <input
                     type="number"
@@ -1107,7 +1120,7 @@ export const NutricioManagerPage: React.FC = () => {
               <div className="grid grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
-                    CH Real (g/h)
+                    {t('nutricio.fieldChReal')}
                   </label>
                   <input
                     type="number"
@@ -1119,7 +1132,7 @@ export const NutricioManagerPage: React.FC = () => {
 
                 <div>
                   <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
-                    Sodi Real (mg/h)
+                    {t('nutricio.fieldSodiumReal')}
                   </label>
                   <input
                     type="number"
@@ -1131,7 +1144,7 @@ export const NutricioManagerPage: React.FC = () => {
 
                 <div>
                   <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
-                    Fluid Real (ml/h)
+                    {t('nutricio.fieldFluidReal')}
                   </label>
                   <input
                     type="number"
@@ -1144,11 +1157,11 @@ export const NutricioManagerPage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
-                  Productes Consumits
+                  {t('nutricio.fieldConsumedProducts')}
                 </label>
                 <input
                   type="text"
-                  placeholder="Ex: 3 gels Maurten, 1 bidó 500ml isotònic..."
+                  placeholder={t('nutricio.fieldConsumedProductsPlaceholder')}
                   value={feedbackForm.productes_consumits}
                   onChange={e => setFeedbackForm(prev => ({ ...prev, productes_consumits: e.target.value }))}
                   className="w-full bg-bg-surface border border-border rounded-xl px-3 py-2 text-text-primary placeholder-text-muted focus:outline-none focus:border-brand-500 text-sm"
@@ -1157,11 +1170,11 @@ export const NutricioManagerPage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
-                  Sensacions Digestives i Energia
+                  {t('nutricio.fieldFeelings')}
                 </label>
                 <textarea
                   rows={3}
-                  placeholder="Com ha respost l'estómac? S'ha mantingut l'energia constant?"
+                  placeholder={t('nutricio.fieldFeelingsPlaceholder')}
                   value={feedbackForm.sensacions}
                   onChange={e => setFeedbackForm(prev => ({ ...prev, sensacions: e.target.value }))}
                   className="w-full bg-bg-surface border border-border rounded-xl px-3 py-2 text-text-primary placeholder-text-muted focus:outline-none focus:border-brand-500 text-sm"
@@ -1174,7 +1187,7 @@ export const NutricioManagerPage: React.FC = () => {
                   onClick={() => setFeedbackModalOpen(false)}
                   className="px-4 py-2 text-xs font-semibold text-text-secondary hover:bg-bg-hover rounded-xl border border-border transition"
                 >
-                  Cancel·lar
+                  {t('common.cancel')}
                 </button>
                 <button
                   type="submit"
@@ -1182,7 +1195,7 @@ export const NutricioManagerPage: React.FC = () => {
                   className="btn-primary px-5 py-2 text-xs font-bold flex items-center gap-1.5 disabled:opacity-50"
                 >
                   {submittingFeedback && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  <span>Guardar Registre</span>
+                  <span>{t('nutricio.saveRecordSubmit')}</span>
                 </button>
               </div>
             </form>

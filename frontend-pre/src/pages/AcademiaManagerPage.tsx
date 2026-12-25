@@ -1,5 +1,9 @@
-import React, { useState, useEffect, useMemo } from 'react'
+import React, { useState, useEffect, useMemo, useCallback } from 'react'
 import { Link, useSearchParams, Navigate } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
+import { useDialog } from '../context/DialogContext'
+import { getDateLocale } from '../i18n'
+import { getApiErrorMessage } from '../utils/errors'
 import {
   GraduationCap,
   Plus,
@@ -62,6 +66,8 @@ import { InlineMarkdown, MarkdownBlock } from '../components/MarkdownContent'
 import { formatDurationSeconds, formatBytesSize } from '../components/AcademiaLessonContent'
 
 export const AcademiaManagerPage: React.FC = () => {
+  const { t, i18n } = useTranslation()
+  const { confirm, alert: showAlert } = useDialog()
   const { hasAcademiaEditAccess } = useAuth()
   const [searchParams, setSearchParams] = useSearchParams()
 
@@ -120,7 +126,7 @@ export const AcademiaManagerPage: React.FC = () => {
   const [analyticsTab, setAnalyticsTab] = useState<'VISTOS' | 'PENDENTS' | 'MAGIC'>('VISTOS')
   const [analyticsSearch, setAnalyticsSearch] = useState('')
 
-  const reloadAll = async () => {
+  const reloadAll = useCallback(async () => {
     setLoading(true)
     setErrorMsg('')
     try {
@@ -132,67 +138,18 @@ export const AcademiaManagerPage: React.FC = () => {
       setCategories(cats || [])
       setLlicons(items || [])
       setForms(fList || [])
-    } catch (err: any) {
-      setErrorMsg(err.response?.data?.error || "Error carregant dades de gestió de l'Acadèmia.")
+    } catch (err: unknown) {
+      setErrorMsg(getApiErrorMessage(err, t('academiaManager.loadError')))
     } finally {
       setLoading(false)
     }
-  }
+  }, [t])
 
-  useEffect(() => {
-    if (hasAcademiaEditAccess) {
-      void reloadAll()
-    }
-  }, [hasAcademiaEditAccess])
-
-  // Obrir automàticament si ve de ?new=1 o ?edit=UUID
-  useEffect(() => {
-    if (loading) return
-    const isNew = searchParams.get('new') === '1'
-    const editParam = searchParams.get('edit')
-    if (isNew) {
-      openCreateModal()
-      setSearchParams({}, { replace: true })
-    } else if (editParam) {
-      const found = llicons.find(x => x.id === editParam)
-      if (found) {
-        void openEditModal(found)
-      }
-      setSearchParams({}, { replace: true })
-    }
-  }, [loading, searchParams])
-
-  const existingTagsPool = useMemo(() => {
-    const s = new Set<string>()
-    llicons.forEach(l => (l.tags || []).forEach(t => s.add(t)))
-    return Array.from(s)
-  }, [llicons])
-
-  const filteredLlicons = useMemo(() => {
-    return llicons.filter(l => {
-      if (categoryFilter !== 'ALL' && l.categoria_id !== categoryFilter) return false
-      if (searchQuery.trim() !== '') {
-        const q = searchQuery.trim().toLowerCase()
-        const hay = `${l.titol} ${l.categoria_nom} ${(l.tags || []).join(' ')}`.toLowerCase()
-        if (!hay.includes(q)) return false
-      }
-      return true
-    })
-  }, [llicons, categoryFilter, searchQuery])
-
-  if (!hasAcademiaEditAccess) {
-    return <Navigate to="/academia" replace />
-  }
-
-  const nextOrderForCategory = (catId: string) => {
-    const maxOrdre = llicons
-      .filter(x => (x.categoria_id || '') === (catId || ''))
-      .reduce((acc, x) => Math.max(acc, x.ordre || 0), 0)
-    return maxOrdre + 1
-  }
-
-  const openCreateModal = () => {
+  const openCreateModal = useCallback(() => {
     const defaultCatId = categories[0]?.id || ''
+    const maxOrdre = llicons
+      .filter(x => (x.categoria_id || '') === (defaultCatId || ''))
+      .reduce((acc, x) => Math.max(acc, x.ordre || 0), 0)
     setEditingId(null)
     setTitol('')
     setDescripcio('')
@@ -200,7 +157,7 @@ export const AcademiaManagerPage: React.FC = () => {
     setShowInlineNewCat(false)
     setInlineNewCatName('')
     setTags([])
-    setOrdre(nextOrderForCategory(defaultCatId))
+    setOrdre(maxOrdre + 1)
     setPublicada(false)
     setEsPublica(false)
     setPortadaR2Key('')
@@ -214,9 +171,9 @@ export const AcademiaManagerPage: React.FC = () => {
     setMdTab('WRITE')
     setEditorError('')
     setEditorOpen(true)
-  }
+  }, [categories, llicons])
 
-  const openEditModal = async (item: AcademiaLlico) => {
+  const openEditModal = useCallback(async (item: AcademiaLlico) => {
     setEditorError('')
     setMdTab('WRITE')
     try {
@@ -252,9 +209,74 @@ export const AcademiaManagerPage: React.FC = () => {
         }))
       )
       setEditorOpen(true)
-    } catch (err: any) {
-      alert(err.response?.data?.error || 'Error carregant la lliçó per editar.')
+    } catch (err: unknown) {
+      await showAlert(getApiErrorMessage(err, t('academiaManager.loadLessonError')))
     }
+  }, [t, showAlert])
+
+  useEffect(() => {
+    if (!hasAcademiaEditAccess) return
+    let cancelled = false
+    void Promise.resolve().then(() => {
+      if (!cancelled) return reloadAll()
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [hasAcademiaEditAccess, reloadAll])
+
+  // Obrir automàticament si ve de ?new=1 o ?edit=UUID
+  useEffect(() => {
+    if (loading) return
+    const isNew = searchParams.get('new') === '1'
+    const editParam = searchParams.get('edit')
+    if (!isNew && !editParam) return
+    let cancelled = false
+    void Promise.resolve().then(() => {
+      if (cancelled) return
+      if (isNew) {
+        openCreateModal()
+        setSearchParams({}, { replace: true })
+      } else if (editParam) {
+        const found = llicons.find(x => x.id === editParam)
+        if (found) {
+          void openEditModal(found)
+        }
+        setSearchParams({}, { replace: true })
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [loading, searchParams, llicons, openCreateModal, openEditModal, setSearchParams])
+
+  const existingTagsPool = useMemo(() => {
+    const s = new Set<string>()
+    llicons.forEach(l => (l.tags || []).forEach(tag => s.add(tag)))
+    return Array.from(s)
+  }, [llicons])
+
+  const filteredLlicons = useMemo(() => {
+    return llicons.filter(l => {
+      if (categoryFilter !== 'ALL' && l.categoria_id !== categoryFilter) return false
+      if (searchQuery.trim() !== '') {
+        const q = searchQuery.trim().toLowerCase()
+        const hay = `${l.titol} ${l.categoria_nom} ${(l.tags || []).join(' ')}`.toLowerCase()
+        if (!hay.includes(q)) return false
+      }
+      return true
+    })
+  }, [llicons, categoryFilter, searchQuery])
+
+  if (!hasAcademiaEditAccess) {
+    return <Navigate to="/academia" replace />
+  }
+
+  const nextOrderForCategory = (catId: string) => {
+    const maxOrdre = llicons
+      .filter(x => (x.categoria_id || '') === (catId || ''))
+      .reduce((acc, x) => Math.max(acc, x.ordre || 0), 0)
+    return maxOrdre + 1
   }
 
   const handleCreateInlineCategory = async () => {
@@ -268,8 +290,8 @@ export const AcademiaManagerPage: React.FC = () => {
       setCategoriaId(cat.id)
       setInlineNewCatName('')
       setShowInlineNewCat(false)
-    } catch (err: any) {
-      setEditorError(err.response?.data?.error || 'Error creant la categoria.')
+    } catch (err: unknown) {
+      setEditorError(getApiErrorMessage(err, t('academiaManager.createCategoryError')))
     } finally {
       setCreatingInlineCat(false)
     }
@@ -285,8 +307,8 @@ export const AcademiaManagerPage: React.FC = () => {
       const res = await uploadAcademiaAsset(file, 'academia/portades')
       setPortadaR2Key(res.r2_key)
       setPortadaUrl(res.url)
-    } catch (err: any) {
-      setEditorError(err.response?.data?.error || err.message || 'Error pujant la imatge de portada.')
+    } catch (err: unknown) {
+      setEditorError(getApiErrorMessage(err, t('academiaManager.uploadCoverError')))
     } finally {
       setUploadingCover(false)
     }
@@ -311,8 +333,8 @@ export const AcademiaManagerPage: React.FC = () => {
           }
         ])
       }
-    } catch (err: any) {
-      setEditorError(err.response?.data?.error || err.message || 'Error pujant la imatge.')
+    } catch (err: unknown) {
+      setEditorError(getApiErrorMessage(err, t('academiaManager.uploadImageError')))
     } finally {
       setUploadingGallery(false)
     }
@@ -338,8 +360,8 @@ export const AcademiaManagerPage: React.FC = () => {
           }
         ])
       }
-    } catch (err: any) {
-      setEditorError(err.response?.data?.error || err.message || 'Error pujant el document.')
+    } catch (err: unknown) {
+      setEditorError(getApiErrorMessage(err, t('academiaManager.uploadDocError')))
     } finally {
       setUploadingDoc(false)
     }
@@ -367,8 +389,8 @@ export const AcademiaManagerPage: React.FC = () => {
           ordre: prev.length + 1
         }
       ])
-    } catch (err: any) {
-      setEditorError(err.message || err.response?.data?.error || 'Error pujant el vídeo.')
+    } catch (err: unknown) {
+      setEditorError(getApiErrorMessage(err, t('academiaManager.uploadVideoError')))
     } finally {
       setUploadingVideo(false)
       setVideoUploadPct(0)
@@ -382,7 +404,7 @@ export const AcademiaManagerPage: React.FC = () => {
   const handleSaveLlico = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!titol.trim()) {
-      setEditorError('El títol de la lliçó és obligatori.')
+      setEditorError(t('academiaManager.titleRequired'))
       return
     }
     setSavingLlico(true)
@@ -415,22 +437,22 @@ export const AcademiaManagerPage: React.FC = () => {
       }
       setEditorOpen(false)
       await reloadAll()
-    } catch (err: any) {
-      setEditorError(err.response?.data?.error || 'Error desant la lliçó.')
+    } catch (err: unknown) {
+      setEditorError(getApiErrorMessage(err, t('academiaManager.saveLessonError')))
     } finally {
       setSavingLlico(false)
     }
   }
 
   const handleDeleteLlico = async (l: AcademiaLlico) => {
-    if (!window.confirm(`Segur que vols eliminar la lliçó "${l.titol}" i tot el seu registre d'analítica?`)) {
+    if (!(await confirm({ message: t('academiaManager.confirmDeleteLesson', { title: l.titol }), variant: 'danger' }))) {
       return
     }
     try {
       await deleteAcademiaLlico(l.id)
       await reloadAll()
-    } catch (err: any) {
-      alert(err.response?.data?.error || 'Error eliminant la lliçó.')
+    } catch (err: unknown) {
+      await showAlert(getApiErrorMessage(err, t('academiaManager.deleteLessonError')))
     }
   }
 
@@ -443,18 +465,14 @@ export const AcademiaManagerPage: React.FC = () => {
   }
 
   const handleRegenerateMagic = async (l: AcademiaLlico) => {
-    if (
-      !window.confirm(
-        `Vols regenerar el Magic Link de "${l.titol}"? L'enllaç antic deixarà de funcionar immediatament.`
-      )
-    ) {
+    if (!(await confirm({ message: t('academiaManager.confirmRegenerateMagic', { title: l.titol }), variant: 'warning' }))) {
       return
     }
     try {
       const res = await regenerarAcademiaMagicToken(l.id)
       setLlicons(prev => prev.map(x => (x.id === l.id ? { ...x, magic_token: res.magic_token } : x)))
-    } catch (err: any) {
-      alert(err.response?.data?.error || 'Error regenerant el Magic Link.')
+    } catch (err: unknown) {
+      await showAlert(getApiErrorMessage(err, t('academiaManager.regenerateMagicError')))
     }
   }
 
@@ -467,8 +485,8 @@ export const AcademiaManagerPage: React.FC = () => {
     try {
       const data = await getAcademiaLlicoAnalitica(l.id)
       setAnalyticsData(data)
-    } catch (err: any) {
-      alert(err.response?.data?.error || "Error carregant l'analítica de la lliçó.")
+    } catch (err: unknown) {
+      await showAlert(getApiErrorMessage(err, t('academiaManager.loadAnalyticsError')))
       setAnalyticsOpen(false)
     } finally {
       setAnalyticsLoading(false)
@@ -485,19 +503,19 @@ export const AcademiaManagerPage: React.FC = () => {
               to="/academia"
               className="inline-flex items-center gap-1 text-xs font-extrabold text-brand-600 hover:underline"
             >
-              <ArrowLeft className="w-3.5 h-3.5" /> Catàleg Acadèmia
+              <ArrowLeft className="w-3.5 h-3.5" /> {t('academiaManager.backToCatalog')}
             </Link>
             <span className="text-text-muted">·</span>
             <span className="text-xs font-black uppercase tracking-wider text-indigo-700">
-              Backoffice & Analítica
+              {t('academiaManager.kicker')}
             </span>
           </div>
           <h1 className="text-xl sm:text-2xl font-black text-text-primary flex items-center gap-2">
             <GraduationCap className="w-6 h-6 text-indigo-600" />
-            Gestió de l’Acadèmia TrainEE
+            {t('academiaManager.title')}
           </h1>
           <p className="text-xs sm:text-sm text-text-secondary">
-            Publica lliçons amb vídeos, categories normalitzades, Magic Links i analítica per vídeo.
+            {t('academiaManager.subtitle')}
           </p>
         </div>
 
@@ -508,7 +526,7 @@ export const AcademiaManagerPage: React.FC = () => {
             className="px-3.5 py-2.5 rounded-xl bg-bg-surface hover:bg-bg-hover border border-border text-xs font-extrabold text-text-primary flex items-center gap-1.5"
           >
             <FolderPlus className="w-4 h-4 text-indigo-600" />
-            <span>Categories ({categories.length})</span>
+            <span>{t('academiaManager.categoriesBtn', { count: categories.length })}</span>
           </button>
           <button
             type="button"
@@ -516,7 +534,7 @@ export const AcademiaManagerPage: React.FC = () => {
             className="btn-primary px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold flex items-center gap-1.5 shadow-sm"
           >
             <Plus className="w-4 h-4" />
-            <span>Nova Lliçó</span>
+            <span>{t('academiaManager.newLessonBtn')}</span>
           </button>
         </div>
       </div>
@@ -529,7 +547,7 @@ export const AcademiaManagerPage: React.FC = () => {
             type="text"
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
-            placeholder="Filtra per títol, categoria o tag..."
+            placeholder={t('academiaManager.searchPlaceholder')}
             className="w-full bg-bg-surface border border-border rounded-xl pl-10 pr-4 py-2 text-xs sm:text-sm"
           />
         </div>
@@ -538,7 +556,7 @@ export const AcademiaManagerPage: React.FC = () => {
           onChange={e => setCategoryFilter(e.target.value)}
           className="bg-bg-surface border border-border rounded-xl px-3.5 py-2 text-xs sm:text-sm font-bold text-text-primary"
         >
-          <option value="ALL">Totes les categories</option>
+          <option value="ALL">{t('academiaManager.allCategories')}</option>
           {categories.map(c => (
             <option key={c.id} value={c.id}>
               {c.nom} ({c.num_llicons})
@@ -551,20 +569,20 @@ export const AcademiaManagerPage: React.FC = () => {
       {loading ? (
         <div className="glass-card p-12 flex flex-col items-center justify-center gap-3 text-text-muted">
           <Loader2 className="w-8 h-8 animate-spin text-indigo-600" />
-          <p className="text-xs font-bold">Carregant lliçons...</p>
+          <p className="text-xs font-bold">{t('academiaManager.loading')}</p>
         </div>
       ) : errorMsg ? (
         <div className="glass-card p-6 border-rose-200 bg-rose-50 text-rose-700 text-sm font-bold">{errorMsg}</div>
       ) : filteredLlicons.length === 0 ? (
         <div className="glass-card p-12 text-center space-y-3">
           <GraduationCap className="w-10 h-10 text-text-muted mx-auto" />
-          <p className="text-base font-black text-text-primary">Encara no hi ha lliçons creades</p>
+          <p className="text-base font-black text-text-primary">{t('academiaManager.emptyTitle')}</p>
           <button
             type="button"
             onClick={openCreateModal}
             className="btn-primary px-4 py-2 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5"
           >
-            <Plus className="w-4 h-4" /> Crear la primera lliçó
+            <Plus className="w-4 h-4" /> {t('academiaManager.emptyCreateBtn')}
           </button>
         </div>
       ) : (
@@ -583,22 +601,22 @@ export const AcademiaManagerPage: React.FC = () => {
                   {/* Booleà 1: Publicada vs Esborrany */}
                   {l.publicada ? (
                     <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 text-[11px] font-extrabold">
-                      ✓ Publicada
+                      {t('academiaManager.badgePublished')}
                     </span>
                   ) : (
                     <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-extrabold">
-                      📝 Esborrany
+                      {t('academiaManager.badgeDraft')}
                     </span>
                   )}
 
                   {/* Booleà 2: Pública (Magic Link) vs Privada */}
                   {l.es_publica ? (
                     <span className="px-2.5 py-0.5 rounded-full bg-sky-100 text-sky-800 border border-sky-300 text-[11px] font-extrabold inline-flex items-center gap-1">
-                      <Globe className="w-3 h-3" /> Pública (Magic Link)
+                      <Globe className="w-3 h-3" /> {t('academiaManager.badgePublic')}
                     </span>
                   ) : (
                     <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-300 text-[11px] font-bold inline-flex items-center gap-1">
-                      <Lock className="w-3 h-3" /> Privada Trainees
+                      <Lock className="w-3 h-3" /> {t('academiaManager.badgePrivate')}
                     </span>
                   )}
 
@@ -620,19 +638,19 @@ export const AcademiaManagerPage: React.FC = () => {
 
                 <div className="flex flex-wrap items-center gap-3 text-xs text-text-muted pt-0.5">
                   <span className="inline-flex items-center gap-1 font-semibold text-text-secondary">
-                    <Video className="w-3.5 h-3.5 text-brand-500" /> {l.videos_count} vídeos
+                    <Video className="w-3.5 h-3.5 text-brand-500" /> {t('academiaManager.videosCount', { count: l.videos_count })}
                   </span>
                   <span className="inline-flex items-center gap-1 font-semibold text-text-secondary">
-                    <Users className="w-3.5 h-3.5 text-indigo-500" /> {l.total_visites_internes} trainees l’han vista
+                    <Users className="w-3.5 h-3.5 text-indigo-500" /> {t('academiaManager.traineesViewed', { count: l.total_visites_internes })}
                   </span>
                   {l.es_publica && (
                     <span className="inline-flex items-center gap-1 font-semibold text-emerald-700">
-                      <Globe className="w-3.5 h-3.5" /> {l.total_visites_externes} visitants Magic Link
+                      <Globe className="w-3.5 h-3.5" /> {t('academiaManager.magicVisitors', { count: l.total_visites_externes })}
                     </span>
                   )}
                   {l.form_titol && (
                     <span className="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[11px] font-bold">
-                      📋 Form: {l.form_titol}
+                      {t('academiaManager.formBadge', { title: l.form_titol })}
                     </span>
                   )}
                 </div>
@@ -646,17 +664,17 @@ export const AcademiaManagerPage: React.FC = () => {
                       type="button"
                       onClick={() => handleCopyMagicLink(l)}
                       className="px-3 py-2 text-xs font-extrabold text-emerald-800 hover:bg-emerald-100 inline-flex items-center gap-1.5 transition"
-                      title="Copiar Magic Link públic"
+                      title={t('academiaManager.copyMagicTitle')}
                     >
                       {copiedId === l.id ? <Check className="w-3.5 h-3.5" /> : <Link2 className="w-3.5 h-3.5" />}
-                      <span>{copiedId === l.id ? 'Copiat!' : 'Magic Link'}</span>
+                      <span>{copiedId === l.id ? t('academiaManager.copied') : t('academiaManager.magicLink')}</span>
                     </button>
                     <a
                       href={`/academia/p/${l.magic_token}`}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="px-2 py-2 text-emerald-700 hover:bg-emerald-100 border-l border-emerald-200"
-                      title="Obrir Magic Link en pestanya nova"
+                      title={t('academiaManager.openMagicTitle')}
                     >
                       <ExternalLink className="w-3.5 h-3.5" />
                     </a>
@@ -664,7 +682,7 @@ export const AcademiaManagerPage: React.FC = () => {
                       type="button"
                       onClick={() => handleRegenerateMagic(l)}
                       className="px-2 py-2 text-emerald-700 hover:bg-emerald-100 border-l border-emerald-200"
-                      title="Regenerar i revocar Magic Link anterior"
+                      title={t('academiaManager.regenerateMagicTitle')}
                     >
                       <RefreshCw className="w-3.5 h-3.5" />
                     </button>
@@ -677,13 +695,13 @@ export const AcademiaManagerPage: React.FC = () => {
                   className="px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-xs font-extrabold inline-flex items-center gap-1.5 transition"
                 >
                   <BarChart3 className="w-3.5 h-3.5" />
-                  <span>Analítica</span>
+                  <span>{t('academiaManager.analyticsBtn')}</span>
                 </button>
 
                 <Link
                   to={`/academia/${l.id}`}
                   className="p-2 rounded-xl bg-bg-surface hover:bg-bg-hover border border-border text-text-secondary hover:text-text-primary transition"
-                  title="Previsualitzar lliçó"
+                  title={t('academiaManager.previewTitle')}
                 >
                   <Eye className="w-4 h-4" />
                 </Link>
@@ -694,14 +712,15 @@ export const AcademiaManagerPage: React.FC = () => {
                   className="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold inline-flex items-center gap-1.5 transition"
                 >
                   <Pencil className="w-3.5 h-3.5" />
-                  <span>Editar</span>
+                  <span>{t('academiaManager.editBtn')}</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => handleDeleteLlico(l)}
                   className="p-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 transition"
-                  title="Eliminar lliçó"
+                  title={t('academiaManager.deleteLessonTitle')}
+                  aria-label={t('academiaManager.deleteLessonTitle')}
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>
@@ -721,15 +740,16 @@ export const AcademiaManagerPage: React.FC = () => {
             <div className="px-6 py-4 border-b border-border flex items-center justify-between bg-slate-50/70">
               <div>
                 <h2 className="text-base sm:text-lg font-black text-text-primary">
-                  {editingId ? 'Editar Lliçó de l’Acadèmia' : 'Nova Lliçó de l’Acadèmia'}
+                  {editingId ? t('academiaManager.editorEditTitle') : t('academiaManager.editorNewTitle')}
                 </h2>
                 <p className="text-xs text-text-muted">
-                  Títol i descripció amb suport Markdown · Pujada directa de vídeos i recursos
+                  {t('academiaManager.editorSubtitle')}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setEditorOpen(false)}
+                aria-label={t('common.close')}
                 className="p-2 rounded-xl text-text-muted hover:text-text-primary hover:bg-bg-hover"
               >
                 <X className="w-5 h-5" />
@@ -758,10 +778,10 @@ export const AcademiaManagerPage: React.FC = () => {
                   />
                   <div>
                     <p className="text-xs sm:text-sm font-black text-text-primary">
-                      {publicada ? '✓ Lliçó Publicada' : '📝 Esborrany (Oculta pels atletes)'}
+                      {publicada ? t('academiaManager.togglePublishedTitle') : t('academiaManager.toggleDraftTitle')}
                     </p>
                     <p className="text-[11px] text-text-secondary mt-0.5">
-                      Mentre no estigui marcada com a publicada, només els editors i l’admin la poden veure.
+                      {t('academiaManager.togglePublishedDesc')}
                     </p>
                   </div>
                 </label>
@@ -779,10 +799,10 @@ export const AcademiaManagerPage: React.FC = () => {
                   />
                   <div>
                     <p className="text-xs sm:text-sm font-black text-text-primary">
-                      {esPublica ? '🌍 Lliçó Pública (Activa Magic Link)' : '🔒 Lliçó Privada (Només TrainEE)'}
+                      {esPublica ? t('academiaManager.togglePublicTitle') : t('academiaManager.togglePrivateTitle')}
                     </p>
                     <p className="text-[11px] text-text-secondary mt-0.5">
-                      Si és pública, genera un Magic Link compartible fora de la plataforma demanant Nom i Email.
+                      {t('academiaManager.togglePublicDesc')}
                     </p>
                   </div>
                 </label>
@@ -792,7 +812,7 @@ export const AcademiaManagerPage: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
                 <div className="sm:col-span-4">
                   <label className="block text-xs font-extrabold text-text-secondary mb-1">
-                    Ordre dins la categoria (#) *
+                    {t('academiaManager.fieldOrder')}
                   </label>
                   <input
                     type="number"
@@ -800,13 +820,13 @@ export const AcademiaManagerPage: React.FC = () => {
                     onChange={e => setOrdre(Number(e.target.value))}
                     className="w-full bg-bg-surface border border-border rounded-xl px-3.5 py-2.5 text-sm font-black"
                   />
-                  <p className="text-[11px] text-text-muted mt-1">L’ordre s’aplica dins de cada categoria.</p>
+                  <p className="text-[11px] text-text-muted mt-1">{t('academiaManager.fieldOrderHelp')}</p>
                 </div>
 
                 <div className="sm:col-span-8">
                   <div className="flex items-center justify-between mb-1">
                     <label className="text-xs font-extrabold text-text-secondary">
-                      Categoria (Taula normalitzada)
+                      {t('academiaManager.fieldCategory')}
                     </label>
                     <button
                       type="button"
@@ -814,7 +834,7 @@ export const AcademiaManagerPage: React.FC = () => {
                       className="text-xs font-extrabold text-brand-600 hover:underline inline-flex items-center gap-1"
                     >
                       <Plus className="w-3.5 h-3.5" />
-                      <span>{showInlineNewCat ? 'Seleccionar existent' : 'Crear categoria al vol'}</span>
+                      <span>{showInlineNewCat ? t('academiaManager.selectExistingCat') : t('academiaManager.createInlineCat')}</span>
                     </button>
                   </div>
 
@@ -824,7 +844,7 @@ export const AcademiaManagerPage: React.FC = () => {
                         type="text"
                         value={inlineNewCatName}
                         onChange={e => setInlineNewCatName(e.target.value)}
-                        placeholder="Ex: Entrenament de Força, Trail Running, Nutrició..."
+                        placeholder={t('academiaManager.inlineCatPlaceholder')}
                         className="flex-1 bg-bg-surface border border-brand-400 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm"
                       />
                       <button
@@ -833,7 +853,7 @@ export const AcademiaManagerPage: React.FC = () => {
                         onClick={handleCreateInlineCategory}
                         className="px-4 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs font-extrabold disabled:opacity-50"
                       >
-                        {creatingInlineCat ? 'Desant...' : 'Crear i Assignar'}
+                        {creatingInlineCat ? t('academiaManager.saving') : t('academiaManager.createAndAssign')}
                       </button>
                     </div>
                   ) : (
@@ -848,10 +868,10 @@ export const AcademiaManagerPage: React.FC = () => {
                       }}
                       className="w-full bg-bg-surface border border-border rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-bold"
                     >
-                      <option value="">Sense categoria específica</option>
+                      <option value="">{t('academiaManager.noCategory')}</option>
                       {categories.map(c => (
                         <option key={c.id} value={c.id}>
-                          {c.nom} (clau: {c.nom_normalitzat})
+                          {t('academiaManager.categoryKeyOption', { name: c.nom, key: c.nom_normalitzat })}
                         </option>
                       ))}
                     </select>
@@ -862,19 +882,19 @@ export const AcademiaManagerPage: React.FC = () => {
               {/* Títol (Markdown en línia) */}
               <div className="space-y-1.5">
                 <label className="block text-xs font-extrabold text-text-secondary">
-                  Títol de la Lliçó (admet Markdown com `**negreta**` o `*cursiva*`) *
+                  {t('academiaManager.fieldTitle')}
                 </label>
                 <input
                   type="text"
                   required
                   value={titol}
                   onChange={e => setTitol(e.target.value)}
-                  placeholder="Ex: Protocol de **Càrrega d'Hidrats** pre-competició"
+                  placeholder={t('academiaManager.fieldTitlePlaceholder')}
                   className="w-full bg-bg-surface border border-border rounded-xl px-4 py-2.5 text-sm font-bold focus:outline-none focus:border-brand-500"
                 />
                 {titol.trim() && (
                   <p className="text-xs text-text-muted pl-1">
-                    Vista prèvia títol:{' '}
+                    {t('academiaManager.titlePreviewPrefix')}{' '}
                     <span className="text-text-primary font-bold">
                       <InlineMarkdown text={titol} />
                     </span>
@@ -886,7 +906,7 @@ export const AcademiaManagerPage: React.FC = () => {
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <label className="text-xs font-extrabold text-text-secondary">
-                    Contingut i Explicació de la Lliçó (Markdown)
+                    {t('academiaManager.fieldBody')}
                   </label>
                   <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
                     <button
@@ -896,7 +916,7 @@ export const AcademiaManagerPage: React.FC = () => {
                         mdTab === 'WRITE' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
                       }`}
                     >
-                      Escriure Markdown
+                      {t('academiaManager.tabWrite')}
                     </button>
                     <button
                       type="button"
@@ -905,7 +925,7 @@ export const AcademiaManagerPage: React.FC = () => {
                         mdTab === 'PREVIEW' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
                       }`}
                     >
-                      Vista Prèvia
+                      {t('academiaManager.tabPreview')}
                     </button>
                   </div>
                 </div>
@@ -915,41 +935,41 @@ export const AcademiaManagerPage: React.FC = () => {
                     <div className="px-3 py-1.5 bg-slate-50 border-b border-border flex flex-wrap items-center gap-1">
                       <button
                         type="button"
-                        onClick={() => appendMarkdownSnippet('## Títol de secció')}
+                        onClick={() => appendMarkdownSnippet(t('academiaManager.mdHeadingSnippet'))}
                         className="p-1.5 rounded-lg hover:bg-slate-200 text-slate-700"
-                        title="Subtítol H2"
+                        title={t('academiaManager.mdHeadingTitle')}
                       >
                         <Heading2 className="w-4 h-4" />
                       </button>
                       <button
                         type="button"
-                        onClick={() => setDescripcio(p => `${p} **text destacat**`)}
+                        onClick={() => setDescripcio(p => `${p} ${t('academiaManager.mdBoldSnippet')}`)}
                         className="p-1.5 rounded-lg hover:bg-slate-200 text-slate-700"
-                        title="Negreta"
+                        title={t('academiaManager.mdBoldTitle')}
                       >
                         <Bold className="w-4 h-4" />
                       </button>
                       <button
                         type="button"
-                        onClick={() => setDescripcio(p => `${p} *cursiva*`)}
+                        onClick={() => setDescripcio(p => `${p} ${t('academiaManager.mdItalicSnippet')}`)}
                         className="p-1.5 rounded-lg hover:bg-slate-200 text-slate-700"
-                        title="Cursiva"
+                        title={t('academiaManager.mdItalicTitle')}
                       >
                         <Italic className="w-4 h-4" />
                       </button>
                       <button
                         type="button"
-                        onClick={() => appendMarkdownSnippet('- Punt clau 1\n- Punt clau 2')}
+                        onClick={() => appendMarkdownSnippet(t('academiaManager.mdListSnippet'))}
                         className="p-1.5 rounded-lg hover:bg-slate-200 text-slate-700"
-                        title="Llista de punts"
+                        title={t('academiaManager.mdListTitle')}
                       >
                         <List className="w-4 h-4" />
                       </button>
                       <button
                         type="button"
-                        onClick={() => appendMarkdownSnippet('> Consell important de l’entrenador')}
+                        onClick={() => appendMarkdownSnippet(t('academiaManager.mdQuoteSnippet'))}
                         className="p-1.5 rounded-lg hover:bg-slate-200 text-slate-700"
-                        title="Cita destacada"
+                        title={t('academiaManager.mdQuoteTitle')}
                       >
                         <Quote className="w-4 h-4" />
                       </button>
@@ -958,7 +978,7 @@ export const AcademiaManagerPage: React.FC = () => {
                       rows={7}
                       value={descripcio}
                       onChange={e => setDescripcio(e.target.value)}
-                      placeholder="Escriu l'explicació de la lliçó en Markdown (## Seccions, **negreta**, llistes - , cites > )..."
+                      placeholder={t('academiaManager.mdPlaceholder')}
                       className="w-full p-4 text-xs sm:text-sm font-mono text-text-primary bg-transparent focus:outline-none"
                     />
                   </div>
@@ -967,7 +987,7 @@ export const AcademiaManagerPage: React.FC = () => {
                     {descripcio.trim() ? (
                       <MarkdownBlock content={descripcio} />
                     ) : (
-                      <p className="text-xs text-text-muted italic">Sense contingut per previsualitzar.</p>
+                      <p className="text-xs text-text-muted italic">{t('academiaManager.mdPreviewEmpty')}</p>
                     )}
                   </div>
                 )}
@@ -977,34 +997,34 @@ export const AcademiaManagerPage: React.FC = () => {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-extrabold text-text-secondary mb-1.5">
-                    Tags de la Lliçó
+                    {t('academiaManager.fieldTags')}
                   </label>
                   <FormTagsInput
                     tags={tags}
                     onChange={setTags}
                     existingTags={existingTagsPool}
-                    placeholder="Ex: trail, força, hidratació..."
+                    placeholder={t('academiaManager.tagsPlaceholder')}
                   />
                 </div>
 
                 <div>
                   <label className="block text-xs font-extrabold text-text-secondary mb-1.5">
-                    Vincular Formulari Dinàmic (Opcional)
+                    {t('academiaManager.fieldLinkedForm')}
                   </label>
                   <select
                     value={formId}
                     onChange={e => setFormId(e.target.value)}
                     className="w-full bg-bg-surface border border-border rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-semibold"
                   >
-                    <option value="">Cap formulari vinculat</option>
+                    <option value="">{t('academiaManager.noLinkedForm')}</option>
                     {forms.map(f => (
                       <option key={f.id} value={f.id}>
-                        {f.titol} {!f.actiu ? '(Inactiu)' : ''}
+                        {f.titol} {!f.actiu ? t('academiaManager.inactiveTag') : ''}
                       </option>
                     ))}
                   </select>
                   <p className="text-[11px] text-text-muted mt-1">
-                    Si en vincules un, apareixerà incrustat al final de la lliçó per recollir respostes o dubtes.
+                    {t('academiaManager.linkedFormHelp')}
                   </p>
                 </div>
               </div>
@@ -1015,16 +1035,16 @@ export const AcademiaManagerPage: React.FC = () => {
                   <div>
                     <h3 className="text-xs sm:text-sm font-black text-text-primary flex items-center gap-1.5">
                       <Video className="w-4 h-4 text-indigo-600" />
-                      Vídeos de la Lliçó ({videos.length})
+                      {t('academiaManager.videosTitle', { count: videos.length })}
                     </h3>
                     <p className="text-[11px] text-text-muted">
-                      Format recomanat: `.mp4` (H.264). Es reprodueixen amb URLs signades temporals i control de % vist.
+                      {t('academiaManager.videosHelp')}
                     </p>
                   </div>
 
                   <label className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer shadow-xs">
                     {uploadingVideo ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
-                    <span>{uploadingVideo ? `Pujant vídeo (${videoUploadPct}%)` : '+ Pujar Vídeo MP4'}</span>
+                    <span>{uploadingVideo ? t('academiaManager.uploadingVideoBtn', { pct: videoUploadPct }) : t('academiaManager.uploadVideoBtn')}</span>
                     <input
                       type="file"
                       accept="video/mp4,video/webm,video/quicktime"
@@ -1044,7 +1064,7 @@ export const AcademiaManagerPage: React.FC = () => {
                       />
                     </div>
                     <p className="text-[11px] font-bold text-indigo-800">
-                      Pujant vídeo... {videoUploadPct}%
+                      {t('academiaManager.uploadingVideoBar', { pct: videoUploadPct })}
                     </p>
                   </div>
                 )}
@@ -1067,7 +1087,7 @@ export const AcademiaManagerPage: React.FC = () => {
                               prev.map((item, i) => (i === idx ? { ...item, titol: e.target.value } : item))
                             )
                           }
-                          placeholder="Títol del vídeo..."
+                          placeholder={t('academiaManager.videoTitlePlaceholder')}
                           className="flex-1 bg-slate-50 border border-border rounded-lg px-3 py-1.5 text-xs sm:text-sm font-bold"
                         />
                         <span className="text-[11px] text-text-muted font-mono shrink-0">
@@ -1077,7 +1097,8 @@ export const AcademiaManagerPage: React.FC = () => {
                           type="button"
                           onClick={() => setVideos(prev => prev.filter((_, i) => i !== idx))}
                           className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50"
-                          title="Treure vídeo"
+                          title={t('academiaManager.removeVideoTitle')}
+                          aria-label={t('academiaManager.removeVideoTitle')}
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -1093,10 +1114,10 @@ export const AcademiaManagerPage: React.FC = () => {
                   <div>
                     <h3 className="text-xs sm:text-sm font-black text-text-primary flex items-center gap-1.5">
                       <ListChecks className="w-4 h-4 text-emerald-600" />
-                      Checklist de la Lliçó ({checklist.length})
+                      {t('academiaManager.checklistTitle', { count: checklist.length })}
                     </h3>
                     <p className="text-[11px] text-text-muted">
-                      Opcional: afegeix tasques o punts de verificació perquè l&apos;atleta els vagi marcant en completar la lliçó.
+                      {t('academiaManager.checklistHelp')}
                     </p>
                   </div>
                 </div>
@@ -1115,7 +1136,7 @@ export const AcademiaManagerPage: React.FC = () => {
                         setNewChecklistText('')
                       }
                     }}
-                    placeholder="Ex: Fer 3 sèries de mobilitat de turmell..."
+                    placeholder={t('academiaManager.checklistPlaceholder')}
                     className="flex-1 bg-white border border-border rounded-xl px-3.5 py-2 text-xs sm:text-sm font-semibold"
                   />
                   <button
@@ -1129,7 +1150,7 @@ export const AcademiaManagerPage: React.FC = () => {
                     className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold inline-flex items-center gap-1.5 shrink-0 shadow-xs"
                   >
                     <Plus className="w-3.5 h-3.5" />
-                    <span>Afegir punt</span>
+                    <span>{t('academiaManager.addChecklistItem')}</span>
                   </button>
                 </div>
 
@@ -1166,7 +1187,7 @@ export const AcademiaManagerPage: React.FC = () => {
                               })
                             }
                             className="p-1 rounded-lg text-slate-500 hover:bg-slate-100 disabled:opacity-30"
-                            title="Pujar"
+                            title={t('academiaManager.moveUpTitle')}
                           >
                             <ChevronUp className="w-4 h-4" />
                           </button>
@@ -1182,7 +1203,7 @@ export const AcademiaManagerPage: React.FC = () => {
                               })
                             }
                             className="p-1 rounded-lg text-slate-500 hover:bg-slate-100 disabled:opacity-30"
-                            title="Baixar"
+                            title={t('academiaManager.moveDownTitle')}
                           >
                             <ChevronDown className="w-4 h-4" />
                           </button>
@@ -1190,7 +1211,7 @@ export const AcademiaManagerPage: React.FC = () => {
                             type="button"
                             onClick={() => setChecklist(prev => prev.filter((_, i) => i !== idx))}
                             className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50"
-                            title="Eliminar punt"
+                            title={t('academiaManager.deleteChecklistItemTitle')}
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -1207,22 +1228,23 @@ export const AcademiaManagerPage: React.FC = () => {
                 <div className="p-4 rounded-2xl border border-border space-y-2.5">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-extrabold text-text-secondary flex items-center gap-1">
-                      <ImageIcon className="w-3.5 h-3.5 text-brand-500" /> Portada Targeta
+                      <ImageIcon className="w-3.5 h-3.5 text-brand-500" /> {t('academiaManager.coverCardTitle')}
                     </span>
                     <label className="text-xs font-extrabold text-brand-600 hover:underline cursor-pointer">
-                      {uploadingCover ? 'Pujant...' : portadaUrl ? 'Canviar' : '+ Pujar'}
+                      {uploadingCover ? t('academiaManager.uploading') : portadaUrl ? t('academiaManager.changeShort') : t('academiaManager.uploadShort')}
                       <input type="file" accept="image/*" onChange={handleUploadCover} className="hidden" />
                     </label>
                   </div>
                   {portadaUrl ? (
                     <div className="relative">
-                      <img src={portadaUrl} alt="Portada" className="w-full h-28 object-cover rounded-xl" />
+                      <img src={portadaUrl} alt={t('academiaManager.coverAlt')} className="w-full h-28 object-cover rounded-xl" />
                       <button
                         type="button"
                         onClick={() => {
                           setPortadaUrl('')
                           setPortadaR2Key('')
                         }}
+                        aria-label={t('common.delete')}
                         className="absolute top-1.5 right-1.5 p-1 rounded-full bg-black/70 text-white"
                       >
                         <X className="w-3.5 h-3.5" />
@@ -1230,7 +1252,7 @@ export const AcademiaManagerPage: React.FC = () => {
                     </div>
                   ) : (
                     <div className="h-28 rounded-xl bg-slate-50 border border-dashed border-border flex items-center justify-center text-[11px] text-text-muted">
-                      Sense portada
+                      {t('academiaManager.noCover')}
                     </div>
                   )}
                 </div>
@@ -1239,10 +1261,10 @@ export const AcademiaManagerPage: React.FC = () => {
                 <div className="p-4 rounded-2xl border border-border space-y-2.5">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-extrabold text-text-secondary flex items-center gap-1">
-                      <ImageIcon className="w-3.5 h-3.5 text-emerald-600" /> Imatges ({imatges.length})
+                      <ImageIcon className="w-3.5 h-3.5 text-emerald-600" /> {t('academiaManager.imagesTitle', { count: imatges.length })}
                     </span>
                     <label className="text-xs font-extrabold text-emerald-700 hover:underline cursor-pointer">
-                      {uploadingGallery ? 'Pujant...' : '+ Afegir'}
+                      {uploadingGallery ? t('academiaManager.uploading') : t('academiaManager.addShort')}
                       <input
                         type="file"
                         accept="image/*"
@@ -1269,6 +1291,7 @@ export const AcademiaManagerPage: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => setImatges(prev => prev.filter((_, idx) => idx !== i))}
+                          aria-label={t('common.delete')}
                           className="text-rose-500 p-0.5"
                         >
                           <X className="w-3.5 h-3.5" />
@@ -1276,7 +1299,7 @@ export const AcademiaManagerPage: React.FC = () => {
                       </div>
                     ))}
                     {imatges.length === 0 && (
-                      <p className="text-[11px] text-text-muted py-4 text-center">Cap imatge adjunta</p>
+                      <p className="text-[11px] text-text-muted py-4 text-center">{t('academiaManager.noImages')}</p>
                     )}
                   </div>
                 </div>
@@ -1285,10 +1308,10 @@ export const AcademiaManagerPage: React.FC = () => {
                 <div className="p-4 rounded-2xl border border-border space-y-2.5">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-extrabold text-text-secondary flex items-center gap-1">
-                      <FileText className="w-3.5 h-3.5 text-indigo-600" /> Documents ({documents.length})
+                      <FileText className="w-3.5 h-3.5 text-indigo-600" /> {t('academiaManager.docsTitle', { count: documents.length })}
                     </span>
                     <label className="text-xs font-extrabold text-indigo-700 hover:underline cursor-pointer">
-                      {uploadingDoc ? 'Pujant...' : '+ Afegir PDF'}
+                      {uploadingDoc ? t('academiaManager.uploading') : t('academiaManager.addPdfShort')}
                       <input
                         type="file"
                         accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.zip,image/*"
@@ -1306,6 +1329,7 @@ export const AcademiaManagerPage: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => setDocuments(prev => prev.filter((_, idx) => idx !== i))}
+                          aria-label={t('common.delete')}
                           className="text-rose-500 p-0.5"
                         >
                           <X className="w-3.5 h-3.5" />
@@ -1313,7 +1337,7 @@ export const AcademiaManagerPage: React.FC = () => {
                       </div>
                     ))}
                     {documents.length === 0 && (
-                      <p className="text-[11px] text-text-muted py-4 text-center">Cap document adjunt</p>
+                      <p className="text-[11px] text-text-muted py-4 text-center">{t('academiaManager.noDocs')}</p>
                     )}
                   </div>
                 </div>
@@ -1326,7 +1350,7 @@ export const AcademiaManagerPage: React.FC = () => {
                   onClick={() => setEditorOpen(false)}
                   className="px-4 py-2.5 rounded-xl border border-border text-xs font-extrabold text-text-secondary hover:bg-bg-hover"
                 >
-                  Cancel·lar
+                  {t('academiaManager.cancel')}
                 </button>
                 <button
                   type="submit"
@@ -1334,7 +1358,7 @@ export const AcademiaManagerPage: React.FC = () => {
                   className="btn-primary px-6 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold flex items-center gap-2 shadow-md disabled:opacity-50"
                 >
                   {savingLlico && <Loader2 className="w-4 h-4 animate-spin" />}
-                  <span>{editingId ? 'Desar Canvis de la Lliçó' : 'Crear Lliçó'}</span>
+                  <span>{editingId ? t('academiaManager.saveLessonChanges') : t('academiaManager.createLessonBtn')}</span>
                 </button>
               </div>
             </form>
@@ -1351,15 +1375,16 @@ export const AcademiaManagerPage: React.FC = () => {
             <div className="px-6 py-4 border-b border-border flex items-center justify-between bg-indigo-950 text-white">
               <div>
                 <span className="text-[11px] font-black uppercase tracking-wider text-indigo-300">
-                  Seguiment d’Audiència i Retenció per Vídeo
+                  {t('academiaManager.analyticsKicker')}
                 </span>
                 <h2 className="text-base sm:text-lg font-black">
-                  {analyticsData ? <InlineMarkdown text={analyticsData.titol} /> : 'Carregant analítica...'}
+                  {analyticsData ? <InlineMarkdown text={analyticsData.titol} /> : t('academiaManager.analyticsLoadingTitle')}
                 </h2>
               </div>
               <button
                 type="button"
                 onClick={() => setAnalyticsOpen(false)}
+                aria-label={t('common.close')}
                 className="p-2 rounded-xl text-white/70 hover:text-white hover:bg-white/10"
               >
                 <X className="w-5 h-5" />
@@ -1369,14 +1394,14 @@ export const AcademiaManagerPage: React.FC = () => {
             {analyticsLoading || !analyticsData ? (
               <div className="p-12 flex flex-col items-center justify-center gap-3 text-text-muted">
                 <Loader2 className="w-8 h-8 animate-spin text-indigo-600" />
-                <p className="text-xs font-bold">Calculant mètriques per atleta i per vídeo...</p>
+                <p className="text-xs font-bold">{t('academiaManager.analyticsLoadingBody')}</p>
               </div>
             ) : (
               <div className="p-5 sm:p-6 space-y-5">
                 {/* KPIs */}
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   <div className="p-3.5 rounded-2xl bg-indigo-50 border border-indigo-200">
-                    <p className="text-[11px] font-bold text-indigo-700">Trainees que l’han oberta</p>
+                    <p className="text-[11px] font-bold text-indigo-700">{t('academiaManager.kpiOpened')}</p>
                     <p className="text-xl font-black text-indigo-950 mt-0.5">
                       {analyticsData.trainees_vistos}{' '}
                       <span className="text-xs font-bold text-indigo-600">
@@ -1385,15 +1410,15 @@ export const AcademiaManagerPage: React.FC = () => {
                     </p>
                   </div>
                   <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200">
-                    <p className="text-[11px] font-bold text-emerald-700">Vídeos Completats (≥85%)</p>
+                    <p className="text-[11px] font-bold text-emerald-700">{t('academiaManager.kpiCompleted')}</p>
                     <p className="text-xl font-black text-emerald-950 mt-0.5">{analyticsData.trainees_completats}</p>
                   </div>
                   <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200">
-                    <p className="text-[11px] font-bold text-amber-800">Trainees Actius Pendents</p>
+                    <p className="text-[11px] font-bold text-amber-800">{t('academiaManager.kpiPending')}</p>
                     <p className="text-xl font-black text-amber-950 mt-0.5">{analyticsData.trainees_pendents}</p>
                   </div>
                   <div className="p-3.5 rounded-2xl bg-sky-50 border border-sky-200">
-                    <p className="text-[11px] font-bold text-sky-700">Visitants Externs (Magic Link)</p>
+                    <p className="text-[11px] font-bold text-sky-700">{t('academiaManager.kpiMagic')}</p>
                     <p className="text-xl font-black text-sky-950 mt-0.5">{analyticsData.visitants_magic_link}</p>
                   </div>
                 </div>
@@ -1408,7 +1433,7 @@ export const AcademiaManagerPage: React.FC = () => {
                         analyticsTab === 'VISTOS' ? 'bg-white text-indigo-900 shadow-xs' : 'text-slate-600'
                       }`}
                     >
-                      🏃 Trainees Vistos ({analyticsData.vistos_interns.length})
+                      {t('academiaManager.tabViewed', { count: analyticsData.vistos_interns.length })}
                     </button>
                     <button
                       type="button"
@@ -1417,7 +1442,7 @@ export const AcademiaManagerPage: React.FC = () => {
                         analyticsTab === 'PENDENTS' ? 'bg-white text-amber-900 shadow-xs' : 'text-slate-600'
                       }`}
                     >
-                      ⏳ Pendents de Veure ({analyticsData.pendents_interns.length})
+                      {t('academiaManager.tabPending', { count: analyticsData.pendents_interns.length })}
                     </button>
                     <button
                       type="button"
@@ -1426,7 +1451,7 @@ export const AcademiaManagerPage: React.FC = () => {
                         analyticsTab === 'MAGIC' ? 'bg-white text-sky-900 shadow-xs' : 'text-slate-600'
                       }`}
                     >
-                      🌍 Magic Link ({analyticsData.visitants_externs.length})
+                      {t('academiaManager.tabMagic', { count: analyticsData.visitants_externs.length })}
                     </button>
                   </div>
 
@@ -1434,7 +1459,7 @@ export const AcademiaManagerPage: React.FC = () => {
                     type="text"
                     value={analyticsSearch}
                     onChange={e => setAnalyticsSearch(e.target.value)}
-                    placeholder="Cerca per nom o email..."
+                    placeholder={t('academiaManager.analyticsSearchPlaceholder')}
                     className="bg-bg-surface border border-border rounded-xl px-3.5 py-1.5 text-xs w-full sm:w-64"
                   />
                 </div>
@@ -1445,9 +1470,9 @@ export const AcademiaManagerPage: React.FC = () => {
                     <table className="w-full text-left text-xs">
                       <thead className="bg-slate-50 border-b border-border text-text-secondary font-black">
                         <tr>
-                          <th className="px-4 py-2.5">Atleta Actiu</th>
-                          <th className="px-4 py-2.5">Email</th>
-                          <th className="px-4 py-2.5">Entrenador Assignat</th>
+                          <th className="px-4 py-2.5">{t('academiaManager.colActiveAthlete')}</th>
+                          <th className="px-4 py-2.5">{t('academiaManager.colEmail')}</th>
+                          <th className="px-4 py-2.5">{t('academiaManager.colAssignedCoach')}</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-border">
@@ -1474,18 +1499,18 @@ export const AcademiaManagerPage: React.FC = () => {
                     <table className="w-full text-left text-xs">
                       <thead className="bg-slate-50 border-b border-border text-text-secondary font-black">
                         <tr>
-                          <th className="px-4 py-2.5">Persona</th>
-                          <th className="px-3 py-2.5">Obertures</th>
-                          <th className="px-3 py-2.5">Última Visita</th>
+                          <th className="px-4 py-2.5">{t('academiaManager.colPerson')}</th>
+                          <th className="px-3 py-2.5">{t('academiaManager.colOpens')}</th>
+                          <th className="px-3 py-2.5">{t('academiaManager.colLastVisit')}</th>
                           {analyticsData.videos.map((v, i) => (
                             <th key={v.id} className="px-3 py-2.5 whitespace-nowrap" title={v.titol}>
                               🎬 V{i + 1}: {v.titol.slice(0, 18)}
                               {v.titol.length > 18 ? '…' : ''}
                             </th>
                           ))}
-                          {analyticsData.videos.length > 0 && <th className="px-3 py-2.5">Mitjana</th>}
+                          {analyticsData.videos.length > 0 && <th className="px-3 py-2.5">{t('academiaManager.colAvg')}</th>}
                           {analyticsTab === 'VISTOS' && (analyticsData.checklist?.length || 0) > 0 && (
-                            <th className="px-3 py-2.5 whitespace-nowrap">Checklist</th>
+                            <th className="px-3 py-2.5 whitespace-nowrap">{t('academiaManager.colChecklist')}</th>
                           )}
                         </tr>
                       </thead>
@@ -1507,7 +1532,7 @@ export const AcademiaManagerPage: React.FC = () => {
                               <td className="px-3 py-2.5 text-text-muted whitespace-nowrap">
                                 <span className="inline-flex items-center gap-1">
                                   <Clock className="w-3 h-3" />
-                                  {new Date(row.ultima_visita_at).toLocaleDateString('ca-ES', {
+                                  {new Date(row.ultima_visita_at).toLocaleDateString(getDateLocale(i18n.language), {
                                     day: '2-digit',
                                     month: '2-digit',
                                     hour: '2-digit',
@@ -1577,10 +1602,11 @@ export const AcademiaManagerPage: React.FC = () => {
         <div className="fixed inset-0 z-[75] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white border border-slate-200 rounded-3xl shadow-2xl w-full max-w-lg overflow-hidden">
             <div className="px-5 py-4 border-b border-border flex items-center justify-between">
-              <h3 className="text-base font-black text-text-primary">Categories Normalitzades d’Acadèmia</h3>
+              <h3 className="text-base font-black text-text-primary">{t('academiaManager.categoriesModalTitle')}</h3>
               <button
                 type="button"
                 onClick={() => setShowCategoriesModal(false)}
+                aria-label={t('common.close')}
                 className="p-1.5 rounded-xl hover:bg-bg-hover text-text-muted"
               >
                 <X className="w-5 h-5" />
@@ -1606,7 +1632,7 @@ export const AcademiaManagerPage: React.FC = () => {
                   type="text"
                   value={newCatModalName}
                   onChange={e => setNewCatModalName(e.target.value)}
-                  placeholder="Nova categoria (ex: Nutrició Esportiva)..."
+                  placeholder={t('academiaManager.newCategoryPlaceholder')}
                   className="flex-1 bg-bg-surface border border-border rounded-xl px-3.5 py-2 text-xs sm:text-sm"
                 />
                 <button
@@ -1614,7 +1640,7 @@ export const AcademiaManagerPage: React.FC = () => {
                   disabled={creatingCatModal || !newCatModalName.trim()}
                   className="btn-primary px-4 py-2 rounded-xl text-xs font-extrabold disabled:opacity-50"
                 >
-                  Afegir
+                  {t('academiaManager.addBtn')}
                 </button>
               </form>
 
@@ -1624,17 +1650,18 @@ export const AcademiaManagerPage: React.FC = () => {
                     <div>
                       <p className="font-bold text-text-primary">{c.nom}</p>
                       <p className="text-[11px] text-text-muted font-mono">
-                        clau normalitzada: {c.nom_normalitzat} · {c.num_llicons} lliçons
+                        {t('academiaManager.categoryMeta', { key: c.nom_normalitzat, count: c.num_llicons })}
                       </p>
                     </div>
                     <button
                       type="button"
                       onClick={async () => {
-                        if (!window.confirm(`Eliminar la categoria "${c.nom}"? Les lliçons passaran a sense categoria.`))
+                        if (!(await confirm({ message: t('academiaManager.confirmDeleteCategory', { name: c.nom }), variant: 'danger' })))
                           return
                         await deleteAcademiaCategoria(c.id)
                         setCategories(await listAcademiaCategories())
                       }}
+                      aria-label={t('common.delete')}
                       className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50"
                     >
                       <Trash2 className="w-4 h-4" />
@@ -1642,7 +1669,7 @@ export const AcademiaManagerPage: React.FC = () => {
                   </div>
                 ))}
                 {categories.length === 0 && (
-                  <p className="p-4 text-center text-xs text-text-muted">Cap categoria creada encara.</p>
+                  <p className="p-4 text-center text-xs text-text-muted">{t('academiaManager.noCategories')}</p>
                 )}
               </div>
             </div>

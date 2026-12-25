@@ -1,5 +1,3 @@
-version: "3.8"
-
 services:
   trainee-backend:
     image: ghcr.io/${GITHUB_REPOSITORY_OWNER:-ericzapater}/trainee-backend:latest
@@ -11,6 +9,13 @@ services:
       - TZ=Europe/Madrid
     volumes:
       - backend_uploads:/app/uploads
+    mem_limit: 512m
+    pids_limit: 256
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
     networks:
       - postgres-network
       - web
@@ -26,8 +31,13 @@ services:
     image: ghcr.io/${GITHUB_REPOSITORY_OWNER:-ericzapater}/trainee-frontend:latest
     container_name: trainee-frontend
     restart: unless-stopped
-    env_file:
-      - .env.frontend
+    mem_limit: 128m
+    pids_limit: 128
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
     networks:
       - web
     labels:
@@ -46,51 +56,8 @@ services:
       - "traefik.http.services.trainee-frontend.loadbalancer.server.port=80"
       - "traefik.docker.network=web"
 
-  trainee-backend-pre:
-    image: ghcr.io/${GITHUB_REPOSITORY_OWNER:-ericzapater}/trainee-backend-pre:latest
-    container_name: trainee-backend-pre
-    restart: unless-stopped
-    env_file:
-      - .env.backend.pre
-    environment:
-      - TZ=Europe/Madrid
-      - ENV=pre
-      - DISABLE_MAIL=true
-      - MAILING_ENABLED=false
-      - SMTP_HOST=
-      - SMTP_USER=
-      - BREVO_API_KEY=
-    volumes:
-      - backend_uploads_pre:/app/uploads
-    networks:
-      - postgres-network
-      - web
-    labels:
-      - "traefik.enable=true"
-      - "traefik.http.routers.trainee-backend-pre.rule=Host(`pre.api.trainee.ericzapater.cat`)"
-      - "traefik.http.routers.trainee-backend-pre.entrypoints=websecure"
-      - "traefik.http.routers.trainee-backend-pre.tls.certresolver=letsencrypt"
-      - "traefik.http.services.trainee-backend-pre.loadbalancer.server.port=8080"
-      - "traefik.docker.network=web"
-
-  trainee-frontend-pre:
-    image: ghcr.io/${GITHUB_REPOSITORY_OWNER:-ericzapater}/trainee-frontend-pre:latest
-    container_name: trainee-frontend-pre
-    restart: unless-stopped
-    networks:
-      - web
-    labels:
-      - "traefik.enable=true"
-      - "traefik.http.routers.trainee-frontend-pre.rule=Host(`pre.trainee.ericzapater.cat`)"
-      - "traefik.http.routers.trainee-frontend-pre.entrypoints=websecure"
-      - "traefik.http.routers.trainee-frontend-pre.tls.certresolver=letsencrypt"
-      - "traefik.http.services.trainee-frontend-pre.loadbalancer.server.port=80"
-      - "traefik.docker.network=web"
-
 volumes:
-  postgres_data:
   backend_uploads:
-  backend_uploads_pre:
 
 networks:
   web:

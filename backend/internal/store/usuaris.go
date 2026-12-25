@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 
 	"github.com/jackc/pgx/v5"
 	"trainee-backend/internal/models"
@@ -14,9 +15,9 @@ func (s *PostgresStore) CreateUsuari(ctx context.Context, nom, cognoms, email, p
 	err := s.pool.QueryRow(ctx,
 		`INSERT INTO usuaris (nom, cognoms, email, password_hash, rol, idioma, notificacions_tauler)
 		 VALUES ($1, $2, $3, $4, $5, $6, true)
-		 RETURNING id, nom, COALESCE(cognoms, ''), email, password_hash, rol, es_administracio, COALESCE(es_editor_academia, FALSE), COALESCE(es_estadistiques, FALSE), COALESCE(must_change_password, FALSE), actiu, COALESCE(idioma, 'CAT'), notificacions_tauler, brevo_id, COALESCE(brevo_sync_status, 'pending'), created_at`,
+		 RETURNING id, nom, COALESCE(cognoms, ''), email, password_hash, rol, es_administracio, COALESCE(es_editor_academia, FALSE), COALESCE(es_estadistiques, FALSE), COALESCE(must_change_password, FALSE), actiu, COALESCE(idioma, 'CAT'), notificacions_tauler, brevo_id, COALESCE(brevo_sync_status, 'pending'), COALESCE(token_version, 1), created_at`,
 		nom, cognoms, email, passwordHash, rol, idioma,
-	).Scan(&u.ID, &u.Nom, &u.Cognoms, &u.Email, &u.PasswordHash, &u.Rol, &u.EsAdministracio, &u.EsEditorAcademia, &u.EsEstadistiques, &u.MustChangePassword, &u.Actiu, &u.Idioma, &u.NotificacionsTauler, &u.BrevoID, &u.BrevoSyncStatus, &u.CreatedAt)
+	).Scan(&u.ID, &u.Nom, &u.Cognoms, &u.Email, &u.PasswordHash, &u.Rol, &u.EsAdministracio, &u.EsEditorAcademia, &u.EsEstadistiques, &u.MustChangePassword, &u.Actiu, &u.Idioma, &u.NotificacionsTauler, &u.BrevoID, &u.BrevoSyncStatus, &u.TokenVersion, &u.CreatedAt)
 	if err != nil {
 		return nil, err
 	}
@@ -31,10 +32,10 @@ func (s *PostgresStore) CreateUsuari(ctx context.Context, nom, cognoms, email, p
 func (s *PostgresStore) GetUsuariByEmail(ctx context.Context, email string) (*models.Usuari, error) {
 	var u models.Usuari
 	err := s.pool.QueryRow(ctx,
-		`SELECT id, nom, COALESCE(cognoms, ''), email, password_hash, rol, es_administracio, COALESCE(es_editor_academia, FALSE), COALESCE(es_estadistiques, FALSE), COALESCE(must_change_password, FALSE), actiu, COALESCE(idioma, 'CAT'), notificacions_tauler, brevo_id, COALESCE(brevo_sync_status, 'pending'), created_at
+		`SELECT id, nom, COALESCE(cognoms, ''), email, password_hash, rol, es_administracio, COALESCE(es_editor_academia, FALSE), COALESCE(es_estadistiques, FALSE), COALESCE(must_change_password, FALSE), actiu, COALESCE(idioma, 'CAT'), notificacions_tauler, brevo_id, COALESCE(brevo_sync_status, 'pending'), COALESCE(token_version, 1), created_at
 		 FROM usuaris WHERE LOWER(email) = LOWER($1)`,
 		email,
-	).Scan(&u.ID, &u.Nom, &u.Cognoms, &u.Email, &u.PasswordHash, &u.Rol, &u.EsAdministracio, &u.EsEditorAcademia, &u.EsEstadistiques, &u.MustChangePassword, &u.Actiu, &u.Idioma, &u.NotificacionsTauler, &u.BrevoID, &u.BrevoSyncStatus, &u.CreatedAt)
+	).Scan(&u.ID, &u.Nom, &u.Cognoms, &u.Email, &u.PasswordHash, &u.Rol, &u.EsAdministracio, &u.EsEditorAcademia, &u.EsEstadistiques, &u.MustChangePassword, &u.Actiu, &u.Idioma, &u.NotificacionsTauler, &u.BrevoID, &u.BrevoSyncStatus, &u.TokenVersion, &u.CreatedAt)
 	if err != nil {
 		return nil, err
 	}
@@ -44,19 +45,27 @@ func (s *PostgresStore) GetUsuariByEmail(ctx context.Context, email string) (*mo
 func (s *PostgresStore) GetUsuariByID(ctx context.Context, id string) (*models.Usuari, error) {
 	var u models.Usuari
 	err := s.pool.QueryRow(ctx,
-		`SELECT id, nom, COALESCE(cognoms, ''), email, password_hash, rol, es_administracio, COALESCE(es_editor_academia, FALSE), COALESCE(es_estadistiques, FALSE), COALESCE(must_change_password, FALSE), actiu, COALESCE(idioma, 'CAT'), notificacions_tauler, brevo_id, COALESCE(brevo_sync_status, 'pending'), created_at
+		`SELECT id, nom, COALESCE(cognoms, ''), email, password_hash, rol, es_administracio, COALESCE(es_editor_academia, FALSE), COALESCE(es_estadistiques, FALSE), COALESCE(must_change_password, FALSE), actiu, COALESCE(idioma, 'CAT'), notificacions_tauler, brevo_id, COALESCE(brevo_sync_status, 'pending'), COALESCE(token_version, 1), created_at
 		 FROM usuaris WHERE id = $1`,
 		id,
-	).Scan(&u.ID, &u.Nom, &u.Cognoms, &u.Email, &u.PasswordHash, &u.Rol, &u.EsAdministracio, &u.EsEditorAcademia, &u.EsEstadistiques, &u.MustChangePassword, &u.Actiu, &u.Idioma, &u.NotificacionsTauler, &u.BrevoID, &u.BrevoSyncStatus, &u.CreatedAt)
+	).Scan(&u.ID, &u.Nom, &u.Cognoms, &u.Email, &u.PasswordHash, &u.Rol, &u.EsAdministracio, &u.EsEditorAcademia, &u.EsEstadistiques, &u.MustChangePassword, &u.Actiu, &u.Idioma, &u.NotificacionsTauler, &u.BrevoID, &u.BrevoSyncStatus, &u.TokenVersion, &u.CreatedAt)
 	if err != nil {
 		return nil, err
 	}
 	return &u, nil
 }
 
+func (s *PostgresStore) GetUsuariAuthState(ctx context.Context, id string) (actiu bool, tokenVersion int, err error) {
+	err = s.pool.QueryRow(ctx,
+		`SELECT actiu, COALESCE(token_version, 1) FROM usuaris WHERE id = $1`,
+		id,
+	).Scan(&actiu, &tokenVersion)
+	return actiu, tokenVersion, err
+}
+
 func (s *PostgresStore) UpdateUsuariPassword(ctx context.Context, id, passwordHash string) error {
 	_, err := s.pool.Exec(ctx,
-		`UPDATE usuaris SET password_hash = $1, must_change_password = FALSE WHERE id = $2`,
+		`UPDATE usuaris SET password_hash = $1, must_change_password = FALSE, token_version = COALESCE(token_version, 1) + 1 WHERE id = $2`,
 		passwordHash, id,
 	)
 	return err
@@ -336,6 +345,15 @@ func (s *PostgresStore) CreateAtleta(ctx context.Context, usuariID, entrenadorID
 	if err != nil {
 		return nil, err
 	}
+	if _, errSync := s.pool.Exec(ctx, `
+		INSERT INTO fin_clients (usuari_id, nom_fiscal, email, actiu)
+		SELECT u.id, TRIM(u.nom || ' ' || COALESCE(u.cognoms, '')), u.email, u.actiu
+		FROM usuaris u
+		WHERE u.id = $1 AND u.rol = 'atleta' AND u.actiu = TRUE
+		  AND NOT EXISTS (SELECT 1 FROM fin_clients fc WHERE fc.usuari_id = u.id)
+	`, usuariID); errSync != nil {
+		log.Printf("Avis: no s'ha pogut sincronitzar fin_clients per l'usuari %s: %v", usuariID, errSync)
+	}
 	return &a, nil
 }
 
@@ -504,7 +522,10 @@ func (s *PostgresStore) ToggleUserStatus(ctx context.Context, usuariID string, a
 	}
 	defer tx.Rollback(ctx)
 
-	_, err = tx.Exec(ctx, `UPDATE usuaris SET actiu = $1 WHERE id = $2`, actiu, usuariID)
+	_, err = tx.Exec(ctx,
+		`UPDATE usuaris SET actiu = $1, token_version = CASE WHEN $1 = FALSE THEN COALESCE(token_version, 1) + 1 ELSE COALESCE(token_version, 1) END WHERE id = $2`,
+		actiu, usuariID,
+	)
 	if err != nil {
 		return err
 	}
@@ -580,7 +601,7 @@ func (s *PostgresStore) GetUserStatusHistory(ctx context.Context, usuariID strin
 		}
 		history = append(history, h)
 	}
-	return history, nil
+	return history, rows.Err()
 }
 
 func (s *PostgresStore) ForceBrevoSync(ctx context.Context, id string) error {

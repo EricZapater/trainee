@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react'
 import { useParams, Link } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { 
   ArrowLeft, 
   Search, 
@@ -31,8 +32,12 @@ import {
 } from '../api/forms'
 import { getEntrenadorsList } from '../api/entrenador'
 import { useAuth } from '../context/AuthContext'
+import { getDateLocale } from '../i18n'
+import { getApiErrorMessage } from '../utils/errors'
 
 export const FormResponsesPage: React.FC = () => {
+  const { t, i18n } = useTranslation()
+  const dateLocale = getDateLocale(i18n.language)
   const { id } = useParams<{ id: string }>()
   const { user } = useAuth()
 
@@ -64,10 +69,10 @@ export const FormResponsesPage: React.FC = () => {
   const [creatingUser, setCreatingUser] = useState(false)
   const [createUserError, setCreateUserError] = useState('')
 
-  const showToast = (message: string, type: 'success' | 'error' = 'success') => {
+  const showToast = useCallback((message: string, type: 'success' | 'error' = 'success') => {
     setToast({ message, type })
     setTimeout(() => setToast(null), 3500)
-  }
+  }, [])
 
   const loadData = useCallback(async () => {
     if (!id) return
@@ -82,14 +87,20 @@ export const FormResponsesPage: React.FC = () => {
       setResponses(responsesData)
       setCoaches(coachesData)
     } catch {
-      showToast('Error en carregar les respostes del formulari', 'error')
+      showToast(t('formResponses.loadError'), 'error')
     } finally {
       setLoading(false)
     }
-  }, [id])
+  }, [id, showToast, t])
 
   useEffect(() => {
-    loadData()
+    let cancelled = false
+    void Promise.resolve().then(() => {
+      if (!cancelled) return loadData()
+    })
+    return () => {
+      cancelled = true
+    }
   }, [loadData])
 
   const openAcceptCreateUserModal = (r: FormResponseWithAnswers) => {
@@ -111,17 +122,18 @@ export const FormResponsesPage: React.FC = () => {
     try {
       await updateResponseStatus(responseId, newStatus)
       const target = responses.find(r => r.id === responseId)
-      setResponses(prev => prev.map(r => r.id === responseId ? { ...r, estat: newStatus as any } : r))
+      const nextEstat = newStatus as FormResponseWithAnswers['estat']
+      setResponses(prev => prev.map(r => r.id === responseId ? { ...r, estat: nextEstat } : r))
       if (selectedResponse?.id === responseId) {
-        setSelectedResponse(prev => prev ? { ...prev, estat: newStatus as any } : null)
+        setSelectedResponse(prev => prev ? { ...prev, estat: nextEstat } : null)
       }
-      showToast('Estat actualitzat correctament')
+      showToast(t('formResponses.statusUpdated'))
 
       if (newStatus === 'acceptat' && target && !target.atleta_id) {
         openAcceptCreateUserModal({ ...target, estat: 'acceptat' })
       }
     } catch {
-      showToast('Error en actualitzar l\'estat', 'error')
+      showToast(t('formResponses.statusError'), 'error')
     }
   }
 
@@ -133,7 +145,7 @@ export const FormResponsesPage: React.FC = () => {
       return
     }
     if (!newUserNom.trim() || !newUserEmail.trim() || !newUserCoachId) {
-      setCreateUserError('Omple el nom, el correu electrònic i selecciona un entrenador.')
+      setCreateUserError(t('formResponses.missingCreateUserFields'))
       return
     }
 
@@ -177,9 +189,9 @@ export const FormResponsesPage: React.FC = () => {
         )
       }
       setAcceptModalResp(null)
-      showToast(`Usuari creat per a ${res.email}! S'ha enviat el correu amb contrasenya temporal.`)
-    } catch (err: any) {
-      setCreateUserError(err.response?.data?.error || 'No s’ha pogut crear l’usuari.')
+      showToast(t('formResponses.userCreated', { email: res.email }))
+    } catch (err: unknown) {
+      setCreateUserError(getApiErrorMessage(err, t('formResponses.userCreateError')))
     } finally {
       setCreatingUser(false)
     }
@@ -194,7 +206,7 @@ export const FormResponsesPage: React.FC = () => {
         setSelectedResponse(prev => prev ? { ...prev, is_interesting: newVal } : null)
       }
     } catch {
-      showToast('Error en marcar com a interessant', 'error')
+      showToast(t('formResponses.interestingError'), 'error')
     }
   }
 
@@ -213,9 +225,9 @@ export const FormResponsesPage: React.FC = () => {
           entrenador_nom: res.entrenador_nom
         } : null)
       }
-      showToast(assign ? 'Formulari assignat a tu!' : 'Assignació eliminada')
+      showToast(assign ? t('formResponses.assignedToMe') : t('formResponses.unassignedSuccess'))
     } catch {
-      showToast('Error en canviar l\'assignació', 'error')
+      showToast(t('formResponses.assignError'), 'error')
     }
   }
 
@@ -226,9 +238,9 @@ export const FormResponsesPage: React.FC = () => {
       await updateFormResponseDetails(selectedResponse.id, { comentari: commentText.trim() || null })
       setResponses(prev => prev.map(item => item.id === selectedResponse.id ? { ...item, comentari: commentText.trim() || null } : item))
       setSelectedResponse(prev => prev ? { ...prev, comentari: commentText.trim() || null } : null)
-      showToast('Observacions desades')
+      showToast(t('formResponses.notesSaved'))
     } catch {
-      showToast('Error en desar les observacions', 'error')
+      showToast(t('formResponses.notesError'), 'error')
     } finally {
       setSavingComment(false)
     }
@@ -298,13 +310,13 @@ export const FormResponsesPage: React.FC = () => {
             className="inline-flex items-center gap-1.5 text-xs text-text-muted hover:text-text-primary transition mb-1 font-semibold"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Tornar a Formularis</span>
+            <span>{t('formResponses.backToForms')}</span>
           </Link>
           <h1 className="text-xl sm:text-2xl font-bold text-text-primary tracking-tight">
-            Respostes: {form?.titol || 'Formulari'}
+            {t('formResponses.titlePrefix')} {form?.titol || t('formResponses.defaultFormTitle')}
           </h1>
           <p className="text-xs sm:text-sm text-text-muted mt-0.5">
-            Revisió de candidatures, estat del contacte i respostes dels aspirants.
+            {t('formResponses.subtitle')}
           </p>
         </div>
 
@@ -313,7 +325,7 @@ export const FormResponsesPage: React.FC = () => {
           className="flex items-center gap-1.5 px-3.5 py-2 bg-bg-surface hover:bg-bg-hover text-text-primary border border-border rounded-xl text-xs font-bold transition shadow-sm self-start sm:self-auto"
         >
           <FileText className="w-4 h-4 text-brand-500" />
-          <span>Editar Preguntes</span>
+          <span>{t('formResponses.editQuestionsBtn')}</span>
         </Link>
       </div>
 
@@ -327,7 +339,7 @@ export const FormResponsesPage: React.FC = () => {
               : 'glass-card hover:border-slate-300'
           }`}
         >
-          <span className="text-xs uppercase tracking-wider font-semibold block text-text-muted">Tots</span>
+          <span className="text-xs uppercase tracking-wider font-semibold block text-text-muted">{t('formResponses.kpiAll')}</span>
           <span className="text-2xl font-black text-text-primary mt-1 block">{stats.total}</span>
         </button>
 
@@ -339,7 +351,7 @@ export const FormResponsesPage: React.FC = () => {
               : 'glass-card hover:border-slate-300'
           }`}
         >
-          <span className="text-xs uppercase tracking-wider font-semibold block text-amber-700">Pendents</span>
+          <span className="text-xs uppercase tracking-wider font-semibold block text-amber-700">{t('formResponses.kpiPending')}</span>
           <span className="text-2xl font-black text-amber-700 mt-1 block">{stats.pendent}</span>
         </button>
 
@@ -351,7 +363,7 @@ export const FormResponsesPage: React.FC = () => {
               : 'glass-card hover:border-slate-300'
           }`}
         >
-          <span className="text-xs uppercase tracking-wider font-semibold block text-blue-700">Contactats</span>
+          <span className="text-xs uppercase tracking-wider font-semibold block text-blue-700">{t('formResponses.kpiContacted')}</span>
           <span className="text-2xl font-black text-blue-700 mt-1 block">{stats.contactat}</span>
         </button>
 
@@ -363,7 +375,7 @@ export const FormResponsesPage: React.FC = () => {
               : 'glass-card hover:border-slate-300'
           }`}
         >
-          <span className="text-xs uppercase tracking-wider font-semibold block text-emerald-700">Acceptats</span>
+          <span className="text-xs uppercase tracking-wider font-semibold block text-emerald-700">{t('formResponses.kpiAccepted')}</span>
           <span className="text-2xl font-black text-emerald-700 mt-1 block">{stats.acceptat}</span>
         </button>
 
@@ -375,7 +387,7 @@ export const FormResponsesPage: React.FC = () => {
               : 'glass-card hover:border-slate-300'
           }`}
         >
-          <span className="text-xs uppercase tracking-wider font-semibold block text-rose-700">Descartats</span>
+          <span className="text-xs uppercase tracking-wider font-semibold block text-rose-700">{t('formResponses.kpiRejected')}</span>
           <span className="text-2xl font-black text-rose-700 mt-1 block">{stats.descartat}</span>
         </button>
       </div>
@@ -386,7 +398,7 @@ export const FormResponsesPage: React.FC = () => {
           <Search className="w-4 h-4 text-text-muted absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
-            placeholder="Cercar per nom, email o telèfon..."
+            placeholder={t('formResponses.searchPlaceholder')}
             value={search}
             onChange={e => setSearch(e.target.value)}
             className="w-full bg-bg-surface border border-border rounded-xl pl-9 pr-3 py-2 text-xs text-text-primary placeholder-text-muted focus:outline-none focus:border-brand-500"
@@ -400,7 +412,7 @@ export const FormResponsesPage: React.FC = () => {
               assignFilter === 'all' ? 'bg-brand-500 text-white shadow-sm' : 'bg-bg-surface text-text-secondary border border-border hover:bg-bg-hover'
             }`}
           >
-            Totes les respostes
+            {t('formResponses.filterAllResponses')}
           </button>
           <button
             onClick={() => setAssignFilter('mine')}
@@ -408,7 +420,7 @@ export const FormResponsesPage: React.FC = () => {
               assignFilter === 'mine' ? 'bg-brand-500 text-white shadow-sm' : 'bg-bg-surface text-text-secondary border border-border hover:bg-bg-hover'
             }`}
           >
-            Els meus formularis
+            {t('formResponses.filterMine')}
           </button>
           <button
             onClick={() => setAssignFilter('unassigned')}
@@ -416,7 +428,7 @@ export const FormResponsesPage: React.FC = () => {
               assignFilter === 'unassigned' ? 'bg-brand-500 text-white shadow-sm' : 'bg-bg-surface text-text-secondary border border-border hover:bg-bg-hover'
             }`}
           >
-            Sense assignar
+            {t('formResponses.filterUnassigned')}
           </button>
         </div>
       </div>
@@ -425,12 +437,12 @@ export const FormResponsesPage: React.FC = () => {
       {loading ? (
         <div className="flex flex-col items-center justify-center py-20 gap-3">
           <Loader2 className="w-8 h-8 text-brand-500 animate-spin" />
-          <p className="text-text-muted text-sm font-medium">Carregant respostes...</p>
+          <p className="text-text-muted text-sm font-medium">{t('formResponses.loading')}</p>
         </div>
       ) : filteredResponses.length === 0 ? (
         <div className="glass-card p-12 text-center text-text-muted space-y-2">
-          <p className="text-base font-bold text-text-primary">No s'ha trobat cap resposta</p>
-          <p className="text-xs">Prova de canviar els filtres o comprova l'enllaç del formulari.</p>
+          <p className="text-base font-bold text-text-primary">{t('formResponses.emptyTitle')}</p>
+          <p className="text-xs">{t('formResponses.emptyDesc')}</p>
         </div>
       ) : (
         <div className="glass-card overflow-hidden">
@@ -439,12 +451,12 @@ export const FormResponsesPage: React.FC = () => {
               <thead>
                 <tr className="border-b border-border text-text-muted font-bold uppercase text-[11px] bg-bg-surface/50">
                   <th className="py-3 px-3 w-10 text-center">★</th>
-                  <th className="py-3 px-4">Candidat / Atleta</th>
-                  <th className="py-3 px-4">Contacte</th>
-                  <th className="py-3 px-4">Data enviament</th>
-                  <th className="py-3 px-4">Entrenador assignat</th>
-                  <th className="py-3 px-4">Estat</th>
-                  <th className="py-3 px-4 text-right">Accions</th>
+                  <th className="py-3 px-4">{t('formResponses.colCandidate')}</th>
+                  <th className="py-3 px-4">{t('formResponses.colContact')}</th>
+                  <th className="py-3 px-4">{t('formResponses.colSubmittedAt')}</th>
+                  <th className="py-3 px-4">{t('formResponses.colAssignedCoach')}</th>
+                  <th className="py-3 px-4">{t('formResponses.colStatus')}</th>
+                  <th className="py-3 px-4 text-right">{t('formResponses.colActions')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -458,7 +470,7 @@ export const FormResponsesPage: React.FC = () => {
                             ? 'text-amber-500 hover:text-amber-600' 
                             : 'text-slate-300 hover:text-slate-500'
                         }`}
-                        title="Marcar com a interessant"
+                        title={t('formResponses.toggleInterestingTitle')}
                       >
                         <Star className={`w-4 h-4 ${r.is_interesting ? 'fill-current' : ''}`} />
                       </button>
@@ -469,13 +481,13 @@ export const FormResponsesPage: React.FC = () => {
                         <span className="font-bold text-text-primary">{r.nom_candidat}</span>
                         {r.atleta_id && (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-extrabold">
-                            <CheckCircle2 className="w-3 h-3" /> Usuari creat
+                            <CheckCircle2 className="w-3 h-3" /> {t('formResponses.userCreatedBadge')}
                           </span>
                         )}
                       </div>
                       {r.comentari && (
                         <div className="text-[11px] text-brand-600 italic mt-0.5 line-clamp-1">
-                          Nota: {r.comentari}
+                          {t('formResponses.notePrefix', { note: r.comentari })}
                         </div>
                       )}
                     </td>
@@ -503,7 +515,7 @@ export const FormResponsesPage: React.FC = () => {
                               target="_blank"
                               rel="noreferrer"
                               className="text-emerald-600 hover:text-emerald-700"
-                              title="Obrir WhatsApp"
+                              title={t('formResponses.openWhatsappTitle')}
                             >
                               <MessageCircle className="w-3.5 h-3.5" />
                             </a>
@@ -515,7 +527,7 @@ export const FormResponsesPage: React.FC = () => {
                     <td className="py-3 px-4 text-xs text-text-muted whitespace-nowrap">
                       <div className="flex items-center gap-1.5">
                         <Calendar className="w-3.5 h-3.5 text-text-muted" />
-                        <span>{new Date(r.created_at).toLocaleDateString('ca-ES', { day: '2-digit', month: '2-digit', year: 'numeric' })}</span>
+                        <span>{new Date(r.created_at).toLocaleDateString(dateLocale, { day: '2-digit', month: '2-digit', year: 'numeric' })}</span>
                       </div>
                     </td>
 
@@ -526,7 +538,7 @@ export const FormResponsesPage: React.FC = () => {
                           <span>{r.entrenador_nom}</span>
                         </span>
                       ) : (
-                        <span className="text-text-muted italic">Sense assignar</span>
+                        <span className="text-text-muted italic">{t('formResponses.unassigned')}</span>
                       )}
                     </td>
 
@@ -541,10 +553,10 @@ export const FormResponsesPage: React.FC = () => {
                           'bg-rose-50 text-rose-800 border-rose-300'
                         }`}
                       >
-                        <option value="pendent">Pendent</option>
-                        <option value="contactat">Contactat</option>
-                        <option value="acceptat">Acceptat</option>
-                        <option value="descartat">Descartat</option>
+                        <option value="pendent">{t('formResponses.statuses.pendent')}</option>
+                        <option value="contactat">{t('formResponses.statuses.contactat')}</option>
+                        <option value="acceptat">{t('formResponses.statuses.acceptat')}</option>
+                        <option value="descartat">{t('formResponses.statuses.descartat')}</option>
                       </select>
                     </td>
 
@@ -555,14 +567,14 @@ export const FormResponsesPage: React.FC = () => {
                             onClick={() => handleAssign(r, false)}
                             className="px-2.5 py-1 text-xs text-rose-600 hover:bg-rose-50 rounded-lg transition font-semibold"
                           >
-                            Desassignar
+                            {t('formResponses.unassignBtn')}
                           </button>
                         ) : (
                           <button
                             onClick={() => handleAssign(r, true)}
                             className="px-2.5 py-1 text-xs text-brand-600 hover:bg-brand-50 rounded-lg transition font-semibold"
                           >
-                            Assignar-me
+                            {t('formResponses.assignMeBtn')}
                           </button>
                         )}
 
@@ -570,10 +582,10 @@ export const FormResponsesPage: React.FC = () => {
                           <button
                             onClick={() => openAcceptCreateUserModal(r)}
                             className="px-2.5 py-1 text-xs bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition font-bold inline-flex items-center gap-1"
-                            title="Crear usuari a TrainEE"
+                            title={t('formResponses.createUserTitle')}
                           >
                             <UserPlus className="w-3.5 h-3.5" />
-                            <span>Crear usuari</span>
+                            <span>{t('formResponses.createUserBtn')}</span>
                           </button>
                         )}
 
@@ -582,7 +594,7 @@ export const FormResponsesPage: React.FC = () => {
                           className="btn-primary flex items-center gap-1 text-xs py-1 px-3 font-bold"
                         >
                           <Eye className="w-3.5 h-3.5" />
-                          <span>Veure</span>
+                          <span>{t('formResponses.viewBtn')}</span>
                         </button>
                       </div>
                     </td>
@@ -615,14 +627,15 @@ export const FormResponsesPage: React.FC = () => {
                   </button>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 text-xs text-text-muted mt-0.5">
-                  <span>Enviat: {new Date(selectedResponse.created_at).toLocaleString('ca-ES')}</span>
+                  <span>{t('formResponses.sentAt', { date: new Date(selectedResponse.created_at).toLocaleString(dateLocale) })}</span>
                   <span>•</span>
-                  <span>Assignat: {selectedResponse.entrenador_nom || 'Sense assignar'}</span>
+                  <span>{t('formResponses.assignedTo', { name: selectedResponse.entrenador_nom || t('formResponses.unassigned') })}</span>
                 </div>
               </div>
 
               <button
                 onClick={() => setSelectedResponse(null)}
+                aria-label={t('common.close')}
                 className="text-text-muted hover:text-text-primary p-1 rounded-lg"
               >
                 <X className="w-5 h-5" />
@@ -634,7 +647,7 @@ export const FormResponsesPage: React.FC = () => {
               {/* Contact info bar */}
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="space-y-0.5">
-                  <span className="text-[11px] text-text-muted uppercase font-bold">Contacte</span>
+                  <span className="text-[11px] text-text-muted uppercase font-bold">{t('formResponses.contactLabel')}</span>
                   <div className="flex items-center gap-3 text-xs">
                     <a href={`mailto:${selectedResponse.email_candidat}`} className="text-brand-600 font-semibold hover:underline flex items-center gap-1.5">
                       <Mail className="w-3.5 h-3.5" />
@@ -665,7 +678,7 @@ export const FormResponsesPage: React.FC = () => {
               {/* Questions & Answers */}
               <div className="pt-4 space-y-3">
                 <h4 className="text-xs font-bold text-text-primary uppercase tracking-wider">
-                  Respostes del Qüestionari
+                  {t('formResponses.answersSectionTitle')}
                 </h4>
 
                 {form?.questions?.map((q, idx) => {
@@ -673,7 +686,7 @@ export const FormResponsesPage: React.FC = () => {
                   return (
                     <div key={q.id} className="p-3.5 rounded-xl bg-bg-surface border border-border space-y-1">
                       <div className="flex items-center gap-2">
-                        <span className="text-xs font-bold text-brand-600">P{idx + 1}.</span>
+                        <span className="text-xs font-bold text-brand-600">{t('formResponses.questionPrefix', { num: idx + 1 })}</span>
                         <span className="text-xs font-bold text-text-primary">{q.pregunta}</span>
                       </div>
 
@@ -682,11 +695,11 @@ export const FormResponsesPage: React.FC = () => {
                           q.tipus === 'boolean' ? (
                             ans.valor === 'true' || ans.valor === '1' ? (
                               <span className="inline-flex items-center gap-1 text-emerald-700 font-bold">
-                                <Check className="w-3.5 h-3.5" /> Sí
+                                <Check className="w-3.5 h-3.5" /> {t('formResponses.yes')}
                               </span>
                             ) : (
                               <span className="inline-flex items-center gap-1 text-rose-700 font-bold">
-                                <XCircle className="w-3.5 h-3.5" /> No
+                                <XCircle className="w-3.5 h-3.5" /> {t('formResponses.no')}
                               </span>
                             )
                           ) : q.tipus === 'multiselect' ? (
@@ -712,7 +725,7 @@ export const FormResponsesPage: React.FC = () => {
                             <span className="whitespace-pre-line text-text-primary">{ans.valor}</span>
                           )
                         ) : (
-                          <span className="text-text-muted italic text-[11px]">Sense resposta</span>
+                          <span className="text-text-muted italic text-[11px]">{t('formResponses.noAnswer')}</span>
                         )}
                       </div>
                     </div>
@@ -723,13 +736,13 @@ export const FormResponsesPage: React.FC = () => {
               {/* Coach Observations */}
               <div className="pt-4 space-y-2">
                 <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider">
-                  Anotacions internes de l'entrenador
+                  {t('formResponses.coachNotesLabel')}
                 </label>
                 <textarea
                   rows={3}
                   value={commentText}
                   onChange={e => setCommentText(e.target.value)}
-                  placeholder="Notes privades sobre el perfil, disponibilitat, trucada..."
+                  placeholder={t('formResponses.coachNotesPlaceholder')}
                   className="w-full bg-bg-surface border border-border rounded-xl px-3 py-2 text-text-primary placeholder-text-muted focus:outline-none focus:border-brand-500 text-xs"
                 />
                 <div className="flex justify-end">
@@ -739,7 +752,7 @@ export const FormResponsesPage: React.FC = () => {
                     className="flex items-center gap-1.5 px-3 py-1.5 bg-bg-surface hover:bg-bg-hover text-text-primary border border-border rounded-xl text-xs font-bold transition shadow-sm"
                   >
                     {savingComment && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                    <span>Desar observacions</span>
+                    <span>{t('formResponses.saveNotesBtn')}</span>
                   </button>
                 </div>
               </div>
@@ -748,16 +761,16 @@ export const FormResponsesPage: React.FC = () => {
             {/* Modal Footer */}
             <div className="p-4 bg-bg-surface border-t border-border flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <span className="text-xs text-text-muted font-medium">Estat:</span>
+                <span className="text-xs text-text-muted font-medium">{t('formResponses.statusLabel')}</span>
                 <select
                   value={selectedResponse.estat}
                   onChange={e => handleStatusChange(selectedResponse.id, e.target.value)}
                   className="text-xs font-bold px-3 py-1.5 rounded-xl border border-border bg-bg-surface text-text-primary focus:outline-none"
                 >
-                  <option value="pendent">Pendent</option>
-                  <option value="contactat">Contactat</option>
-                  <option value="acceptat">Acceptat</option>
-                  <option value="descartat">Descartat</option>
+                  <option value="pendent">{t('formResponses.statuses.pendent')}</option>
+                  <option value="contactat">{t('formResponses.statuses.contactat')}</option>
+                  <option value="acceptat">{t('formResponses.statuses.acceptat')}</option>
+                  <option value="descartat">{t('formResponses.statuses.descartat')}</option>
                 </select>
               </div>
 
@@ -765,7 +778,7 @@ export const FormResponsesPage: React.FC = () => {
                 onClick={() => setSelectedResponse(null)}
                 className="px-4 py-2 bg-bg-hover hover:bg-slate-200 text-text-primary rounded-xl text-xs font-bold transition border border-border"
               >
-                Tancar
+                {t('common.close')}
               </button>
             </div>
           </div>
@@ -782,14 +795,15 @@ export const FormResponsesPage: React.FC = () => {
                   <UserPlus className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-base font-black text-slate-900">Candidatura acceptada!</h3>
+                  <h3 className="text-base font-black text-slate-900">{t('formResponses.acceptModalTitle')}</h3>
                   <p className="text-xs text-slate-600 mt-0.5">
-                    Has marcat <strong>{acceptModalResp.nom_candidat}</strong> com a acceptat.
+                    {t('formResponses.acceptModalDescPrefix')} <strong>{acceptModalResp.nom_candidat}</strong> {t('formResponses.acceptModalDescSuffix')}
                   </p>
                 </div>
               </div>
               <button
                 type="button"
+                aria-label={t('common.close')}
                 onClick={() => setAcceptModalResp(null)}
                 className="text-slate-400 hover:text-slate-700 p-1 rounded-lg"
               >
@@ -807,15 +821,15 @@ export const FormResponsesPage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                  Vols crear l'usuari ara a TrainEE?
+                  {t('formResponses.wantCreateUserLabel')}
                 </label>
                 <select
                   value={wantCreateUser}
                   onChange={e => setWantCreateUser(e.target.value as 'si' | 'no')}
                   className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-bold text-slate-900 focus:outline-none focus:border-brand-500"
                 >
-                  <option value="si">Sí, crear usuari i enviar correu amb contrasenya temporal</option>
-                  <option value="no">No, només mantenir l'estat com a Acceptat</option>
+                  <option value="si">{t('formResponses.wantCreateYes')}</option>
+                  <option value="no">{t('formResponses.wantCreateNo')}</option>
                 </select>
               </div>
 
@@ -823,7 +837,7 @@ export const FormResponsesPage: React.FC = () => {
                 <div className="space-y-3 pt-2 border-t border-slate-100">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-xs font-bold text-slate-600 mb-1">Nom *</label>
+                      <label className="block text-xs font-bold text-slate-600 mb-1">{t('formResponses.firstNameLabel')}</label>
                       <input
                         type="text"
                         required
@@ -833,7 +847,7 @@ export const FormResponsesPage: React.FC = () => {
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-bold text-slate-600 mb-1">Cognoms</label>
+                      <label className="block text-xs font-bold text-slate-600 mb-1">{t('formResponses.lastNameLabel')}</label>
                       <input
                         type="text"
                         value={newUserCognoms}
@@ -844,7 +858,7 @@ export const FormResponsesPage: React.FC = () => {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-slate-600 mb-1">Correu electrònic *</label>
+                    <label className="block text-xs font-bold text-slate-600 mb-1">{t('formResponses.emailLabel')}</label>
                     <input
                       type="email"
                       required
@@ -856,14 +870,14 @@ export const FormResponsesPage: React.FC = () => {
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-xs font-bold text-slate-600 mb-1">Entrenador assignat *</label>
+                      <label className="block text-xs font-bold text-slate-600 mb-1">{t('formResponses.assignedCoachLabel')}</label>
                       <select
                         required
                         value={newUserCoachId}
                         onChange={e => setNewUserCoachId(e.target.value)}
                         className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-sm font-semibold focus:outline-none focus:border-brand-500"
                       >
-                        <option value="">Selecciona entrenador...</option>
+                        <option value="">{t('formResponses.selectCoachPlaceholder')}</option>
                         {coaches.map(c => (
                           <option key={c.id} value={c.id}>
                             {c.nom}
@@ -872,7 +886,7 @@ export const FormResponsesPage: React.FC = () => {
                       </select>
                     </div>
                     <div>
-                      <label className="block text-xs font-bold text-slate-600 mb-1">Idioma del correu *</label>
+                      <label className="block text-xs font-bold text-slate-600 mb-1">{t('formResponses.emailLanguageLabel')}</label>
                       <select
                         value={newUserIdioma}
                         onChange={e => setNewUserIdioma(e.target.value as 'CAT' | 'ESP' | 'ENG')}
@@ -892,11 +906,11 @@ export const FormResponsesPage: React.FC = () => {
                       onChange={e => setNewUserWellness(e.target.checked)}
                       className="w-4 h-4 text-brand-500 rounded border-slate-300"
                     />
-                    <span className="text-xs font-bold text-slate-700">Activar compromís Wellness</span>
+                    <span className="text-xs font-bold text-slate-700">{t('formResponses.wellnessCommitmentLabel')}</span>
                   </label>
 
                   <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-2.5 leading-snug">
-                    Es generarà una contrasenya temporal i s'enviarà per correu electrònic. Quan l'usuari entri per primera vegada haurà de canviar-la obligatòriament i rebràs un missatge intern automàtic quan s'activi i quan ompli el seu perfil/facturació.
+                    {t('formResponses.tempPasswordNotice')}
                   </p>
                 </div>
               )}
@@ -907,7 +921,7 @@ export const FormResponsesPage: React.FC = () => {
                   onClick={() => setAcceptModalResp(null)}
                   className="px-4 py-2 rounded-xl text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 transition"
                 >
-                  Cancel·lar
+                  {t('common.cancel')}
                 </button>
                 <button
                   type="submit"
@@ -915,7 +929,7 @@ export const FormResponsesPage: React.FC = () => {
                   className="px-5 py-2 rounded-xl text-xs font-extrabold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 inline-flex items-center gap-1.5 shadow-sm transition"
                 >
                   {creatingUser && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  <span>{wantCreateUser === 'si' ? 'Crear usuari i enviar correu' : 'Guardar i tancar'}</span>
+                  <span>{wantCreateUser === 'si' ? t('formResponses.createAndSendBtn') : t('formResponses.saveAndCloseBtn')}</span>
                 </button>
               </div>
             </form>

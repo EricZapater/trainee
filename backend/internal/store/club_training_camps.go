@@ -139,6 +139,65 @@ func (s *PostgresStore) loadEntrenadorsByCampID(ctx context.Context, campID stri
 	return list, rows.Err()
 }
 
+func (s *PostgresStore) loadNivellsByCampIDs(ctx context.Context, campIDs []string) (map[string][]models.ClubTrainingCampNivell, error) {
+	result := make(map[string][]models.ClubTrainingCampNivell, len(campIDs))
+	if len(campIDs) == 0 {
+		return result, nil
+	}
+	rows, err := s.pool.Query(ctx, `
+		SELECT n.id, n.training_camp_id, n.nom, n.descripcio, n.color_hex, n.distancia_km::float8,
+		       n.desnivell_positiu, n.gpx_r2_key, n.gpx_url, n.enllac_extern, n.ordre,
+		       (SELECT COUNT(*) FROM club_training_camp_inscripcions i
+		        WHERE i.nivell_id = n.id AND i.estat = 'confirmat') AS total_inscrits
+		FROM club_training_camp_nivells n
+		WHERE n.training_camp_id = ANY($1::uuid[])
+		ORDER BY n.ordre ASC, n.created_at ASC
+	`, campIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var n models.ClubTrainingCampNivell
+		if err := rows.Scan(
+			&n.ID, &n.TrainingCampID, &n.Nom, &n.Descripcio, &n.ColorHex, &n.DistanciaKm,
+			&n.DesnivellPositiu, &n.GpxR2Key, &n.GpxURL, &n.EnllacExtern, &n.Ordre, &n.TotalInscrits,
+		); err != nil {
+			return nil, err
+		}
+		result[n.TrainingCampID] = append(result[n.TrainingCampID], n)
+	}
+	return result, rows.Err()
+}
+
+func (s *PostgresStore) loadEntrenadorsByCampIDs(ctx context.Context, campIDs []string) (map[string][]models.ClubTrainingCampEntrenador, error) {
+	result := make(map[string][]models.ClubTrainingCampEntrenador, len(campIDs))
+	if len(campIDs) == 0 {
+		return result, nil
+	}
+	rows, err := s.pool.Query(ctx, `
+		SELECT ce.id, ce.training_camp_id, ce.entrenador_id::text, en.nom, ce.percentatge::float8
+		FROM club_training_camp_entrenadors ce
+		JOIN entrenadors en ON en.id = ce.entrenador_id
+		WHERE ce.training_camp_id = ANY($1::uuid[])
+		ORDER BY ce.percentatge DESC, en.nom ASC
+	`, campIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var e models.ClubTrainingCampEntrenador
+		if err := rows.Scan(&e.ID, &e.TrainingCampID, &e.EntrenadorID, &e.EntrenadorNom, &e.Percentatge); err != nil {
+			return nil, err
+		}
+		result[e.TrainingCampID] = append(result[e.TrainingCampID], e)
+	}
+	return result, rows.Err()
+}
+
 func (s *PostgresStore) ListClubTrainingCamps(ctx context.Context, includeDrafts bool, viewerUserID *string) ([]models.ClubTrainingCamp, error) {
 	whereClause := ""
 	if !includeDrafts {
@@ -213,16 +272,28 @@ func (s *PostgresStore) ListClubTrainingCamps(ctx context.Context, includeDrafts
 		return nil, err
 	}
 
+	campIDs := make([]string, len(list))
 	for i := range list {
-		nivs, errN := s.loadNivellsByCampID(ctx, list[i].ID)
+		campIDs[i] = list[i].ID
+	}
+	nivsByCamp, errN := s.loadNivellsByCampIDs(ctx, campIDs)
+	coachesByCamp, errE := s.loadEntrenadorsByCampIDs(ctx, campIDs)
+	for i := range list {
 		if errN == nil {
-			list[i].Nivells = nivs
+			if nivs := nivsByCamp[list[i].ID]; nivs != nil {
+				list[i].Nivells = nivs
+			} else {
+				list[i].Nivells = []models.ClubTrainingCampNivell{}
+			}
 		} else {
 			list[i].Nivells = []models.ClubTrainingCampNivell{}
 		}
-		coaches, errE := s.loadEntrenadorsByCampID(ctx, list[i].ID)
 		if errE == nil {
-			list[i].Entrenadors = coaches
+			if coaches := coachesByCamp[list[i].ID]; coaches != nil {
+				list[i].Entrenadors = coaches
+			} else {
+				list[i].Entrenadors = []models.ClubTrainingCampEntrenador{}
+			}
 		} else {
 			list[i].Entrenadors = []models.ClubTrainingCampEntrenador{}
 		}
@@ -338,6 +409,10 @@ func (s *PostgresStore) buildClubTrainingCampDetail(ctx context.Context, whereSQ
 				})
 			}
 		}
+		if err := partRows.Err(); err != nil {
+			partRows.Close()
+			return nil, err
+		}
 		partRows.Close()
 	}
 
@@ -405,6 +480,10 @@ func (s *PostgresStore) buildClubTrainingCampDetail(ctx context.Context, whereSQ
 						respostesMap[qid] = val
 					}
 				}
+				if err := aRows.Err(); err != nil {
+					aRows.Close()
+					return nil, err
+				}
 				aRows.Close()
 			}
 			meva.Respostes = respostesMap
@@ -440,6 +519,10 @@ func (s *PostgresStore) syncCampNivellsTx(ctx context.Context, tx pgx.Tx, campID
 			return nil, err
 		}
 		oldMap[oid] = gpxKey
+	}
+	if err := oldRows.Err(); err != nil {
+		oldRows.Close()
+		return nil, err
 	}
 	oldRows.Close()
 
@@ -857,6 +940,10 @@ func (s *PostgresStore) DeleteClubTrainingCamp(ctx context.Context, id string) (
 			keys = append(keys, k)
 		}
 	}
+	if err := mRows.Err(); err != nil {
+		mRows.Close()
+		return nil, err
+	}
 	mRows.Close()
 
 	fRows, _ := tx.Query(ctx, `SELECT r2_key FROM club_training_camp_fotos WHERE training_camp_id = $1 AND r2_key <> ''`, id)
@@ -865,6 +952,10 @@ func (s *PostgresStore) DeleteClubTrainingCamp(ctx context.Context, id string) (
 		if fRows.Scan(&k) == nil && k != "" {
 			keys = append(keys, k)
 		}
+	}
+	if err := fRows.Err(); err != nil {
+		fRows.Close()
+		return nil, err
 	}
 	fRows.Close()
 
@@ -937,6 +1028,10 @@ func (s *PostgresStore) saveCampFormAnswersTx(
 		if qRows.Scan(&q.id, &q.pregunta, &q.obligatori) == nil {
 			qs = append(qs, q)
 		}
+	}
+	if err := qRows.Err(); err != nil {
+		qRows.Close()
+		return nil, err
 	}
 	qRows.Close()
 
@@ -1179,11 +1274,14 @@ func (s *PostgresStore) UpsertClubCampInscripcioExternaByToken(ctx context.Conte
 		`, campID, strings.TrimSpace(req.ManageToken)).Scan(&existingID, &existingRespID)
 	}
 	if existingID == "" {
-		_ = tx.QueryRow(ctx, `
-			SELECT id, form_response_id::text FROM club_training_camp_inscripcions
+		var dupID string
+		if errDup := tx.QueryRow(ctx, `
+			SELECT id FROM club_training_camp_inscripcions
 			WHERE training_camp_id = $1 AND email_normalitzat = $2 AND estat = 'confirmat'
 			LIMIT 1
-		`, campID, emailNorm).Scan(&existingID, &existingRespID)
+		`, campID, emailNorm).Scan(&dupID); errDup == nil && dupID != "" {
+			return nil, nil, fmt.Errorf("ja existeix una inscripció confirmada amb aquest correu; utilitza l'enllaç de gestió del correu de confirmació per modificar-la")
+		}
 	}
 
 	var linkedUserID *string
@@ -1333,14 +1431,14 @@ func (s *PostgresStore) DeleteClubCampFotosBatch(ctx context.Context, campID str
 				keys = append(keys, k)
 			}
 		}
-		return keys, nil
+		return keys, rows.Err()
 	}
 	if len(fotoIDs) == 0 {
 		return keys, nil
 	}
 	rows, err := s.pool.Query(ctx, `
 		DELETE FROM club_training_camp_fotos
-		WHERE training_camp_id = $1::uuid AND id::text = ANY($2::text[])
+		WHERE training_camp_id = $1::uuid AND id = ANY($2::uuid[])
 		RETURNING COALESCE(NULLIF(r2_key, ''), url)
 	`, campID, fotoIDs)
 	if err != nil {
@@ -1353,7 +1451,7 @@ func (s *PostgresStore) DeleteClubCampFotosBatch(ctx context.Context, campID str
 			keys = append(keys, k)
 		}
 	}
-	return keys, nil
+	return keys, rows.Err()
 }
 
 // ============================================================
@@ -1424,6 +1522,10 @@ func (s *PostgresStore) GetClubTrainingCampEstudi(ctx context.Context, campID st
 		}
 		out.Inscrits = append(out.Inscrits, r)
 	}
+	if err := rowsI.Err(); err != nil {
+		rowsI.Close()
+		return nil, err
+	}
 	rowsI.Close()
 
 	// Carregar respostes mèdiques/legals per tots els inscrits amb form_response_id
@@ -1433,7 +1535,7 @@ func (s *PostgresStore) GetClubTrainingCampEstudi(ctx context.Context, campID st
 			SELECT fa.response_id::text, fa.question_id::text, fq.pregunta, COALESCE(fa.valor, '')
 			FROM form_answers fa
 			JOIN form_questions fq ON fq.id = fa.question_id
-			WHERE fa.response_id::text = ANY($1::text[])
+			WHERE fa.response_id = ANY($1::uuid[])
 			ORDER BY fq.ordre ASC
 		`, respIDs)
 		if errA == nil {
@@ -1443,6 +1545,10 @@ func (s *PostgresStore) GetClubTrainingCampEstudi(ctx context.Context, campID st
 				if aRows.Scan(&rID, &ans.QuestionID, &ans.Pregunta, &ans.Valor) == nil {
 					ansMap[rID] = append(ansMap[rID], ans)
 				}
+			}
+			if err := aRows.Err(); err != nil {
+				aRows.Close()
+				return nil, err
 			}
 			aRows.Close()
 		}
@@ -1490,6 +1596,10 @@ func (s *PostgresStore) GetClubTrainingCampEstudi(ctx context.Context, campID st
 			}
 		}
 	}
+	if err := rowsV.Err(); err != nil {
+		rowsV.Close()
+		return nil, err
+	}
 	rowsV.Close()
 
 	// 3. Totes les factures de compra vinculades al camp (o al seu article)
@@ -1520,6 +1630,10 @@ func (s *PostgresStore) GetClubTrainingCampEstudi(ctx context.Context, campID st
 		out.Resum.TotalCompresBase += cp.BaseImposable
 		out.Resum.TotalCompresTotal += cp.TotalPagar
 	}
+	if err := rowsC.Err(); err != nil {
+		rowsC.Close()
+		return nil, err
+	}
 	rowsC.Close()
 
 	// 3B. Despeses operatives vinculades directament al Training Camp
@@ -1542,6 +1656,10 @@ func (s *PostgresStore) GetClubTrainingCampEstudi(ctx context.Context, campID st
 				out.Resum.TotalCompresBase += imp
 				out.Resum.TotalCompresTotal += imp
 			}
+		}
+		if err := rowsD.Err(); err != nil {
+			rowsD.Close()
+			return nil, err
 		}
 		rowsD.Close()
 	}
@@ -1578,6 +1696,16 @@ func (s *PostgresStore) GetClubTrainingCampEstudi(ctx context.Context, campID st
 }
 
 func (s *PostgresStore) FacturarClubCampInscripcio(ctx context.Context, campID, inscripcioID string, req models.FacturarCampInscripcioRequest) (*models.FinFacturaVenda, error) {
+	var out *models.FinFacturaVenda
+	err := s.withAdvisoryLock(ctx, "facturar_camp_insc:"+inscripcioID, func(lockCtx context.Context) error {
+		var errInner error
+		out, errInner = s.facturarClubCampInscripcioLocked(lockCtx, campID, inscripcioID, req)
+		return errInner
+	})
+	return out, err
+}
+
+func (s *PostgresStore) facturarClubCampInscripcioLocked(ctx context.Context, campID, inscripcioID string, req models.FacturarCampInscripcioRequest) (*models.FinFacturaVenda, error) {
 	camp, err := s.getClubTrainingCampHeader(ctx, "c.id = $1", campID, nil)
 	if err != nil {
 		return nil, err
@@ -1667,16 +1795,23 @@ func (s *PostgresStore) FacturarClubCampInscripcio(ctx context.Context, campID, 
 	}
 
 	var baseImp float64
+	var totalPvpPtr *float64
 	if req.ImportTotal != nil && *req.ImportTotal >= 0 {
-		baseImp = roundCurrency(*req.ImportTotal / (1.0 + ivaPct/100.0))
+		pvp := roundCurrency(*req.ImportTotal)
+		totalPvpPtr = &pvp
+		baseImp = roundCurrency(pvp / (1.0 + ivaPct/100.0))
 	} else if req.BaseImposable != nil && *req.BaseImposable >= 0 {
 		baseImp = roundCurrency(*req.BaseImposable)
 	} else if camp.PreuFinal > 0 {
-		baseImp = roundCurrency(camp.PreuFinal / (1.0 + ivaPct/100.0))
+		pvp := roundCurrency(camp.PreuFinal)
+		totalPvpPtr = &pvp
+		baseImp = roundCurrency(pvp / (1.0 + ivaPct/100.0))
 	} else if camp.PreuBase > 0 {
 		baseImp = roundCurrency(camp.PreuBase)
 	} else if artPreuFinal > 0 {
-		baseImp = roundCurrency(artPreuFinal / (1.0 + ivaPct/100.0))
+		pvp := roundCurrency(artPreuFinal)
+		totalPvpPtr = &pvp
+		baseImp = roundCurrency(pvp / (1.0 + ivaPct/100.0))
 	} else {
 		baseImp = roundCurrency(artPreuBase)
 	}
@@ -1698,6 +1833,7 @@ func (s *PostgresStore) FacturarClubCampInscripcio(ctx context.Context, campID, 
 		ArticleID:       artPtr,
 		Concepte:        fmt.Sprintf("Training Camp · %s (%s)", camp.Titol, strings.TrimSpace(nom+" "+cognoms)),
 		BaseImposable:   baseImp,
+		TotalPvp:        totalPvpPtr,
 		IvaPercentatge:  ivaPct,
 		CausaExempcio:   causaExemp,
 		IrpfPercentatge: irpfPct,

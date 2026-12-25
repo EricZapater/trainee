@@ -34,16 +34,29 @@ self.addEventListener('push', (event) => {
   );
 });
 
+function resolveSameOriginUrl(rawUrl) {
+  try {
+    const resolved = new URL(rawUrl || '/missatges', self.location.origin);
+    if (resolved.origin !== self.location.origin) {
+      return '/missatges';
+    }
+    return resolved.href;
+  } catch {
+    return '/missatges';
+  }
+}
+
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const targetUrl = (event.notification && event.notification.data && event.notification.data.url) || '/missatges';
+  const rawUrl = (event.notification && event.notification.data && event.notification.data.url) || '/missatges';
+  const targetUrl = resolveSameOriginUrl(rawUrl);
 
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
       for (const client of clientList) {
         if ('focus' in client) {
           if ('navigate' in client) {
-            client.navigate(targetUrl);
+            return client.navigate(targetUrl).then((navClient) => (navClient || client).focus());
           }
           return client.focus();
         }

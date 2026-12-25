@@ -1,4 +1,7 @@
-import React, { useState, useEffect, useMemo } from 'react'
+import React, { useState, useEffect, useMemo, useCallback } from 'react'
+import { useTranslation } from 'react-i18next'
+import { getDateLocale } from '../i18n'
+import { getApiErrorMessage } from '../utils/errors'
 import { RowActionsMenu } from '../components/RowActionsMenu'
 import { 
   Users, 
@@ -49,7 +52,35 @@ interface AtletaItem {
   actiu: boolean
 }
 
+const DEACTIVATION_REASONS = [
+  'Econòmic',
+  'Lesió / Salut',
+  'Manca de temps',
+  'Objectiu assolit',
+  "Canvi d'entrenador / club",
+  'Insatisfacció',
+  'Pausa temporal',
+  'Altres'
+] as const
+
+const DEACTIVATION_REASON_KEYS: Record<string, string> = {
+  'Econòmic': 'athletesManager.deactivationReasons.economic',
+  'Lesió / Salut': 'athletesManager.deactivationReasons.injury',
+  'Manca de temps': 'athletesManager.deactivationReasons.noTime',
+  'Objectiu assolit': 'athletesManager.deactivationReasons.goalAchieved',
+  "Canvi d'entrenador / club": 'athletesManager.deactivationReasons.coachChange',
+  'Insatisfacció': 'athletesManager.deactivationReasons.dissatisfaction',
+  'Pausa temporal': 'athletesManager.deactivationReasons.tempPause',
+  'Altres': 'athletesManager.deactivationReasons.other'
+}
+
 export const AthletesManagerPage: React.FC = () => {
+  const { t, i18n } = useTranslation()
+  const dateLocale = getDateLocale(i18n.language)
+  const getDeactivationReasonLabel = (reason: string) => {
+    const key = DEACTIVATION_REASON_KEYS[reason]
+    return key ? t(key, { defaultValue: reason }) : reason
+  }
   const [atletes, setAtletes] = useState<AtletaItem[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -70,16 +101,6 @@ export const AthletesManagerPage: React.FC = () => {
   const [historyLoading, setHistoryLoading] = useState(false)
 
   // Deactivation reason modal state
-  const DEACTIVATION_REASONS = [
-    'Econòmic',
-    'Lesió / Salut',
-    'Manca de temps',
-    'Objectiu assolit',
-    "Canvi d'entrenador / club",
-    'Insatisfacció',
-    'Pausa temporal',
-    'Altres'
-  ]
   const [deactivatingAtleta, setDeactivatingAtleta] = useState<AtletaItem | null>(null)
   const [deactivateMotiu, setDeactivateMotiu] = useState('Econòmic')
   const [deactivateObs, setDeactivateObs] = useState('')
@@ -110,9 +131,9 @@ export const AthletesManagerPage: React.FC = () => {
       ])
       setEconomicaData(eco)
       setArticlesList(arts.filter(a => a.actiu))
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error(err)
-      showToast('Error carregant dades econòmiques', 'error')
+      showToast(getApiErrorMessage(err, t('athletesManager.errorLoadingEconomica')), 'error')
     } finally {
       setEconomicaLoading(false)
     }
@@ -140,11 +161,11 @@ export const AthletesManagerPage: React.FC = () => {
         telefon: economicaData.telefon,
         unitat_negoci_ids: economicaData.unitat_negoci_ids || [],
       })
-      showToast('Configuració econòmica guardada!')
+      showToast(t('athletesManager.toastEconomicaSaved'))
       setEconomicaAtleta(null)
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error(err)
-      showToast('Error guardant configuració econòmica', 'error')
+      showToast(getApiErrorMessage(err, t('athletesManager.errorSavingEconomica')), 'error')
     } finally {
       setEconomicaSaving(false)
     }
@@ -155,23 +176,29 @@ export const AthletesManagerPage: React.FC = () => {
     setTimeout(() => setToastMessage(null), 3500)
   }
 
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     try {
       setLoading(true)
       setError(null)
       const data = await getAtletes()
       setAtletes(data || [])
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error(err)
-      setError('No s\'ha pogut carregar la llista d\'atletes.')
+      setError(getApiErrorMessage(err, t('athletesManager.errorLoadingAthletes')))
     } finally {
       setLoading(false)
     }
-  }
+  }, [t])
 
   useEffect(() => {
-    loadData()
-  }, [])
+    let cancelled = false
+    void Promise.resolve().then(() => {
+      if (!cancelled) return loadData()
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [loadData])
 
   // Filtered athletes
   const filteredAtletes = useMemo(() => {
@@ -197,10 +224,14 @@ export const AthletesManagerPage: React.FC = () => {
     setAtletes(prev => prev.map(a => (a.id === atleta.id ? { ...a, compromis_wellness: nextVal } : a)))
     try {
       await toggleAtletaCompromisWellness(atleta.id, nextVal)
-      showToast(`Compromís Wellness ${nextVal ? 'activat' : 'desactivat'} per a ${atleta.nom}`)
+      showToast(
+        nextVal
+          ? t('athletesManager.toastWellnessOn', { name: atleta.nom })
+          : t('athletesManager.toastWellnessOff', { name: atleta.nom })
+      )
     } catch {
       setAtletes(prev => prev.map(a => (a.id === atleta.id ? { ...a, compromis_wellness: !nextVal } : a)))
-      showToast('Error actualitzant el compromís wellness', 'error')
+      showToast(t('athletesManager.errorToggleWellness'), 'error')
     }
   }
 
@@ -218,10 +249,10 @@ export const AthletesManagerPage: React.FC = () => {
     setAtletes(prev => prev.map(a => a.id === atleta.id ? { ...a, actiu: true } : a))
     try {
       await toggleAtletaStatus(atleta.id, true)
-      showToast(`Atleta ${atleta.nom} activat`)
-    } catch (err: any) {
+      showToast(t('athletesManager.toastActivated', { name: atleta.nom }))
+    } catch (err: unknown) {
       setAtletes(prev => prev.map(a => a.id === atleta.id ? { ...a, actiu: atleta.actiu } : a))
-      showToast(err.response?.data?.error || 'Error actualitzant l\'estat', 'error')
+      showToast(getApiErrorMessage(err, t('athletesManager.errorUpdateStatus')), 'error')
     }
   }
 
@@ -229,11 +260,11 @@ export const AthletesManagerPage: React.FC = () => {
     e.preventDefault()
     if (!deactivatingAtleta) return
     if (!deactivateMotiu.trim()) {
-      setDeactivateError('Selecciona un motiu de baixa.')
+      setDeactivateError(t('athletesManager.errorSelectReason'))
       return
     }
     if (deactivateMotiu === 'Altres' && !deactivateObs.trim()) {
-      setDeactivateError("Si selecciones «Altres», cal especificar el detall a les observacions.")
+      setDeactivateError(t('athletesManager.errorOtherReasonRequired'))
       return
     }
 
@@ -242,10 +273,15 @@ export const AthletesManagerPage: React.FC = () => {
     try {
       await toggleAtletaStatus(deactivatingAtleta.id, false, deactivateMotiu, deactivateObs.trim())
       setAtletes(prev => prev.map(a => a.id === deactivatingAtleta.id ? { ...a, actiu: false } : a))
-      showToast(`Atleta ${deactivatingAtleta.nom} desactivat (${deactivateMotiu})`)
+      showToast(
+        t('athletesManager.toastDeactivated', {
+          name: deactivatingAtleta.nom,
+          reason: getDeactivationReasonLabel(deactivateMotiu)
+        })
+      )
       setDeactivatingAtleta(null)
-    } catch (err: any) {
-      setDeactivateError(err.response?.data?.error || 'Error desactivant l\'atleta.')
+    } catch (err: unknown) {
+      setDeactivateError(getApiErrorMessage(err, t('athletesManager.errorDeactivating')))
     } finally {
       setDeactivating(false)
     }
@@ -274,11 +310,11 @@ export const AthletesManagerPage: React.FC = () => {
       if (editForm.compromis_wellness !== Boolean(editingAtleta.compromis_wellness)) {
         await toggleAtletaCompromisWellness(editingAtleta.id, editForm.compromis_wellness)
       }
-      showToast('Dades de l\'atleta actualitzades correctament')
+      showToast(t('athletesManager.toastDetailsUpdated'))
       setEditingAtleta(null)
       loadData()
-    } catch (err: any) {
-      showToast(err.response?.data?.error || 'Error desant les dades', 'error')
+    } catch (err: unknown) {
+      showToast(getApiErrorMessage(err, t('athletesManager.errorSaveDetails')), 'error')
     } finally {
       setSavingDetails(false)
     }
@@ -291,8 +327,8 @@ export const AthletesManagerPage: React.FC = () => {
     try {
       const data = await getAtletaStatusHistory(atleta.id)
       setHistoryList(data || [])
-    } catch (err) {
-      showToast('Error carregant l\'historial de l\'atleta', 'error')
+    } catch {
+      showToast(t('athletesManager.errorLoadingHistory'), 'error')
       setHistoryAtleta(null)
     } finally {
       setHistoryLoading(false)
@@ -315,8 +351,8 @@ export const AthletesManagerPage: React.FC = () => {
         const matched = coaches.find(c => c.nom === atleta.entrenador_nom)
         if (matched) setSelectedEntrenadorId(matched.id)
       }
-    } catch (err) {
-      showToast('Error carregant la llista d\'entrenadors', 'error')
+    } catch {
+      showToast(t('athletesManager.errorLoadingCoaches'), 'error')
     }
   }
 
@@ -325,11 +361,11 @@ export const AthletesManagerPage: React.FC = () => {
     setReassigning(true)
     try {
       await reassignAtleta(reassignAtletaItem.id, selectedEntrenadorId)
-      showToast(`Atleta traspassat correctament`)
+      showToast(t('athletesManager.toastReassigned'))
       setReassignAtletaItem(null)
       loadData()
-    } catch (err: any) {
-      showToast(err.response?.data?.error || 'Error reassignant l\'atleta', 'error')
+    } catch (err: unknown) {
+      showToast(getApiErrorMessage(err, t('athletesManager.errorReassign')), 'error')
     } finally {
       setReassigning(false)
     }
@@ -359,9 +395,9 @@ export const AthletesManagerPage: React.FC = () => {
               <Users className="w-5 h-5" />
             </div>
             <div>
-              <h1 className="text-xl sm:text-2xl font-black text-text-primary tracking-tight">Gestió d'Atletes</h1>
+              <h1 className="text-xl sm:text-2xl font-black text-text-primary tracking-tight">{t('athletesManager.title')}</h1>
               <p className="text-xs sm:text-sm text-text-muted mt-0.5">
-                Supervisa el teu equip, activa o desactiva accessos i consulta l'historial d'activitat.
+                {t('athletesManager.subtitle')}
               </p>
             </div>
           </div>
@@ -377,7 +413,7 @@ export const AthletesManagerPage: React.FC = () => {
                 : 'text-text-secondary hover:text-text-primary'
             }`}
           >
-            Tots ({atletes.length})
+            {t('athletesManager.filterAll', { count: atletes.length })}
           </button>
           <button
             onClick={() => setStatusFilter('active')}
@@ -388,7 +424,7 @@ export const AthletesManagerPage: React.FC = () => {
             }`}
           >
             <UserCheck className="w-3.5 h-3.5" />
-            Actius ({activeCount})
+            {t('athletesManager.filterActive', { count: activeCount })}
           </button>
           <button
             onClick={() => setStatusFilter('inactive')}
@@ -399,7 +435,7 @@ export const AthletesManagerPage: React.FC = () => {
             }`}
           >
             <UserX className="w-3.5 h-3.5" />
-            Inactius ({inactiveCount})
+            {t('athletesManager.filterInactive', { count: inactiveCount })}
           </button>
         </div>
       </div>
@@ -410,7 +446,7 @@ export const AthletesManagerPage: React.FC = () => {
           <Search className="w-4 h-4 text-text-muted absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
-            placeholder="Cercar per nom, cognoms o correu..."
+            placeholder={t('athletesManager.searchPlaceholder')}
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
             className="w-full pl-9 pr-8 py-2 bg-bg-surface border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
@@ -431,7 +467,7 @@ export const AthletesManagerPage: React.FC = () => {
           className="w-full sm:w-auto px-3.5 py-2 rounded-xl text-xs font-bold text-text-secondary hover:text-text-primary hover:bg-bg-hover border border-border flex items-center justify-center gap-1.5 transition-colors"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-          Actualitzar
+          {t('athletesManager.refreshBtn')}
         </button>
       </div>
 
@@ -447,14 +483,14 @@ export const AthletesManagerPage: React.FC = () => {
       {loading ? (
         <div className="glass-card p-12 text-center text-text-muted">
           <Loader2 className="w-8 h-8 animate-spin mx-auto text-brand-500 mb-3" />
-          <p className="text-sm font-semibold">Carregant el llistat d'atletes...</p>
+          <p className="text-sm font-semibold">{t('athletesManager.loadingAthletes')}</p>
         </div>
       ) : filteredAtletes.length === 0 ? (
         <div className="glass-card p-12 text-center text-text-muted">
           <Users className="w-12 h-12 mx-auto text-text-muted/40 mb-3" />
-          <h3 className="text-base font-bold text-text-primary">No s'ha trobat cap atleta</h3>
+          <h3 className="text-base font-bold text-text-primary">{t('athletesManager.emptyTitle')}</h3>
           <p className="text-xs text-text-muted mt-1">
-            {searchQuery ? 'Cap resultat coincideix amb la cerca actual.' : 'No tens cap atleta assignat en aquest estat.'}
+            {searchQuery ? t('athletesManager.emptySearch') : t('athletesManager.emptyState')}
           </p>
         </div>
       ) : (
@@ -482,7 +518,7 @@ export const AthletesManagerPage: React.FC = () => {
                       <p className="text-xs text-text-muted truncate">{atleta.email}</p>
                       {atleta.entrenador_nom && (
                         <span className="inline-block mt-1 px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200/70 text-[10px] font-bold">
-                          Entrenador: {atleta.entrenador_nom}
+                          {t('athletesManager.coachLabel', { name: atleta.entrenador_nom })}
                         </span>
                       )}
                     </div>
@@ -500,12 +536,12 @@ export const AthletesManagerPage: React.FC = () => {
                     {atleta.actiu ? (
                       <>
                         <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                        Actiu
+                        {t('athletesManager.statusActive')}
                       </>
                     ) : (
                       <>
                         <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
-                        Inactiu
+                        {t('athletesManager.statusInactive')}
                       </>
                     )}
                   </button>
@@ -514,7 +550,7 @@ export const AthletesManagerPage: React.FC = () => {
                 {/* Compromís Wellness Row (Mobile) */}
                 <div className="flex items-center justify-between bg-slate-50/80 px-3 py-2 rounded-xl border border-border/80">
                   <span className="text-xs font-semibold text-text-secondary flex items-center gap-1.5">
-                    <HeartPulse className="w-3.5 h-3.5 text-emerald-600" /> Compromís Wellness
+                    <HeartPulse className="w-3.5 h-3.5 text-emerald-600" /> {t('athletesManager.wellnessCommitment')}
                   </span>
                   <button
                     onClick={() => handleToggleCompromisWellness(atleta)}
@@ -523,10 +559,10 @@ export const AthletesManagerPage: React.FC = () => {
                         ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
                         : 'bg-white text-text-muted border-border'
                     }`}
-                    title="Activar/Desactivar compromís de seguiment Wellness"
+                    title={t('athletesManager.wellnessToggleTitle')}
                   >
                     <span className={`w-1.5 h-1.5 rounded-full ${atleta.compromis_wellness ? 'bg-emerald-500' : 'bg-slate-300'}`} />
-                    {atleta.compromis_wellness ? 'Actiu' : 'No actiu'}
+                    {atleta.compromis_wellness ? t('athletesManager.wellnessYes') : t('athletesManager.wellnessNoMobile')}
                   </button>
                 </div>
 
@@ -535,34 +571,34 @@ export const AthletesManagerPage: React.FC = () => {
                   <button
                     onClick={() => openEditModal(atleta)}
                     className="p-2 text-text-secondary hover:text-text-primary hover:bg-bg-hover rounded-lg flex items-center gap-1 font-medium transition-colors"
-                    title="Editar nom i cognoms"
+                    title={t('athletesManager.editTitle')}
                   >
                     <Edit3 className="w-3.5 h-3.5 text-blue-500" />
-                    <span>Editar</span>
+                    <span>{t('athletesManager.editBtn')}</span>
                   </button>
                   <button
                     onClick={() => openHistoryModal(atleta)}
                     className="p-2 text-text-secondary hover:text-text-primary hover:bg-bg-hover rounded-lg flex items-center gap-1 font-medium transition-colors"
-                    title="Historial d'activació"
+                    title={t('athletesManager.historyTitle')}
                   >
                     <History className="w-3.5 h-3.5 text-indigo-500" />
-                    <span>Historial</span>
+                    <span>{t('athletesManager.historyBtn')}</span>
                   </button>
                   <button
                     onClick={() => openReassignModal(atleta)}
                     className="p-2 text-text-secondary hover:text-text-primary hover:bg-bg-hover rounded-lg flex items-center gap-1 font-medium transition-colors"
-                    title="Reassignar entrenador"
+                    title={t('athletesManager.reassignTitle')}
                   >
                     <ArrowLeftRight className="w-3.5 h-3.5 text-amber-500" />
-                    <span>Reassignar</span>
+                    <span>{t('athletesManager.reassignBtn')}</span>
                   </button>
                   <button
                     onClick={() => openEconomicaModal(atleta)}
                     className="p-2 text-emerald-700 hover:bg-emerald-50 rounded-lg flex items-center gap-1 font-bold transition-colors ml-auto"
-                    title="Quota i Facturació Recurrent"
+                    title={t('athletesManager.quotaTitle')}
                   >
                     <CreditCard className="w-3.5 h-3.5 text-emerald-600" />
-                    <span>Quota</span>
+                    <span>{t('athletesManager.quotaBtn')}</span>
                   </button>
                 </div>
               </div>
@@ -575,12 +611,12 @@ export const AthletesManagerPage: React.FC = () => {
               <table className="w-full text-left text-sm">
                 <thead>
                   <tr className="bg-bg-surface/80 border-b border-border text-xs font-bold text-text-secondary uppercase tracking-wider">
-                    <th className="py-3.5 px-4">Atleta</th>
-                    <th className="py-3.5 px-4">Correu Electrònic</th>
-                    <th className="py-3.5 px-4">Entrenador Actual</th>
-                    <th className="py-3.5 px-4 text-center">Estat</th>
-                    <th className="py-3.5 px-4 text-center">Compromís Wellness</th>
-                    <th className="py-3.5 px-4 text-right">Accions</th>
+                    <th className="py-3.5 px-4">{t('athletesManager.thAthlete')}</th>
+                    <th className="py-3.5 px-4">{t('athletesManager.thEmail')}</th>
+                    <th className="py-3.5 px-4">{t('athletesManager.thCurrentCoach')}</th>
+                    <th className="py-3.5 px-4 text-center">{t('athletesManager.thStatus')}</th>
+                    <th className="py-3.5 px-4 text-center">{t('athletesManager.thWellness')}</th>
+                    <th className="py-3.5 px-4 text-right">{t('athletesManager.thActions')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
@@ -611,7 +647,7 @@ export const AthletesManagerPage: React.FC = () => {
                       </td>
                       <td className="py-3 px-4">
                         <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200/70">
-                          {atleta.entrenador_nom || entrenadorsList.find(c => c.id === atleta.entrenador_id)?.nom || 'Assignat'}
+                          {atleta.entrenador_nom || entrenadorsList.find(c => c.id === atleta.entrenador_id)?.nom || t('athletesManager.coachAssignedFallback')}
                         </span>
                       </td>
                       <td className="py-3 px-4 text-center">
@@ -631,7 +667,7 @@ export const AthletesManagerPage: React.FC = () => {
                           <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${
                             atleta.actiu ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'
                           }`}>
-                            {atleta.actiu ? 'Actiu' : 'Inactiu'}
+                            {atleta.actiu ? t('athletesManager.statusActive') : t('athletesManager.statusInactive')}
                           </span>
                         </div>
                       </td>
@@ -642,7 +678,7 @@ export const AthletesManagerPage: React.FC = () => {
                             className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
                               atleta.compromis_wellness ? 'bg-emerald-500' : 'bg-slate-300'
                             }`}
-                            title="Activar/Desactivar seguiment setmanal de Wellness"
+                            title={t('athletesManager.wellnessDesktopTitle')}
                           >
                             <span
                               className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out ${
@@ -654,7 +690,7 @@ export const AthletesManagerPage: React.FC = () => {
                             atleta.compromis_wellness ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'
                           }`}>
                             <HeartPulse className="w-3 h-3" />
-                            {atleta.compromis_wellness ? 'Actiu' : 'No'}
+                            {atleta.compromis_wellness ? t('athletesManager.wellnessYes') : t('athletesManager.wellnessNo')}
                           </span>
                         </div>
                       </td>
@@ -664,30 +700,30 @@ export const AthletesManagerPage: React.FC = () => {
                             type="button"
                             onClick={() => openEconomicaModal(atleta)}
                             className="px-2.5 py-1 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors inline-flex items-center gap-1 font-bold text-xs"
-                            title="Quota i Facturació Recurrent"
+                            title={t('athletesManager.quotaTitle')}
                           >
                             <CreditCard className="w-3.5 h-3.5 text-emerald-600" />
-                            <span>Quota</span>
+                            <span>{t('athletesManager.quotaBtn')}</span>
                           </button>
                           <RowActionsMenu
-                            ariaLabel={`Accions atleta ${atleta.nom}`}
+                            ariaLabel={t('athletesManager.rowActionsAria', { name: atleta.nom })}
                             items={[
                               {
                                 key: 'edit',
-                                label: 'Editar dades',
+                                label: t('athletesManager.actionEdit'),
                                 icon: <Edit3 className="w-3.5 h-3.5" />,
                                 onClick: () => openEditModal(atleta)
                               },
                               {
                                 key: 'history',
-                                label: "Historial d'estats",
+                                label: t('athletesManager.actionHistory'),
                                 icon: <History className="w-3.5 h-3.5" />,
                                 tone: 'indigo',
                                 onClick: () => openHistoryModal(atleta)
                               },
                               {
                                 key: 'reassign',
-                                label: 'Reassignar entrenador',
+                                label: t('athletesManager.actionReassign'),
                                 icon: <ArrowLeftRight className="w-3.5 h-3.5" />,
                                 tone: 'amber',
                                 dividerBefore: true,
@@ -713,10 +749,11 @@ export const AthletesManagerPage: React.FC = () => {
             <div className="flex items-center justify-between pb-3 border-b border-border">
               <h3 className="text-base font-black text-text-primary flex items-center gap-2">
                 <Edit3 className="w-4 h-4 text-brand-500" />
-                Editar Dades de l'Atleta
+                {t('athletesManager.modalEditTitle')}
               </h3>
               <button
                 onClick={() => setEditingAtleta(null)}
+                aria-label={t('common.close')}
                 className="text-text-muted hover:text-text-primary p-1 rounded-lg"
               >
                 <X className="w-5 h-5" />
@@ -726,7 +763,7 @@ export const AthletesManagerPage: React.FC = () => {
             <form onSubmit={handleSaveDetails} className="space-y-4 pt-1">
               <div>
                 <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
-                  Nom <span className="text-rose-500">*</span>
+                  {t('athletesManager.fieldFirstName')} <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="text"
@@ -734,20 +771,20 @@ export const AthletesManagerPage: React.FC = () => {
                   value={editForm.nom}
                   onChange={e => setEditForm(prev => ({ ...prev, nom: e.target.value }))}
                   className="w-full px-3 py-2 bg-bg-base border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
-                  placeholder="Ex: Joan"
+                  placeholder={t('athletesManager.fieldFirstNamePlaceholder')}
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
-                  Cognoms
+                  {t('athletesManager.fieldLastName')}
                 </label>
                 <input
                   type="text"
                   value={editForm.cognoms}
                   onChange={e => setEditForm(prev => ({ ...prev, cognoms: e.target.value }))}
                   className="w-full px-3 py-2 bg-bg-base border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
-                  placeholder="Ex: Garcia Puig"
+                  placeholder={t('athletesManager.fieldLastNamePlaceholder')}
                 />
               </div>
 
@@ -761,10 +798,10 @@ export const AthletesManagerPage: React.FC = () => {
                 <div className="space-y-0.5">
                   <div className="text-xs font-bold text-text-primary flex items-center gap-1.5">
                     <HeartPulse className="w-3.5 h-3.5 text-emerald-600" />
-                    <span>Compromís Wellness</span>
+                    <span>{t('athletesManager.wellnessCommitment')}</span>
                   </div>
                   <p className="text-[11px] text-text-muted leading-snug">
-                    Si està actiu, es fa seguiment setmanal de Wellness i apareix com a pendent si no l'envia.
+                    {t('athletesManager.wellnessHint')}
                   </p>
                 </div>
               </label>
@@ -775,7 +812,7 @@ export const AthletesManagerPage: React.FC = () => {
                   onClick={() => setEditingAtleta(null)}
                   className="px-4 py-2 rounded-xl text-xs font-bold text-text-secondary hover:bg-bg-hover transition-colors"
                 >
-                  Cancel·lar
+                  {t('common.cancel')}
                 </button>
                 <button
                   type="submit"
@@ -783,7 +820,7 @@ export const AthletesManagerPage: React.FC = () => {
                   className="px-4 py-2 rounded-xl text-xs font-bold bg-brand-500 hover:bg-brand-600 text-white shadow-sm flex items-center gap-1.5 transition-colors disabled:opacity-50"
                 >
                   {savingDetails ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
-                  Guardar canvis
+                  {t('athletesManager.saveChangesBtn')}
                 </button>
               </div>
             </form>
@@ -799,14 +836,15 @@ export const AthletesManagerPage: React.FC = () => {
               <div>
                 <h3 className="text-base font-black text-text-primary flex items-center gap-2">
                   <History className="w-4 h-4 text-indigo-500" />
-                  Historial d'activitat
+                  {t('athletesManager.modalHistoryTitle')}
                 </h3>
                 <p className="text-xs text-text-muted mt-0.5">
-                  Atleta: <strong>{historyAtleta.nom} {historyAtleta.cognoms}</strong>
+                  {t('athletesManager.athletePrefix')} <strong>{historyAtleta.nom} {historyAtleta.cognoms}</strong>
                 </p>
               </div>
               <button
                 onClick={() => setHistoryAtleta(null)}
+                aria-label={t('common.close')}
                 className="text-text-muted hover:text-text-primary p-1 rounded-lg"
               >
                 <X className="w-5 h-5" />
@@ -817,11 +855,11 @@ export const AthletesManagerPage: React.FC = () => {
               {historyLoading ? (
                 <div className="py-8 text-center text-text-muted">
                   <Loader2 className="w-6 h-6 animate-spin mx-auto text-brand-500 mb-2" />
-                  <p className="text-xs">Carregant registre d'historial...</p>
+                  <p className="text-xs">{t('athletesManager.loadingHistory')}</p>
                 </div>
               ) : historyList.length === 0 ? (
                 <div className="py-8 text-center text-text-muted text-xs">
-                  No s'ha registrat cap canvi d'estat per a aquest atleta.
+                  {t('athletesManager.emptyHistory')}
                 </div>
               ) : (
                 historyList.map(item => (
@@ -841,24 +879,24 @@ export const AthletesManagerPage: React.FC = () => {
                       )}
                       <div>
                         <p className="font-bold text-text-primary">
-                          {item.accio === 'activate' ? 'Atleta activat' : 'Atleta desactivat'}
+                          {item.accio === 'activate' ? t('athletesManager.historyActivated') : t('athletesManager.historyDeactivated')}
                         </p>
                         {item.motiu && (
                           <span className="inline-block mt-0.5 px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-extrabold">
-                            Motiu: {item.motiu}
+                            {t('athletesManager.historyReason', { reason: getDeactivationReasonLabel(item.motiu) })}
                           </span>
                         )}
                         {item.observacions && (
                           <p className="text-[11px] text-slate-600 italic mt-0.5">{item.observacions}</p>
                         )}
                         {item.changed_by && (
-                          <p className="text-[11px] text-text-muted mt-0.5">Per: {item.changed_by}</p>
+                          <p className="text-[11px] text-text-muted mt-0.5">{t('athletesManager.historyBy', { user: item.changed_by })}</p>
                         )}
                       </div>
                     </div>
                     <div className="text-right text-[11px] text-text-muted flex items-center gap-1">
                       <Clock className="w-3 h-3" />
-                      <span>{new Date(item.created_at).toLocaleString('ca-ES')}</span>
+                      <span>{new Date(item.created_at).toLocaleString(dateLocale)}</span>
                     </div>
                   </div>
                 ))
@@ -870,7 +908,7 @@ export const AthletesManagerPage: React.FC = () => {
                 onClick={() => setHistoryAtleta(null)}
                 className="px-4 py-2 rounded-xl text-xs font-bold text-text-secondary hover:bg-bg-hover transition-colors"
               >
-                Tancar
+                {t('common.close')}
               </button>
             </div>
           </div>
@@ -882,7 +920,7 @@ export const AthletesManagerPage: React.FC = () => {
         const currentCoachNom =
           reassignAtletaItem.entrenador_nom ||
           entrenadorsList.find(c => c.id === reassignAtletaItem.entrenador_id)?.nom ||
-          'Sense especificar'
+          t('athletesManager.unspecifiedCoach')
         const isUnchanged = !!reassignAtletaItem.entrenador_id && selectedEntrenadorId === reassignAtletaItem.entrenador_id
 
         return (
@@ -891,10 +929,11 @@ export const AthletesManagerPage: React.FC = () => {
               <div className="flex items-center justify-between pb-3 border-b border-border">
                 <h3 className="text-base font-black text-text-primary flex items-center gap-2">
                   <ArrowLeftRight className="w-4 h-4 text-amber-500" />
-                  Reassignar Entrenador
+                  {t('athletesManager.modalReassignTitle')}
                 </h3>
                 <button
                   onClick={() => setReassignAtletaItem(null)}
+                  aria-label={t('common.close')}
                   className="text-text-muted hover:text-text-primary p-1 rounded-lg"
                 >
                   <X className="w-5 h-5" />
@@ -902,7 +941,7 @@ export const AthletesManagerPage: React.FC = () => {
               </div>
 
               <div className="p-3 bg-indigo-50/70 border border-indigo-200 rounded-xl flex items-center justify-between text-xs">
-                <span className="font-bold text-indigo-900 uppercase tracking-wide text-[11px]">Entrenador actual</span>
+                <span className="font-bold text-indigo-900 uppercase tracking-wide text-[11px]">{t('athletesManager.currentCoachLabel')}</span>
                 <span className="font-black text-indigo-950 bg-white px-2.5 py-1 rounded-lg border border-indigo-200">
                   {currentCoachNom}
                 </span>
@@ -911,30 +950,29 @@ export const AthletesManagerPage: React.FC = () => {
               <div className="p-3 bg-amber-50/80 border border-amber-200 rounded-xl text-xs text-amber-900 flex items-start gap-2">
                 <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                 <p>
-                  En traspassar a <strong>{reassignAtletaItem.nom} {reassignAtletaItem.cognoms}</strong>, 
-                  l'atleta i les seves quotes futures passaran a estar vinculats a l'entrenador seleccionat.
+                  {t('athletesManager.reassignWarningText', { name: `${reassignAtletaItem.nom} ${reassignAtletaItem.cognoms}`.trim() })}
                 </p>
               </div>
 
               <div className="space-y-1.5">
                 <label className="block text-xs font-bold text-text-secondary uppercase">
-                  Entrenador Assignat
+                  {t('athletesManager.assignedCoachLabel')}
                 </label>
                 <select
                   value={selectedEntrenadorId}
                   onChange={e => setSelectedEntrenadorId(e.target.value)}
                   className="w-full px-3 py-2 bg-bg-base border border-border rounded-xl text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
                 >
-                  <option value="">Selecciona un entrenador...</option>
+                  <option value="">{t('athletesManager.selectCoachPlaceholder')}</option>
                   {entrenadorsList.map(coach => (
                     <option key={coach.id} value={coach.id}>
-                      {coach.nom}{coach.id === reassignAtletaItem.entrenador_id ? ' (Actual)' : ''}
+                      {coach.nom}{coach.id === reassignAtletaItem.entrenador_id ? ` ${t('athletesManager.currentSuffix')}` : ''}
                     </option>
                   ))}
                 </select>
                 {isUnchanged && (
                   <p className="text-[11px] text-slate-500">
-                    Aquest és l'entrenador actual de l'atleta. Selecciona'n un de diferent per fer el traspàs.
+                    {t('athletesManager.unchangedCoachHint')}
                   </p>
                 )}
               </div>
@@ -944,7 +982,7 @@ export const AthletesManagerPage: React.FC = () => {
                   onClick={() => setReassignAtletaItem(null)}
                   className="px-4 py-2 rounded-xl text-xs font-bold text-text-secondary hover:bg-bg-hover transition-colors"
                 >
-                  Cancel·lar
+                  {t('common.cancel')}
                 </button>
                 <button
                   onClick={handleConfirmReassign}
@@ -952,7 +990,7 @@ export const AthletesManagerPage: React.FC = () => {
                   className="px-4 py-2 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white shadow-sm flex items-center gap-1.5 transition-colors disabled:opacity-50"
                 >
                   {reassigning ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ArrowLeftRight className="w-3.5 h-3.5" />}
-                  Confirmar Reassignació
+                  {t('athletesManager.confirmReassignBtn')}
                 </button>
               </div>
             </div>
@@ -966,10 +1004,11 @@ export const AthletesManagerPage: React.FC = () => {
             <div className="flex items-center justify-between pb-3 border-b border-border">
               <h3 className="text-base font-black text-text-primary flex items-center gap-2">
                 <CreditCard className="w-5 h-5 text-emerald-600" />
-                Quota & Facturació Recurrent
+                {t('athletesManager.modalEconomicaTitle')}
               </h3>
               <button
                 onClick={() => setEconomicaAtleta(null)}
+                aria-label={t('common.close')}
                 className="text-text-muted hover:text-text-primary p-1 rounded-lg"
               >
                 <X className="w-5 h-5" />
@@ -979,7 +1018,7 @@ export const AthletesManagerPage: React.FC = () => {
             {economicaLoading ? (
               <div className="py-12 flex flex-col items-center justify-center gap-2 text-text-muted text-xs">
                 <Loader2 className="w-6 h-6 animate-spin text-emerald-600" />
-                <span>Carregant dades econòmiques...</span>
+                <span>{t('athletesManager.loadingEconomica')}</span>
               </div>
             ) : economicaData ? (
               <form onSubmit={handleSaveEconomica} className="space-y-4 text-xs">
@@ -989,39 +1028,46 @@ export const AthletesManagerPage: React.FC = () => {
                     <div className="text-[11px] text-slate-500">{economicaData.email} {economicaData.nif_cif ? `· NIF: ${economicaData.nif_cif}` : ''}</div>
                   </div>
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
-                    Atleta
+                    {t('athletesManager.athleteBadge')}
                   </span>
                 </div>
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
-                    Article de Quota Recurrent
+                    {t('athletesManager.fieldQuotaArticle')}
                   </label>
                   <select
                     value={economicaData.article_quota_id || ''}
                     onChange={e => setEconomicaData({ ...economicaData, article_quota_id: e.target.value || null })}
                     className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-medium focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
                   >
-                    <option value="">Sense quota recurrent vinculada</option>
+                    <option value="">{t('athletesManager.noQuotaOption')}</option>
                     {(articlesList.filter(a => a.tipus !== 'compra' && (a.es_recurrent || a.categoria === 'entrenament_recurrent')).length > 0
                       ? articlesList.filter(a => a.tipus !== 'compra' && (a.es_recurrent || a.categoria === 'entrenament_recurrent'))
                       : articlesList.filter(a => a.tipus !== 'compra')
                     ).map(art => {
                       const pvp = art.preu_final || Number((art.preu_base * (1 + art.iva_percentatge / 100)).toFixed(2))
+                      const periodLabel = art.periodicitat_mesos === 1
+                        ? t('athletesManager.periodMonthly')
+                        : art.periodicitat_mesos === 3
+                        ? t('athletesManager.periodQuarterly')
+                        : art.periodicitat_mesos === 6
+                        ? t('athletesManager.periodSemiannual')
+                        : t('athletesManager.periodAnnual')
                       return (
                         <option key={art.id} value={art.id}>
-                          {art.nom} - {pvp.toFixed(2)} € (IVA incl.) ({art.periodicitat_mesos === 1 ? 'Mensual' : art.periodicitat_mesos === 3 ? 'Trimestral' : art.periodicitat_mesos === 6 ? 'Semestral' : 'Anual'})
+                          {art.nom} - {pvp.toFixed(2)} € ({t('athletesManager.vatIncl')}) ({periodLabel})
                         </option>
                       )
                     })}
                   </select>
                   {articlesList.length === 0 ? (
                     <p className="text-[11px] text-amber-800 bg-amber-50 p-2 rounded-xl mt-1.5 border border-amber-200">
-                      ⚠️ Encara no hi ha cap article al catàleg. Ves a <strong>Administració &gt; Mestres & Configuració &gt; Articles</strong> per crear la teva primera quota.
+                      {t('athletesManager.noArticlesWarning')}
                     </p>
                   ) : (
                     <p className="text-[10px] text-slate-400 mt-1">
-                      Només es mostren els articles marcats com a 'Quota Recurrent' al catàleg.
+                      {t('athletesManager.quotaHint')}
                     </p>
                   )}
                 </div>
@@ -1029,23 +1075,23 @@ export const AthletesManagerPage: React.FC = () => {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
-                      Forma de Pagament
+                      {t('athletesManager.fieldPaymentMethod')}
                     </label>
                     <select
                       value={economicaData.forma_pagament || 'sepa_domiciliacio'}
                       onChange={e => setEconomicaData({ ...economicaData, forma_pagament: e.target.value })}
                       className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-medium"
                     >
-                      <option value="sepa_domiciliacio">🏦 Domiciliació SEPA (Remesa)</option>
-                      <option value="transferencia">📱 Transferència / Bizum</option>
-                      <option value="targeta">💳 Targeta / Stripe</option>
-                      <option value="efectiu">💵 Efectiu</option>
+                      <option value="sepa_domiciliacio">{t('athletesManager.paySepa')}</option>
+                      <option value="transferencia">{t('athletesManager.payTransfer')}</option>
+                      <option value="targeta">{t('athletesManager.payCard')}</option>
+                      <option value="efectiu">{t('athletesManager.payCash')}</option>
                     </select>
                   </div>
 
                   <div>
                     <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
-                      Compte IBAN (per a remeses)
+                      {t('athletesManager.fieldIban')}
                     </label>
                     <input
                       type="text"
@@ -1061,7 +1107,7 @@ export const AthletesManagerPage: React.FC = () => {
                 {economicaData.disponibles_unitats_negoci && economicaData.disponibles_unitats_negoci.length > 0 && (
                   <div className="p-3 bg-indigo-50/50 border border-indigo-200/80 rounded-xl space-y-2">
                     <label className="block text-xs font-bold text-indigo-950 uppercase">
-                      Unitats de Negoci de l'Atleta (1 o N)
+                      {t('athletesManager.fieldBusinessUnits')}
                     </label>
                     <div className="flex items-center gap-1.5 flex-wrap">
                       {economicaData.disponibles_unitats_negoci.map(une => {
@@ -1096,22 +1142,22 @@ export const AthletesManagerPage: React.FC = () => {
                 <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
                   <div className="flex items-center justify-between border-b border-slate-200 pb-1.5">
                     <span className="font-bold text-slate-800 text-xs flex items-center gap-1.5">
-                      📄 Dades Fiscals per a Factures
+                      {t('athletesManager.fiscalDataTitle')}
                     </span>
                     {!economicaData.nif_cif ? (
                       <span className="text-[10px] font-bold text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full">
-                        ⚠️ NIF pendent
+                        {t('athletesManager.nifPending')}
                       </span>
                     ) : (
                       <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">
-                        ✓ NIF informat
+                        {t('athletesManager.nifProvided')}
                       </span>
                     )}
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-slate-600 font-bold text-[11px] mb-1">NIF / NIE / CIF</label>
+                      <label className="block text-slate-600 font-bold text-[11px] mb-1">{t('athletesManager.fieldTaxId')}</label>
                       <input
                         type="text"
                         value={economicaData.nif_cif || ''}
@@ -1121,7 +1167,7 @@ export const AthletesManagerPage: React.FC = () => {
                       />
                     </div>
                     <div>
-                      <label className="block text-slate-600 font-bold text-[11px] mb-1">Nom o Raó Social Fiscal</label>
+                      <label className="block text-slate-600 font-bold text-[11px] mb-1">{t('athletesManager.fieldFiscalName')}</label>
                       <input
                         type="text"
                         value={economicaData.nom_fiscal || ''}
@@ -1134,17 +1180,17 @@ export const AthletesManagerPage: React.FC = () => {
 
                   <div className="grid grid-cols-3 gap-2">
                     <div className="col-span-2">
-                      <label className="block text-slate-600 font-bold text-[11px] mb-1">Adreça Fiscal</label>
+                      <label className="block text-slate-600 font-bold text-[11px] mb-1">{t('athletesManager.fieldFiscalAddress')}</label>
                       <input
                         type="text"
                         value={economicaData.adreca || ''}
                         onChange={e => setEconomicaData({ ...economicaData, adreca: e.target.value })}
-                        placeholder="Carrer, número, pis"
+                        placeholder={t('athletesManager.fieldFiscalAddressPlaceholder')}
                         className="w-full px-3 py-1.5 bg-white border border-slate-300 rounded-xl text-xs"
                       />
                     </div>
                     <div>
-                      <label className="block text-slate-600 font-bold text-[11px] mb-1">Codi Postal</label>
+                      <label className="block text-slate-600 font-bold text-[11px] mb-1">{t('athletesManager.fieldPostalCode')}</label>
                       <input
                         type="text"
                         value={economicaData.cp || ''}
@@ -1157,7 +1203,7 @@ export const AthletesManagerPage: React.FC = () => {
 
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     <div>
-                      <label className="block text-slate-600 font-bold text-[11px] mb-1">Població</label>
+                      <label className="block text-slate-600 font-bold text-[11px] mb-1">{t('athletesManager.fieldCity')}</label>
                       <input
                         type="text"
                         value={economicaData.poblacio || ''}
@@ -1167,7 +1213,7 @@ export const AthletesManagerPage: React.FC = () => {
                       />
                     </div>
                     <div>
-                      <label className="block text-slate-600 font-bold text-[11px] mb-1">Província</label>
+                      <label className="block text-slate-600 font-bold text-[11px] mb-1">{t('athletesManager.fieldProvince')}</label>
                       <input
                         type="text"
                         value={economicaData.provincia || ''}
@@ -1177,7 +1223,7 @@ export const AthletesManagerPage: React.FC = () => {
                       />
                     </div>
                     <div>
-                      <label className="block text-slate-600 font-bold text-[11px] mb-1">País</label>
+                      <label className="block text-slate-600 font-bold text-[11px] mb-1">{t('athletesManager.fieldCountry')}</label>
                       <input
                         type="text"
                         value={economicaData.pais || 'ES'}
@@ -1187,7 +1233,7 @@ export const AthletesManagerPage: React.FC = () => {
                       />
                     </div>
                     <div>
-                      <label className="block text-slate-600 font-bold text-[11px] mb-1">Telèfon</label>
+                      <label className="block text-slate-600 font-bold text-[11px] mb-1">{t('athletesManager.fieldPhone')}</label>
                       <input
                         type="text"
                         value={economicaData.telefon || ''}
@@ -1204,11 +1250,11 @@ export const AthletesManagerPage: React.FC = () => {
                   <div className="flex items-center justify-between">
                     <div>
                       <div className="font-bold text-xs text-amber-950 flex items-center gap-1.5">
-                        <span>⏸️ Pausat per a facturació</span>
-                        <span className="text-[10px] px-1.5 py-0.2 rounded bg-amber-200 text-amber-900 font-bold">Només Entrenadors</span>
+                        <span>{t('athletesManager.pauseBillingTitle')}</span>
+                        <span className="text-[10px] px-1.5 py-0.2 rounded bg-amber-200 text-amber-900 font-bold">{t('athletesManager.coachesOnlyBadge')}</span>
                       </div>
                       <div className="text-[11px] text-slate-600">
-                        Si l'atleta està lesionat o de baixa temporal, activa la pausa per excloure'l de la graella periòdica.
+                        {t('athletesManager.pauseBillingDesc')}
                       </div>
                     </div>
                     <label className="relative inline-flex items-center cursor-pointer shrink-0 ml-3">
@@ -1229,7 +1275,7 @@ export const AthletesManagerPage: React.FC = () => {
                     onClick={() => setEconomicaAtleta(null)}
                     className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100"
                   >
-                    Cancel·lar
+                    {t('common.cancel')}
                   </button>
                   <button
                     type="submit"
@@ -1237,23 +1283,23 @@ export const AthletesManagerPage: React.FC = () => {
                     className="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm flex items-center gap-1.5 disabled:opacity-50"
                   >
                     {economicaSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
-                    Guardar Configuració
+                    {t('athletesManager.saveConfigBtn')}
                   </button>
                 </div>
               </form>
             ) : (
               <div className="py-12 flex flex-col items-center justify-center gap-2 text-text-muted text-xs text-center">
                 <AlertTriangle className="w-8 h-8 text-amber-500" />
-                <span className="font-bold text-slate-800 text-sm">No s'han pogut carregar les dades de l'atleta</span>
+                <span className="font-bold text-slate-800 text-sm">{t('athletesManager.economicaLoadErrorTitle')}</span>
                 <p className="text-slate-500 text-xs max-w-xs">
-                  Hi ha hagut un problema en comunicar amb el servidor.
+                  {t('athletesManager.economicaLoadErrorDesc')}
                 </p>
                 <button
                   type="button"
                   onClick={() => economicaAtleta && openEconomicaModal(economicaAtleta)}
                   className="mt-2 px-3.5 py-2 bg-emerald-600 text-white font-bold rounded-xl text-xs hover:bg-emerald-700 transition-colors"
                 >
-                  Reintentar
+                  {t('athletesManager.retryBtn')}
                 </button>
               </div>
             )}
@@ -1271,7 +1317,7 @@ export const AthletesManagerPage: React.FC = () => {
                   <XCircle className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-base font-black text-slate-900">Desactivar atleta</h3>
+                  <h3 className="text-base font-black text-slate-900">{t('athletesManager.modalDeactivateTitle')}</h3>
                   <p className="text-xs text-slate-500">
                     {deactivatingAtleta.nom} {deactivatingAtleta.cognoms}
                   </p>
@@ -1280,6 +1326,7 @@ export const AthletesManagerPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setDeactivatingAtleta(null)}
+                aria-label={t('common.close')}
                 className="text-slate-400 hover:text-slate-700 p-1 rounded-lg"
               >
                 <X className="w-5 h-5" />
@@ -1295,7 +1342,7 @@ export const AthletesManagerPage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                  Motiu de baixa *
+                  {t('athletesManager.fieldDeactivationReason')}
                 </label>
                 <select
                   required
@@ -1305,7 +1352,7 @@ export const AthletesManagerPage: React.FC = () => {
                 >
                   {DEACTIVATION_REASONS.map(m => (
                     <option key={m} value={m}>
-                      {m}
+                      {getDeactivationReasonLabel(m)}
                     </option>
                   ))}
                 </select>
@@ -1313,7 +1360,9 @@ export const AthletesManagerPage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                  Observacions {deactivateMotiu === 'Altres' ? '*' : '(opcional)'}
+                  {t('athletesManager.fieldObservations', {
+                    suffix: deactivateMotiu === 'Altres' ? '*' : t('athletesManager.observationsOptional')
+                  })}
                 </label>
                 <textarea
                   rows={3}
@@ -1322,8 +1371,8 @@ export const AthletesManagerPage: React.FC = () => {
                   onChange={e => setDeactivateObs(e.target.value)}
                   placeholder={
                     deactivateMotiu === 'Altres'
-                      ? 'Especifica el motiu de la baixa (obligatori)...'
-                      : 'Notes addicionals sobre la baixa o pausa...'
+                      ? t('athletesManager.obsPlaceholderOther')
+                      : t('athletesManager.obsPlaceholderDefault')
                   }
                   className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:border-rose-500"
                 />
@@ -1335,7 +1384,7 @@ export const AthletesManagerPage: React.FC = () => {
                   onClick={() => setDeactivatingAtleta(null)}
                   className="px-4 py-2 rounded-xl text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 transition"
                 >
-                  Cancel·lar
+                  {t('common.cancel')}
                 </button>
                 <button
                   type="submit"
@@ -1343,7 +1392,7 @@ export const AthletesManagerPage: React.FC = () => {
                   className="px-5 py-2 rounded-xl text-xs font-extrabold text-white bg-rose-600 hover:bg-rose-700 disabled:opacity-50 inline-flex items-center gap-1.5 shadow-sm transition"
                 >
                   {deactivating && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  <span>Confirmar baixa</span>
+                  <span>{t('athletesManager.confirmDeactivateBtn')}</span>
                 </button>
               </div>
             </form>

@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react'
 import { Link, useParams, useNavigate } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
+import { useDialog } from '../context/DialogContext'
 import {
   ArrowLeft,
   GraduationCap,
@@ -28,6 +30,8 @@ import {
 import { useAuth } from '../context/AuthContext'
 import { AcademiaLessonContent } from '../components/AcademiaLessonContent'
 import { InlineMarkdown } from '../components/MarkdownContent'
+import { LanguageSwitcher } from '../components/LanguageSwitcher'
+import { getApiErrorMessage } from '../utils/errors'
 
 const VISITOR_STORAGE_KEY = 'trainee_academia_visitor_v1'
 
@@ -51,6 +55,8 @@ function readSavedVisitor(): SavedVisitor | null {
 }
 
 export const AcademiaLessonPage: React.FC<{ isPublicMagic?: boolean }> = ({ isPublicMagic = false }) => {
+  const { t } = useTranslation()
+  const { alert: showAlert } = useDialog()
   const { id, token } = useParams<{ id?: string; token?: string }>()
   const navigate = useNavigate()
   const { user, isAuthenticated, hasAcademiaEditAccess } = useAuth()
@@ -64,18 +70,10 @@ export const AcademiaLessonPage: React.FC<{ isPublicMagic?: boolean }> = ({ isPu
 
   // Public Magic Link gate state
   const [publicMeta, setPublicMeta] = useState<AcademiaPublicMagicResponse | null>(null)
-  const [visitorNom, setVisitorNom] = useState('')
-  const [visitorEmail, setVisitorEmail] = useState('')
+  const [visitorNom, setVisitorNom] = useState(() => readSavedVisitor()?.nom || '')
+  const [visitorEmail, setVisitorEmail] = useState(() => readSavedVisitor()?.email || '')
   const [unlocking, setUnlocking] = useState(false)
   const [gateError, setGateError] = useState('')
-
-  useEffect(() => {
-    const saved = readSavedVisitor()
-    if (saved) {
-      setVisitorNom(saved.nom)
-      setVisitorEmail(saved.email)
-    }
-  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -102,13 +100,13 @@ export const AcademiaLessonPage: React.FC<{ isPublicMagic?: boolean }> = ({ isPu
           setLlico(data)
           setOrderedCatalog(catalog || [])
         }
-      } catch (err: any) {
+      } catch (err: unknown) {
         if (!cancelled) {
           setErrorMsg(
-            err.response?.data?.error ||
-              (isPublicMagic
-                ? 'Aquest enllaç màgic no és vàlid o la lliçó ja no és pública.'
-                : 'No s’ha pogut carregar aquesta lliçó.')
+            getApiErrorMessage(
+              err,
+              isPublicMagic ? t('academiaLesson.linkInvalidError') : t('academiaLesson.loadLessonError')
+            )
           )
         }
       } finally {
@@ -119,7 +117,7 @@ export const AcademiaLessonPage: React.FC<{ isPublicMagic?: boolean }> = ({ isPu
     return () => {
       cancelled = true
     }
-  }, [isPublicMagic, id, token, hasAcademiaEditAccess])
+  }, [isPublicMagic, id, token, hasAcademiaEditAccess, t])
 
   const { prevLesson, nextLesson } = useMemo(() => {
     if (!llico || orderedCatalog.length === 0) {
@@ -170,8 +168,8 @@ export const AcademiaLessonPage: React.FC<{ isPublicMagic?: boolean }> = ({ isPu
       if (goToNext && nextLesson) {
         navigate(`/academia/${nextLesson.id}`)
       }
-    } catch (err: any) {
-      alert(err.response?.data?.error || 'Error actualitzant l’estat de la lliçó.')
+    } catch (err: unknown) {
+      await showAlert(getApiErrorMessage(err, t('academiaLesson.statusUpdateError')))
     } finally {
       setMarkingCompleted(false)
     }
@@ -200,8 +198,8 @@ export const AcademiaLessonPage: React.FC<{ isPublicMagic?: boolean }> = ({ isPu
           meu_completada: incomplete ? false : prev.meu_completada
         }
       })
-    } catch (err: any) {
-      alert(err.response?.data?.error || 'Error desant el progrés del checklist.')
+    } catch (err: unknown) {
+      await showAlert(getApiErrorMessage(err, t('academiaLesson.checklistSaveError')))
     }
   }
 
@@ -211,7 +209,7 @@ export const AcademiaLessonPage: React.FC<{ isPublicMagic?: boolean }> = ({ isPu
     const cleanNom = visitorNom.trim()
     const cleanEmail = visitorEmail.trim().toLowerCase()
     if (!cleanNom || !cleanEmail || !cleanEmail.includes('@')) {
-      setGateError('Indica el teu nom i un correu electrònic vàlid per accedir a la lliçó.')
+      setGateError(t('academiaLesson.missingVisitorFields'))
       return
     }
 
@@ -224,8 +222,8 @@ export const AcademiaLessonPage: React.FC<{ isPublicMagic?: boolean }> = ({ isPu
       if (res.llico_desbloquejada) {
         setLlico(res.llico_desbloquejada)
       }
-    } catch (err: any) {
-      setGateError(err.response?.data?.error || 'Error validant l’accés a la lliçó.')
+    } catch (err: unknown) {
+      setGateError(getApiErrorMessage(err, t('academiaLesson.unlockError')))
     } finally {
       setUnlocking(false)
     }
@@ -258,29 +256,32 @@ export const AcademiaLessonPage: React.FC<{ isPublicMagic?: boolean }> = ({ isPu
               <img src="/logo.png" alt="TrainEE" className="h-8 w-auto" />
               <div>
                 <span className="font-black text-sm sm:text-base text-text-primary tracking-tight">
-                  TrainEE Acadèmia
+                  {t('academiaLesson.brandTitle')}
                 </span>
                 <span className="ml-2 px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 border border-brand-200 text-[10px] font-black uppercase">
-                  Lliçó Oberta
+                  {t('academiaLesson.openLessonBadge')}
                 </span>
               </div>
             </div>
 
-            {isAuthenticated ? (
-              <Link
-                to="/academia"
-                className="px-3 py-1.5 rounded-xl bg-brand-50 hover:bg-brand-100 text-brand-700 text-xs font-bold transition"
-              >
-                Anar a l’Acadèmia →
-              </Link>
-            ) : (
-              <Link
-                to="/login"
-                className="px-3 py-1.5 rounded-xl bg-bg-hover text-text-secondary hover:text-text-primary text-xs font-bold transition"
-              >
-                Accés Atletes
-              </Link>
-            )}
+            <div className="flex items-center gap-2">
+              <LanguageSwitcher compact />
+              {isAuthenticated ? (
+                <Link
+                  to="/academia"
+                  className="px-3 py-1.5 rounded-xl bg-brand-50 hover:bg-brand-100 text-brand-700 text-xs font-bold transition"
+                >
+                  {t('academiaLesson.goToAcademia')}
+                </Link>
+              ) : (
+                <Link
+                  to="/login"
+                  className="px-3 py-1.5 rounded-xl bg-bg-hover text-text-secondary hover:text-text-primary text-xs font-bold transition"
+                >
+                  {t('academiaLesson.athleteLogin')}
+                </Link>
+              )}
+            </div>
           </div>
         </header>
 
@@ -288,14 +289,14 @@ export const AcademiaLessonPage: React.FC<{ isPublicMagic?: boolean }> = ({ isPu
           {loading ? (
             <div className="glass-card p-12 flex flex-col items-center justify-center gap-3 text-text-muted">
               <Loader2 className="w-9 h-9 animate-spin text-brand-500" />
-              <p className="text-sm font-semibold">Carregant lliçó de l’Acadèmia TrainEE...</p>
+              <p className="text-sm font-semibold">{t('academiaLesson.loadingPublic')}</p>
             </div>
           ) : errorMsg ? (
             <div className="max-w-md mx-auto glass-card p-8 text-center space-y-4">
               <div className="w-14 h-14 rounded-2xl bg-rose-50 text-rose-600 border border-rose-200 flex items-center justify-center mx-auto">
                 <AlertCircle className="w-7 h-7" />
               </div>
-              <h2 className="text-lg font-black text-text-primary">Enllaç No Disponible</h2>
+              <h2 className="text-lg font-black text-text-primary">{t('academiaLesson.linkUnavailableTitle')}</h2>
               <p className="text-xs sm:text-sm text-text-muted">{errorMsg}</p>
             </div>
           ) : !llico && publicMeta?.requereix_registre ? (
@@ -332,13 +333,13 @@ export const AcademiaLessonPage: React.FC<{ isPublicMagic?: boolean }> = ({ isPu
               <div className="p-6 sm:p-7 space-y-5">
                 <div className="space-y-2">
                   <span className="inline-flex items-center gap-1 text-[11px] font-black uppercase tracking-wider text-brand-600">
-                    <Sparkles className="w-3.5 h-3.5" /> Contingut Obert · TrainEE Acadèmia
+                    <Sparkles className="w-3.5 h-3.5" /> {t('academiaLesson.openContentBadge')}
                   </span>
                   <h1 className="text-xl sm:text-2xl font-black text-text-primary leading-snug">
                     <InlineMarkdown text={publicMeta.titol} />
                   </h1>
                   <p className="text-xs sm:text-sm text-text-secondary">
-                    Indica el teu nom i correu electrònic per desbloquejar la visualització de la lliçó i els vídeos.
+                    {t('academiaLesson.unlockPrompt')}
                   </p>
                 </div>
 
@@ -350,7 +351,7 @@ export const AcademiaLessonPage: React.FC<{ isPublicMagic?: boolean }> = ({ isPu
 
                 <form onSubmit={handleUnlockSubmit} className="space-y-3.5">
                   <div>
-                    <label className="block text-xs font-bold text-text-secondary mb-1">Nom i Cognoms *</label>
+                    <label className="block text-xs font-bold text-text-secondary mb-1">{t('academiaLesson.fullNameLabel')}</label>
                     <div className="relative">
                       <User className="w-4 h-4 text-text-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
                       <input
@@ -358,14 +359,14 @@ export const AcademiaLessonPage: React.FC<{ isPublicMagic?: boolean }> = ({ isPu
                         required
                         value={visitorNom}
                         onChange={e => setVisitorNom(e.target.value)}
-                        placeholder="Ex: Marta Puig"
+                        placeholder={t('academiaLesson.fullNamePlaceholder')}
                         className="w-full bg-bg-surface border border-border rounded-xl pl-10 pr-4 py-2.5 text-sm focus:outline-none focus:border-brand-500"
                       />
                     </div>
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-text-secondary mb-1">Correu Electrònic *</label>
+                    <label className="block text-xs font-bold text-text-secondary mb-1">{t('academiaLesson.emailLabel')}</label>
                     <div className="relative">
                       <Mail className="w-4 h-4 text-text-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
                       <input
@@ -373,7 +374,7 @@ export const AcademiaLessonPage: React.FC<{ isPublicMagic?: boolean }> = ({ isPu
                         required
                         value={visitorEmail}
                         onChange={e => setVisitorEmail(e.target.value)}
-                        placeholder="marta@exemple.cat"
+                        placeholder={t('academiaLesson.emailPlaceholder')}
                         className="w-full bg-bg-surface border border-border rounded-xl pl-10 pr-4 py-2.5 text-sm focus:outline-none focus:border-brand-500"
                       />
                     </div>
@@ -385,7 +386,7 @@ export const AcademiaLessonPage: React.FC<{ isPublicMagic?: boolean }> = ({ isPu
                     className="btn-primary w-full py-3 rounded-xl text-sm font-extrabold flex items-center justify-center gap-2 shadow-md disabled:opacity-50"
                   >
                     {unlocking ? <Loader2 className="w-4 h-4 animate-spin" /> : <LockOpen className="w-4 h-4" />}
-                    <span>Accedir a la Lliçó</span>
+                    <span>{t('academiaLesson.accessLessonBtn')}</span>
                   </button>
                 </form>
               </div>
@@ -425,7 +426,7 @@ export const AcademiaLessonPage: React.FC<{ isPublicMagic?: boolean }> = ({ isPu
           className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-bg-surface border border-border hover:bg-bg-hover text-xs font-extrabold text-text-secondary hover:text-text-primary transition"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>Tornar a l’Acadèmia</span>
+          <span>{t('academiaLesson.backToAcademia')}</span>
         </Link>
 
         {hasAcademiaEditAccess && llico && (
@@ -437,7 +438,7 @@ export const AcademiaLessonPage: React.FC<{ isPublicMagic?: boolean }> = ({ isPu
                 className="px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-extrabold inline-flex items-center gap-1.5 transition"
               >
                 {copiedMagic ? <Check className="w-3.5 h-3.5" /> : <Link2 className="w-3.5 h-3.5" />}
-                <span>{copiedMagic ? 'Magic Link copiat!' : 'Copiar Magic Link'}</span>
+                <span>{copiedMagic ? t('academiaLesson.magicCopied') : t('academiaLesson.copyMagicLink')}</span>
               </button>
             )}
             <Link
@@ -445,7 +446,7 @@ export const AcademiaLessonPage: React.FC<{ isPublicMagic?: boolean }> = ({ isPu
               className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold inline-flex items-center gap-1.5 transition"
             >
               <Settings2 className="w-3.5 h-3.5" />
-              <span>Editar / Analítica</span>
+              <span>{t('academiaLesson.editAnalyticsBtn')}</span>
             </Link>
           </div>
         )}
@@ -454,12 +455,12 @@ export const AcademiaLessonPage: React.FC<{ isPublicMagic?: boolean }> = ({ isPu
       {loading ? (
         <div className="glass-card p-12 flex flex-col items-center justify-center gap-3 text-text-muted">
           <Loader2 className="w-8 h-8 animate-spin text-brand-500" />
-          <p className="text-xs sm:text-sm font-semibold">Carregant lliçó...</p>
+          <p className="text-xs sm:text-sm font-semibold">{t('academiaLesson.loading')}</p>
         </div>
       ) : errorMsg || !llico ? (
         <div className="glass-card p-8 text-center space-y-3 border-rose-200 bg-rose-50 text-rose-700">
           <AlertCircle className="w-8 h-8 mx-auto" />
-          <p className="text-sm font-bold">{errorMsg || 'Lliçó no trobada'}</p>
+          <p className="text-sm font-bold">{errorMsg || t('academiaLesson.notFound')}</p>
         </div>
       ) : (
         <AcademiaLessonContent

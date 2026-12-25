@@ -1,5 +1,9 @@
-import React, { useState, useEffect, useMemo } from 'react'
+import React, { useState, useEffect, useMemo, useCallback } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useAuth } from '../context/AuthContext'
+import { getDateLocale } from '../i18n'
+import { getApiErrorMessage } from '../utils/errors'
+import { safeExternalUrl } from '../utils/url'
 import { 
   Megaphone, 
   Plus, 
@@ -29,7 +33,9 @@ import {
 } from '../api/anuncis'
 
 export const AnuncisPage: React.FC = () => {
+  const { t, i18n } = useTranslation()
   const { user, isEntrenador, isAdmin } = useAuth()
+  const dateLocale = getDateLocale(i18n.language)
   const isModerator = isEntrenador || isAdmin
 
   const [anuncis, setAnuncis] = useState<Anunci[]>([])
@@ -59,12 +65,12 @@ export const AnuncisPage: React.FC = () => {
   const [selectedAnunci, setSelectedAnunci] = useState<Anunci | null>(null)
   const [actionLoading, setActionLoading] = useState(false)
 
-  const showToast = (text: string, type: 'success' | 'error' = 'success') => {
+  const showToast = useCallback((text: string, type: 'success' | 'error' = 'success') => {
     setToastMessage({ text, type })
     setTimeout(() => setToastMessage(null), 3500)
-  }
+  }, [])
 
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     setLoading(true)
     try {
       const [anuncisData, tagsData] = await Promise.all([
@@ -75,15 +81,21 @@ export const AnuncisPage: React.FC = () => {
       setAllTags(tagsData || [])
     } catch (err) {
       console.error(err)
-      showToast('Error carregant el tauler d\'anuncis', 'error')
+      showToast(t('announcements.loadError'), 'error')
     } finally {
       setLoading(false)
     }
-  }
+  }, [showToast, t])
 
   useEffect(() => {
-    loadData()
-  }, [])
+    let cancelled = false
+    void Promise.resolve().then(() => {
+      if (!cancelled) return loadData()
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [loadData])
 
   // Validation
   const isValidEmailOrPhone = (val: string) => {
@@ -91,7 +103,7 @@ export const AnuncisPage: React.FC = () => {
     if (!v) return false
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
     if (emailRegex.test(v)) return true
-    const phoneRegex = /^[\+]?[(]?[0-9]{1,4}[)]?[-\s\./0-9]{5,20}$/
+    const phoneRegex = /^[+]?[(]?[0-9]{1,4}[)]?[-\s./0-9]{5,20}$/
     if (phoneRegex.test(v)) {
       const digits = v.replace(/\D/g, '').length
       if (digits >= 6 && digits <= 16) return true
@@ -132,7 +144,7 @@ export const AnuncisPage: React.FC = () => {
       const files = Array.from(e.target.files)
       const validFiles = files.filter(f => f.size <= 1048576) // 1MB limit
       if (validFiles.length < files.length) {
-        showToast('S\'han descartat fitxers superiors a 1MB', 'error')
+        showToast(t('announcements.fileTooLarge'), 'error')
       }
       setSelectedFiles(validFiles)
     }
@@ -155,12 +167,12 @@ export const AnuncisPage: React.FC = () => {
   const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!formData.titol.trim() || !formData.descripcio.trim() || !formData.contacte.trim()) {
-      showToast('El títol, la descripció i el contacte són obligatoris', 'error')
+      showToast(t('announcements.requiredFields'), 'error')
       return
     }
 
     if (!isValidEmailOrPhone(formData.contacte)) {
-      showToast('El contacte ha de ser un email o telèfon vàlid', 'error')
+      showToast(t('announcements.invalidContact'), 'error')
       return
     }
 
@@ -181,13 +193,13 @@ export const AnuncisPage: React.FC = () => {
         actiu: true
       })
 
-      showToast('Anunci publicat correctament')
+      showToast(t('announcements.published'))
       setCreateModalOpen(false)
       setFormData({ titol: '', descripcio: '', contacte: '', enllac: '', tags: [] })
       setSelectedFiles([])
       loadData()
-    } catch (err: any) {
-      showToast(err.response?.data?.error || 'Error creant l\'anunci', 'error')
+    } catch (err: unknown) {
+      showToast(getApiErrorMessage(err, t('announcements.createError')), 'error')
     } finally {
       setCreateLoading(false)
     }
@@ -198,11 +210,11 @@ export const AnuncisPage: React.FC = () => {
     setActionLoading(true)
     try {
       await updateAnunciStatus(anunci.id, false)
-      showToast('L\'anunci s\'ha desactivat')
+      showToast(t('announcements.deactivated'))
       setSelectedAnunci(null)
       loadData()
-    } catch (err: any) {
-      showToast(err.response?.data?.error || 'Error desactivant l\'anunci', 'error')
+    } catch (err: unknown) {
+      showToast(getApiErrorMessage(err, t('announcements.deactivateError')), 'error')
     } finally {
       setActionLoading(false)
     }
@@ -213,11 +225,11 @@ export const AnuncisPage: React.FC = () => {
     setActionLoading(true)
     try {
       await updateAnunciEstat(anunci.id, nouEstat)
-      showToast(nouEstat === 'aprovat' ? 'Anunci aprovat correctament' : 'Anunci rebutjat')
+      showToast(nouEstat === 'aprovat' ? t('announcements.approved') : t('announcements.rejected'))
       setSelectedAnunci(null)
       loadData()
-    } catch (err: any) {
-      showToast(err.response?.data?.error || 'Error actualitzant l\'estat de l\'anunci', 'error')
+    } catch (err: unknown) {
+      showToast(getApiErrorMessage(err, t('announcements.moderationError')), 'error')
     } finally {
       setActionLoading(false)
     }
@@ -251,9 +263,9 @@ export const AnuncisPage: React.FC = () => {
             <Megaphone className="w-5 h-5" />
           </div>
           <div>
-            <h1 className="text-xl sm:text-2xl font-black text-text-primary tracking-tight">Tauler d'Anuncis</h1>
+            <h1 className="text-xl sm:text-2xl font-black text-text-primary tracking-tight">{t('announcements.title')}</h1>
             <p className="text-xs sm:text-sm text-text-muted mt-0.5">
-              Material d'ocasió, dorsals, esdeveniments i comunicats oficials de la comunitat.
+              {t('announcements.subtitle')}
             </p>
           </div>
         </div>
@@ -263,7 +275,7 @@ export const AnuncisPage: React.FC = () => {
           className="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-brand-500 hover:bg-brand-600 text-white shadow-sm flex items-center justify-center gap-2 transition-all shrink-0"
         >
           <Plus className="w-4 h-4" />
-          Publicar Anunci
+          {t('announcements.publishBtn')}
         </button>
       </div>
 
@@ -274,7 +286,7 @@ export const AnuncisPage: React.FC = () => {
             <Search className="w-4 h-4 text-text-muted absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
-              placeholder="Cercar anuncis per títol, text o autor..."
+              placeholder={t('announcements.searchPlaceholder')}
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
               className="w-full pl-9 pr-8 py-2 bg-bg-surface border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
@@ -292,16 +304,16 @@ export const AnuncisPage: React.FC = () => {
           {/* Status filter if moderator */}
           {isModerator && (
             <div className="flex items-center gap-1.5 self-start sm:self-auto text-xs">
-              <span className="text-text-muted font-semibold">Estat:</span>
+              <span className="text-text-muted font-semibold">{t('announcements.statusLabel')}</span>
               <select
                 value={filterEstat}
                 onChange={e => setFilterEstat(e.target.value)}
                 className="px-2.5 py-1.5 bg-bg-surface border border-border rounded-lg text-xs font-semibold focus:outline-none"
               >
-                <option value="all">Tots</option>
-                <option value="actiu">Actius</option>
-                <option value="pendent">Pendents d'aprovació</option>
-                <option value="inactiu">Inactius</option>
+                <option value="all">{t('announcements.filterAll')}</option>
+                <option value="actiu">{t('announcements.filterActive')}</option>
+                <option value="pendent">{t('announcements.filterPending')}</option>
+                <option value="inactiu">{t('announcements.filterInactive')}</option>
               </select>
             </div>
           )}
@@ -312,7 +324,7 @@ export const AnuncisPage: React.FC = () => {
           <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-border">
             <span className="text-[11px] font-bold text-text-muted uppercase flex items-center gap-1 mr-1">
               <TagIcon className="w-3 h-3" />
-              Categories:
+              {t('announcements.categoriesLabel')}
             </span>
             <button
               onClick={() => setSelectedTag(null)}
@@ -322,7 +334,7 @@ export const AnuncisPage: React.FC = () => {
                   : 'bg-bg-surface hover:bg-bg-hover text-text-secondary border border-border'
               }`}
             >
-              Totes
+              {t('announcements.allCategories')}
             </button>
             {allTags.map(tag => (
               <button
@@ -345,22 +357,22 @@ export const AnuncisPage: React.FC = () => {
       {loading ? (
         <div className="glass-card p-12 text-center text-text-muted">
           <Loader2 className="w-8 h-8 animate-spin mx-auto text-brand-500 mb-3" />
-          <p className="text-sm font-semibold">Carregant anuncis...</p>
+          <p className="text-sm font-semibold">{t('announcements.loading')}</p>
         </div>
       ) : filteredAnuncis.length === 0 ? (
         <div className="glass-card p-12 text-center text-text-muted">
           <Megaphone className="w-12 h-12 mx-auto text-text-muted/40 mb-3" />
-          <h3 className="text-base font-bold text-text-primary">Cap anunci disponible</h3>
+          <h3 className="text-base font-bold text-text-primary">{t('announcements.emptyTitle')}</h3>
           <p className="text-xs text-text-muted mt-1 max-w-sm mx-auto">
             {searchQuery || selectedTag 
-              ? 'No hi ha cap anunci que coincideixi amb els filtres actuals.' 
-              : 'Sigues el primer a publicar un anunci per als companys del club!'}
+              ? t('announcements.emptyFiltered') 
+              : t('announcements.emptyDefault')}
           </p>
           <button
             onClick={() => setCreateModalOpen(true)}
             className="mt-4 px-3.5 py-1.5 rounded-xl text-xs font-bold text-brand-600 bg-brand-50 hover:bg-brand-100 inline-flex items-center gap-1.5 transition-colors"
           >
-            <Plus className="w-3.5 h-3.5" /> Publicar nou anunci
+            <Plus className="w-3.5 h-3.5" /> {t('announcements.publishNew')}
           </button>
         </div>
       ) : (
@@ -396,12 +408,12 @@ export const AnuncisPage: React.FC = () => {
                   </h3>
                   {anunci.estat === 'pendent' && (
                     <span className="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-50 text-amber-700 border border-amber-200">
-                      Pendent
+                      {t('announcements.badgePending')}
                     </span>
                   )}
                   {anunci.estat === 'rebutjat' && (
                     <span className="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-50 text-rose-700 border border-rose-200">
-                      Rebutjat
+                      {t('announcements.badgeRejected')}
                     </span>
                   )}
                 </div>
@@ -410,11 +422,11 @@ export const AnuncisPage: React.FC = () => {
                 <div className="flex items-center gap-3 text-[11px] text-text-muted">
                   <span className="flex items-center gap-1">
                     <User className="w-3 h-3 text-text-secondary" />
-                    {anunci.autor_nom || 'Usuari'}
+                    {anunci.autor_nom || t('announcements.defaultUser')}
                   </span>
                   <span className="flex items-center gap-1">
                     <Calendar className="w-3 h-3 text-text-muted" />
-                    {new Date(anunci.created_at).toLocaleDateString('ca-ES')}
+                    {new Date(anunci.created_at).toLocaleDateString(dateLocale)}
                   </span>
                 </div>
 
@@ -445,7 +457,7 @@ export const AnuncisPage: React.FC = () => {
 
               {/* Bottom footer: contact link preview */}
               <div className="pt-2 border-t border-border flex items-center justify-between text-xs text-brand-600 font-bold">
-                <span>Veure detalls i contacte</span>
+                <span>{t('announcements.viewDetails')}</span>
                 <span className="group-hover:translate-x-1 transition-transform">→</span>
               </div>
             </div>
@@ -460,19 +472,20 @@ export const AnuncisPage: React.FC = () => {
             <div className="flex items-start justify-between pb-3 border-b border-border">
               <div>
                 <span className="text-xs font-bold text-brand-600 uppercase tracking-wider">
-                  Detalls de l'Anunci
+                  {t('announcements.detailHeader')}
                 </span>
                 <h2 className="text-lg sm:text-xl font-black text-text-primary mt-0.5">
                   {selectedAnunci.titol}
                 </h2>
                 <div className="flex items-center gap-3 text-xs text-text-muted mt-1">
-                  <span>Publicat per <strong>{selectedAnunci.autor_nom}</strong></span>
+                  <span>{t('announcements.publishedBy')} <strong>{selectedAnunci.autor_nom}</strong></span>
                   <span>•</span>
-                  <span>{new Date(selectedAnunci.created_at).toLocaleDateString('ca-ES')}</span>
+                  <span>{new Date(selectedAnunci.created_at).toLocaleDateString(dateLocale)}</span>
                 </div>
               </div>
               <button
                 onClick={() => setSelectedAnunci(null)}
+                aria-label={t('common.close')}
                 className="text-text-muted hover:text-text-primary p-1 rounded-lg"
               >
                 <X className="w-5 h-5" />
@@ -495,7 +508,7 @@ export const AnuncisPage: React.FC = () => {
 
             {/* Description */}
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-text-secondary uppercase">Descripció</label>
+              <label className="text-xs font-bold text-text-secondary uppercase">{t('announcements.descriptionLabel')}</label>
               <div className="p-3.5 rounded-xl bg-bg-base/80 border border-border text-sm text-text-primary leading-relaxed whitespace-pre-line">
                 {selectedAnunci.descripcio}
               </div>
@@ -511,7 +524,7 @@ export const AnuncisPage: React.FC = () => {
                     <Phone className="w-4 h-4 text-brand-600 shrink-0" />
                   )}
                   <div className="min-w-0">
-                    <p className="text-[11px] font-bold text-brand-900 uppercase">Dades de contacte</p>
+                    <p className="text-[11px] font-bold text-brand-900 uppercase">{t('announcements.contactBoxTitle')}</p>
                     <p className="text-xs sm:text-sm font-black text-brand-700 truncate">{selectedAnunci.contacte}</p>
                   </div>
                 </div>
@@ -520,22 +533,22 @@ export const AnuncisPage: React.FC = () => {
                   href={isEmail(selectedAnunci.contacte) ? `mailto:${selectedAnunci.contacte}` : `tel:${selectedAnunci.contacte}`}
                   className="px-3 py-1.5 rounded-xl text-xs font-bold bg-brand-500 hover:bg-brand-600 text-white shadow-sm shrink-0 transition-colors"
                 >
-                  {isEmail(selectedAnunci.contacte) ? 'Enviar Correu' : 'Trucar'}
+                  {isEmail(selectedAnunci.contacte) ? t('announcements.sendEmail') : t('announcements.call')}
                 </a>
               </div>
             )}
 
             {/* External Link */}
-            {selectedAnunci.enllac && (
+            {safeExternalUrl(selectedAnunci.enllac) && (
               <div className="flex items-center justify-between p-3 rounded-xl bg-bg-base border border-border text-xs">
-                <span className="text-text-secondary font-medium truncate">Enllaç addicional d'interès</span>
+                <span className="text-text-secondary font-medium truncate">{t('announcements.externalLinkLabel')}</span>
                 <a
-                  href={selectedAnunci.enllac}
+                  href={safeExternalUrl(selectedAnunci.enllac)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="px-3 py-1 text-xs font-bold text-brand-600 hover:bg-brand-50 rounded-lg flex items-center gap-1 transition-colors"
                 >
-                  <ExternalLink className="w-3.5 h-3.5" /> Obrir web
+                  <ExternalLink className="w-3.5 h-3.5" /> {t('announcements.openWeb')}
                 </a>
               </div>
             )}
@@ -564,14 +577,14 @@ export const AnuncisPage: React.FC = () => {
                       disabled={actionLoading}
                       className="px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm flex items-center gap-1 transition-colors"
                     >
-                      <Check className="w-3.5 h-3.5" /> Aprovar
+                      <Check className="w-3.5 h-3.5" /> {t('announcements.approveBtn')}
                     </button>
                     <button
                       onClick={() => handleModeration(selectedAnunci, 'rebutjat')}
                       disabled={actionLoading}
                       className="px-3 py-1.5 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white shadow-sm flex items-center gap-1 transition-colors"
                     >
-                      <X className="w-3.5 h-3.5" /> Rebutjar
+                      <X className="w-3.5 h-3.5" /> {t('announcements.rejectBtn')}
                     </button>
                   </>
                 )}
@@ -584,14 +597,14 @@ export const AnuncisPage: React.FC = () => {
                     disabled={actionLoading}
                     className="px-3 py-1.5 rounded-xl text-xs font-bold text-rose-600 hover:bg-rose-50 transition-colors flex items-center gap-1"
                   >
-                    <EyeOff className="w-3.5 h-3.5" /> Desactivar Anunci
+                    <EyeOff className="w-3.5 h-3.5" /> {t('announcements.deactivateBtn')}
                   </button>
                 )}
                 <button
                   onClick={() => setSelectedAnunci(null)}
                   className="px-4 py-1.5 rounded-xl text-xs font-bold text-text-secondary hover:bg-bg-hover transition-colors"
                 >
-                  Tancar
+                  {t('common.close')}
                 </button>
               </div>
             </div>
@@ -606,10 +619,11 @@ export const AnuncisPage: React.FC = () => {
             <div className="flex items-center justify-between pb-3 border-b border-border">
               <h3 className="text-base font-black text-text-primary flex items-center gap-2">
                 <Megaphone className="w-4 h-4 text-brand-500" />
-                Publicar Nou Anunci
+                {t('announcements.createTitle')}
               </h3>
               <button
                 onClick={() => setCreateModalOpen(false)}
+                aria-label={t('common.close')}
                 className="text-text-muted hover:text-text-primary p-1 rounded-lg"
               >
                 <X className="w-5 h-5" />
@@ -619,12 +633,12 @@ export const AnuncisPage: React.FC = () => {
             <form onSubmit={handleCreateSubmit} className="space-y-4 pt-1">
               <div>
                 <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
-                  Títol de l'anunci <span className="text-rose-500">*</span>
+                  {t('announcements.fieldTitle')} <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="text"
                   required
-                  placeholder="Ex: Casc de ciclisme aero o Dorsal Marató"
+                  placeholder={t('announcements.fieldTitlePlaceholder')}
                   value={formData.titol}
                   onChange={e => setFormData(prev => ({ ...prev, titol: e.target.value }))}
                   className="w-full px-3 py-2 bg-bg-base border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
@@ -633,12 +647,12 @@ export const AnuncisPage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
-                  Forma de contacte <span className="text-rose-500">*</span>
+                  {t('announcements.fieldContact')} <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="text"
                   required
-                  placeholder="Email (nom@correu.com) o Telèfon (+34 600...)"
+                  placeholder={t('announcements.fieldContactPlaceholder')}
                   value={formData.contacte}
                   onChange={e => setFormData(prev => ({ ...prev, contacte: e.target.value }))}
                   className="w-full px-3 py-2 bg-bg-base border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
@@ -647,12 +661,12 @@ export const AnuncisPage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
-                  Descripció detallada <span className="text-rose-500">*</span>
+                  {t('announcements.fieldDesc')} <span className="text-rose-500">*</span>
                 </label>
                 <textarea
                   required
                   rows={4}
-                  placeholder="Explica l'estat del material, preu, talla o motiu de la publicació..."
+                  placeholder={t('announcements.fieldDescPlaceholder')}
                   value={formData.descripcio}
                   onChange={e => setFormData(prev => ({ ...prev, descripcio: e.target.value }))}
                   className="w-full px-3 py-2 bg-bg-base border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 resize-none"
@@ -661,7 +675,7 @@ export const AnuncisPage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
-                  Enllaç extern (Opcional)
+                  {t('announcements.fieldLink')}
                 </label>
                 <input
                   type="url"
@@ -675,12 +689,12 @@ export const AnuncisPage: React.FC = () => {
               {/* Tags Selector */}
               <div>
                 <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
-                  Etiquetes / Categories
+                  {t('announcements.fieldTags')}
                 </label>
                 <div className="flex gap-2 mb-2">
                   <input
                     type="text"
-                    placeholder="Escriu una etiqueta i prem Afegir..."
+                    placeholder={t('announcements.tagPlaceholder')}
                     value={newTagInput}
                     onChange={e => setNewTagInput(e.target.value)}
                     onKeyDown={e => {
@@ -696,19 +710,19 @@ export const AnuncisPage: React.FC = () => {
                     onClick={() => addTag(newTagInput)}
                     className="px-3 py-1.5 rounded-xl text-xs font-bold bg-bg-surface hover:bg-bg-hover border border-border"
                   >
-                    Afegir
+                    {t('announcements.addTagBtn')}
                   </button>
                 </div>
 
                 {formData.tags.length > 0 && (
                   <div className="flex flex-wrap gap-1.5">
-                    {formData.tags.map(t => (
+                    {formData.tags.map(tag => (
                       <span
-                        key={t}
+                        key={tag}
                         className="px-2 py-0.5 rounded-md bg-brand-50 text-brand-700 text-xs font-bold border border-brand-200 flex items-center gap-1"
                       >
-                        #{t}
-                        <button type="button" onClick={() => removeTag(t)}>
+                        #{tag}
+                        <button type="button" onClick={() => removeTag(tag)}>
                           <X className="w-3 h-3 hover:text-rose-600" />
                         </button>
                       </span>
@@ -720,7 +734,7 @@ export const AnuncisPage: React.FC = () => {
               {/* Images File Input */}
               <div>
                 <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
-                  Imatges (Màxim 1MB per imatge)
+                  {t('announcements.fieldImages')}
                 </label>
                 <input
                   type="file"
@@ -731,7 +745,7 @@ export const AnuncisPage: React.FC = () => {
                 />
                 {selectedFiles.length > 0 && (
                   <p className="text-[11px] text-emerald-600 font-semibold mt-1">
-                    {selectedFiles.length} {selectedFiles.length === 1 ? 'fitxer seleccionat' : 'fitxers seleccionats'}
+                    {t('announcements.filesSelected', { count: selectedFiles.length })}
                   </p>
                 )}
               </div>
@@ -743,7 +757,7 @@ export const AnuncisPage: React.FC = () => {
                   onClick={() => setCreateModalOpen(false)}
                   className="px-4 py-2 rounded-xl text-xs font-bold text-text-secondary hover:bg-bg-hover transition-colors"
                 >
-                  Cancel·lar
+                  {t('common.cancel')}
                 </button>
                 <button
                   type="submit"
@@ -751,7 +765,7 @@ export const AnuncisPage: React.FC = () => {
                   className="px-4 py-2 rounded-xl text-xs font-bold bg-brand-500 hover:bg-brand-600 text-white shadow-sm flex items-center gap-1.5 transition-colors disabled:opacity-50"
                 >
                   {createLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
-                  Publicar Anunci
+                  {t('announcements.publishBtn')}
                 </button>
               </div>
             </form>

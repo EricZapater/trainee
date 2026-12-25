@@ -1,5 +1,9 @@
-import React, { useState, useEffect, useMemo } from 'react'
+import React, { useState, useEffect, useMemo, useCallback } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useDialog } from '../context/DialogContext'
 import { useAuth } from '../context/AuthContext'
+import { getDateLocale } from '../i18n'
+import { getApiErrorMessage } from '../utils/errors'
 import { 
   ShoppingBag, 
   Package, 
@@ -26,6 +30,9 @@ import {
 } from '../api/material'
 
 export const MaterialManagerPage: React.FC = () => {
+  const { t, i18n } = useTranslation()
+  const { confirm } = useDialog()
+  const dateLocale = getDateLocale(i18n.language)
   const { isEntrenador, isAdmin } = useAuth()
   const isCoach = isEntrenador || isAdmin
 
@@ -56,12 +63,12 @@ export const MaterialManagerPage: React.FC = () => {
   // Filter orders
   const [statusFilter, setStatusFilter] = useState('all')
 
-  const showToast = (text: string, type: 'success' | 'error' = 'success') => {
+  const showToast = useCallback((text: string, type: 'success' | 'error' = 'success') => {
     setToastMessage({ text, type })
     setTimeout(() => setToastMessage(null), 3500)
-  }
+  }, [])
 
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     setLoading(true)
     try {
       const [prods, comandes] = await Promise.all([
@@ -70,17 +77,23 @@ export const MaterialManagerPage: React.FC = () => {
       ])
       setProducts(prods || [])
       setOrders(comandes || [])
-    } catch (err) {
+    } catch (err: unknown) {
       console.error(err)
-      showToast('Error carregant dades de material', 'error')
+      showToast(t('material.loadError'), 'error')
     } finally {
       setLoading(false)
     }
-  }
+  }, [showToast, t])
 
   useEffect(() => {
-    loadData()
-  }, [])
+    let cancelled = false
+    void Promise.resolve().then(() => {
+      if (!cancelled) return loadData()
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [loadData])
 
   // Order Submit
   const handleOrderSubmit = async (e: React.FormEvent) => {
@@ -97,12 +110,12 @@ export const MaterialManagerPage: React.FC = () => {
           notes: orderNotes.trim() || undefined
         }
       ])
-      showToast('Comanda registrada correctament!')
+      showToast(t('material.orderSuccess'))
       setSelectedProductForOrder(null)
       loadData()
       if (isCoach) setActiveTab('orders')
-    } catch (err: any) {
-      showToast(err.response?.data?.error || 'Error enviant la comanda', 'error')
+    } catch (err: unknown) {
+      showToast(getApiErrorMessage(err, t('material.orderError')), 'error')
     } finally {
       setOrderingLoading(false)
     }
@@ -131,13 +144,13 @@ export const MaterialManagerPage: React.FC = () => {
         actiu: true
       })
 
-      showToast('Producte afegit al catàleg!')
+      showToast(t('material.productCreated'))
       setCreateProductOpen(false)
       setProductForm({ nom: '', descripcio: '', preu: 25, talles: 'S, M, L, XL' })
       setProductImage(null)
       loadData()
-    } catch (err: any) {
-      showToast(err.response?.data?.error || 'Error creant el producte', 'error')
+    } catch (err: unknown) {
+      showToast(getApiErrorMessage(err, t('material.productCreateError')), 'error')
     } finally {
       setSubmittingProduct(false)
     }
@@ -145,13 +158,13 @@ export const MaterialManagerPage: React.FC = () => {
 
   // Delete product
   const handleDeleteProduct = async (prod: MaterialProducte) => {
-    if (!window.confirm(`Eliminar el producte "${prod.nom}"?`)) return
+    if (!(await confirm({ message: t('material.deleteProductConfirm', { name: prod.nom }), variant: 'danger' }))) return
     try {
       await deleteMaterialProducte(prod.id)
-      showToast('Producte eliminat')
+      showToast(t('material.productDeleted'))
       loadData()
-    } catch (err: any) {
-      showToast(err.response?.data?.error || 'Error eliminant producte', 'error')
+    } catch (err: unknown) {
+      showToast(getApiErrorMessage(err, t('material.productDeleteError')), 'error')
     }
   }
 
@@ -163,10 +176,10 @@ export const MaterialManagerPage: React.FC = () => {
         talla: comanda.talla,
         estat: nouEstat
       })
-      showToast(`Comanda ${nouEstat}`)
+      showToast(t('material.statusUpdated', { status: t(`material.statuses.${nouEstat}`) }))
       loadData()
-    } catch (err) {
-      showToast('Error actualitzant estat de la comanda', 'error')
+    } catch {
+      showToast(t('material.statusUpdateError'), 'error')
     }
   }
 
@@ -198,9 +211,9 @@ export const MaterialManagerPage: React.FC = () => {
             <ShoppingBag className="w-5 h-5" />
           </div>
           <div>
-            <h1 className="text-xl sm:text-2xl font-black text-text-primary tracking-tight">Equipament i Material del Club</h1>
+            <h1 className="text-xl sm:text-2xl font-black text-text-primary tracking-tight">{t('material.title')}</h1>
             <p className="text-xs sm:text-sm text-text-muted mt-0.5">
-              Samarretes tècniques, monomons de triatló, dessuadores i roba oficial del club.
+              {t('material.subtitle')}
             </p>
           </div>
         </div>
@@ -211,7 +224,7 @@ export const MaterialManagerPage: React.FC = () => {
             className="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-brand-500 hover:bg-brand-600 text-white shadow-sm flex items-center justify-center gap-2 transition-all shrink-0"
           >
             <Plus className="w-4 h-4" />
-            Nou Producte
+            {t('material.newProductBtn')}
           </button>
         )}
       </div>
@@ -227,7 +240,7 @@ export const MaterialManagerPage: React.FC = () => {
           }`}
         >
           <Package className="w-4 h-4" />
-          <span>Catàleg de Productes</span>
+          <span>{t('material.catalogTab')}</span>
           {products.length > 0 && (
             <span className={`px-2 py-0.5 rounded-full text-xs font-black ${
               activeTab === 'catalog' ? 'bg-white text-brand-600' : 'bg-brand-100 text-brand-700'
@@ -247,7 +260,7 @@ export const MaterialManagerPage: React.FC = () => {
             }`}
           >
             <FileSpreadsheet className="w-4 h-4" />
-            <span>Gestió de Comandes</span>
+            <span>{t('material.ordersTab')}</span>
             {orders.length > 0 && (
               <span className={`px-2 py-0.5 rounded-full text-xs font-black ${
                 activeTab === 'orders' ? 'bg-white text-brand-600' : 'bg-emerald-100 text-emerald-800'
@@ -265,14 +278,14 @@ export const MaterialManagerPage: React.FC = () => {
           {loading ? (
             <div className="glass-card p-12 text-center text-text-muted">
               <Loader2 className="w-8 h-8 animate-spin mx-auto text-brand-500 mb-3" />
-              <p className="text-sm font-semibold">Carregant catàleg de material...</p>
+              <p className="text-sm font-semibold">{t('material.loadingCatalog')}</p>
             </div>
           ) : products.length === 0 ? (
             <div className="glass-card p-12 text-center text-text-muted">
               <Package className="w-12 h-12 mx-auto text-text-muted/40 mb-3" />
-              <h3 className="text-base font-bold text-text-primary">Cap producte disponible</h3>
+              <h3 className="text-base font-bold text-text-primary">{t('material.emptyCatalogTitle')}</h3>
               <p className="text-xs text-text-muted mt-1 max-w-sm mx-auto">
-                No hi ha peces de roba o material a la botiga en aquests moments.
+                {t('material.emptyCatalogDesc')}
               </p>
             </div>
           ) : (
@@ -308,7 +321,7 @@ export const MaterialManagerPage: React.FC = () => {
                           <button
                             onClick={() => handleDeleteProduct(prod)}
                             className="text-text-muted hover:text-rose-600 p-1 transition-colors"
-                            title="Eliminar producte"
+                            title={t('material.deleteProductTitle')}
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -324,10 +337,10 @@ export const MaterialManagerPage: React.FC = () => {
                     {/* Sizes chips */}
                     {prod.talles && prod.talles.length > 0 && (
                       <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                        <span className="text-[11px] font-bold text-text-muted mr-1">Talles:</span>
-                        {prod.talles.map(t => (
-                          <span key={t} className="px-2 py-0.5 rounded-md bg-bg-surface text-text-primary text-[11px] font-bold border border-border">
-                            {t}
+                        <span className="text-[11px] font-bold text-text-muted mr-1">{t('material.sizesLabel')}</span>
+                        {prod.talles.map(size => (
+                          <span key={size} className="px-2 py-0.5 rounded-md bg-bg-surface text-text-primary text-[11px] font-bold border border-border">
+                            {size}
                           </span>
                         ))}
                       </div>
@@ -345,7 +358,7 @@ export const MaterialManagerPage: React.FC = () => {
                       className="w-full py-2 px-3 rounded-xl text-xs font-bold bg-brand-500 hover:bg-brand-600 text-white shadow-sm flex items-center justify-center gap-1.5 transition-colors"
                     >
                       <ShoppingBag className="w-3.5 h-3.5" />
-                      Demanar aquest producte
+                      {t('material.orderProductBtn')}
                     </button>
                   </div>
                 </div>
@@ -360,31 +373,31 @@ export const MaterialManagerPage: React.FC = () => {
         <div className="space-y-4">
           <div className="glass-card p-3 sm:p-4 flex items-center justify-between gap-3 text-xs">
             <div className="flex items-center gap-2">
-              <span className="font-bold text-text-secondary">Filtrar per estat:</span>
+              <span className="font-bold text-text-secondary">{t('material.filterByStatus')}</span>
               <select
                 value={statusFilter}
                 onChange={e => setStatusFilter(e.target.value)}
                 className="px-2.5 py-1.5 bg-bg-surface border border-border rounded-lg text-xs font-semibold focus:outline-none"
               >
-                <option value="all">Totes les comandes</option>
-                <option value="pendent">Pendent</option>
-                <option value="confirmada">Confirmada</option>
-                <option value="entregada">Entregada</option>
-                <option value="cancelada">Cancel·lada</option>
+                <option value="all">{t('material.allOrders')}</option>
+                <option value="pendent">{t('material.statuses.pendent')}</option>
+                <option value="confirmada">{t('material.statuses.confirmada')}</option>
+                <option value="entregada">{t('material.statuses.entregada')}</option>
+                <option value="cancelada">{t('material.statuses.cancelada')}</option>
               </select>
             </div>
 
             <span className="text-text-muted font-bold">
-              {filteredOrders.length} comandes trobades
+              {t('material.ordersFound', { count: filteredOrders.length })}
             </span>
           </div>
 
           {filteredOrders.length === 0 ? (
             <div className="glass-card p-12 text-center text-text-muted">
               <ShoppingBag className="w-12 h-12 mx-auto text-text-muted/40 mb-3" />
-              <h3 className="text-base font-bold text-text-primary">Cap comanda registrada</h3>
+              <h3 className="text-base font-bold text-text-primary">{t('material.emptyOrdersTitle')}</h3>
               <p className="text-xs text-text-muted mt-1">
-                Les sol·licituds d'equipament dels atletes apareixeran aquí.
+                {t('material.emptyOrdersDesc')}
               </p>
             </div>
           ) : (
@@ -394,25 +407,25 @@ export const MaterialManagerPage: React.FC = () => {
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
                       <span className="font-bold text-sm text-text-primary">
-                        {order.producte_nom || 'Producte'}
+                        {order.producte_nom || t('material.defaultProduct')}
                       </span>
                       {order.talla && (
                         <span className="px-2 py-0.5 rounded-md bg-bg-surface text-text-primary text-xs font-black border border-border">
-                          Talla: {order.talla}
+                          {t('material.sizeLabel', { size: order.talla })}
                         </span>
                       )}
                       <span className="text-xs text-text-muted font-medium">
-                        x{order.quantitat} unitats
+                        {t('material.units', { count: order.quantitat })}
                       </span>
                     </div>
 
                     <div className="flex items-center gap-3 text-xs text-text-muted">
                       <span className="flex items-center gap-1 font-semibold text-text-secondary">
                         <User className="w-3.5 h-3.5 text-brand-500" />
-                        {order.atleta_nom || 'Atleta'}
+                        {order.atleta_nom || t('material.defaultAthlete')}
                       </span>
                       <span>•</span>
-                      <span>{new Date(order.created_at).toLocaleDateString('ca-ES')}</span>
+                      <span>{new Date(order.created_at).toLocaleDateString(dateLocale)}</span>
                     </div>
 
                     {order.notes && (
@@ -429,18 +442,18 @@ export const MaterialManagerPage: React.FC = () => {
                       order.estat === 'cancelada' ? 'bg-slate-100 text-slate-600' :
                       'bg-amber-50 text-amber-800 border border-amber-200'
                     }`}>
-                      {order.estat}
+                      {t(`material.statuses.${order.estat}`, { defaultValue: order.estat })}
                     </span>
 
                     <select
                       value={order.estat}
-                      onChange={e => handleUpdateOrderStatus(order, e.target.value as any)}
+                      onChange={e => handleUpdateOrderStatus(order, e.target.value as 'pendent' | 'confirmada' | 'entregada' | 'cancelada')}
                       className="px-2 py-1 bg-bg-surface border border-border rounded-lg text-xs font-semibold focus:outline-none"
                     >
-                      <option value="pendent">Pendent</option>
-                      <option value="confirmada">Confirmada</option>
-                      <option value="entregada">Entregada</option>
-                      <option value="cancelada">Cancel·lada</option>
+                      <option value="pendent">{t('material.statuses.pendent')}</option>
+                      <option value="confirmada">{t('material.statuses.confirmada')}</option>
+                      <option value="entregada">{t('material.statuses.entregada')}</option>
+                      <option value="cancelada">{t('material.statuses.cancelada')}</option>
                     </select>
                   </div>
                 </div>
@@ -457,9 +470,13 @@ export const MaterialManagerPage: React.FC = () => {
             <div className="flex items-center justify-between pb-3 border-b border-border">
               <h3 className="text-base font-black text-text-primary flex items-center gap-2">
                 <ShoppingBag className="w-4 h-4 text-brand-500" />
-                Demanar {selectedProductForOrder.nom}
+                {t('material.orderModalTitle', { name: selectedProductForOrder.nom })}
               </h3>
-              <button onClick={() => setSelectedProductForOrder(null)} className="text-text-muted hover:text-text-primary p-1 rounded-lg">
+              <button
+                onClick={() => setSelectedProductForOrder(null)}
+                className="text-text-muted hover:text-text-primary p-1 rounded-lg"
+                aria-label={t('common.close')}
+              >
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -467,21 +484,21 @@ export const MaterialManagerPage: React.FC = () => {
             <form onSubmit={handleOrderSubmit} className="space-y-4 pt-1">
               <div>
                 <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
-                  Selecciona la Talla
+                  {t('material.selectSize')}
                 </label>
                 <div className="flex flex-wrap gap-2">
-                  {(selectedProductForOrder.talles || ['S', 'M', 'L', 'XL']).map(t => (
+                  {(selectedProductForOrder.talles || ['S', 'M', 'L', 'XL']).map(size => (
                     <button
-                      key={t}
+                      key={size}
                       type="button"
-                      onClick={() => setSelectedSize(t)}
+                      onClick={() => setSelectedSize(size)}
                       className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ${
-                        selectedSize === t 
+                        selectedSize === size 
                           ? 'bg-brand-500 text-white border-brand-500 shadow-sm' 
                           : 'bg-bg-base text-text-secondary border-border hover:bg-bg-hover'
                       }`}
                     >
-                      {t}
+                      {size}
                     </button>
                   ))}
                 </div>
@@ -489,7 +506,7 @@ export const MaterialManagerPage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
-                  Quantitat
+                  {t('material.quantity')}
                 </label>
                 <input
                   type="number"
@@ -503,11 +520,11 @@ export const MaterialManagerPage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
-                  Notes o indicacions especials (Opcional)
+                  {t('material.notesLabel')}
                 </label>
                 <textarea
                   rows={2}
-                  placeholder="Ex: Entregar abans de la cursa del diumenge..."
+                  placeholder={t('material.notesPlaceholder')}
                   value={orderNotes}
                   onChange={e => setOrderNotes(e.target.value)}
                   className="w-full px-3 py-2 bg-bg-base border border-border rounded-xl text-sm focus:outline-none resize-none"
@@ -515,7 +532,7 @@ export const MaterialManagerPage: React.FC = () => {
               </div>
 
               <div className="p-3 rounded-xl bg-bg-base border border-border flex items-center justify-between text-xs">
-                <span className="text-text-secondary font-medium">Preu total aproximat:</span>
+                <span className="text-text-secondary font-medium">{t('material.approxTotal')}</span>
                 <strong className="text-sm font-black text-brand-600">
                   {selectedProductForOrder.preu * orderQuantity} €
                 </strong>
@@ -527,7 +544,7 @@ export const MaterialManagerPage: React.FC = () => {
                   onClick={() => setSelectedProductForOrder(null)}
                   className="px-4 py-2 rounded-xl text-xs font-bold text-text-secondary hover:bg-bg-hover transition-colors"
                 >
-                  Cancel·lar
+                  {t('common.cancel')}
                 </button>
                 <button
                   type="submit"
@@ -535,7 +552,7 @@ export const MaterialManagerPage: React.FC = () => {
                   className="px-5 py-2 rounded-xl text-xs font-bold bg-brand-500 hover:bg-brand-600 text-white shadow-sm flex items-center gap-1.5 transition-colors disabled:opacity-50"
                 >
                   {orderingLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
-                  Confirmar Comanda
+                  {t('material.confirmOrder')}
                 </button>
               </div>
             </form>
@@ -550,9 +567,13 @@ export const MaterialManagerPage: React.FC = () => {
             <div className="flex items-center justify-between pb-3 border-b border-border">
               <h3 className="text-base font-black text-text-primary flex items-center gap-2">
                 <Package className="w-4 h-4 text-brand-500" />
-                Afegir Nou Producte de Material
+                {t('material.createModalTitle')}
               </h3>
-              <button onClick={() => setCreateProductOpen(false)} className="text-text-muted hover:text-text-primary p-1 rounded-lg">
+              <button
+                onClick={() => setCreateProductOpen(false)}
+                className="text-text-muted hover:text-text-primary p-1 rounded-lg"
+                aria-label={t('common.close')}
+              >
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -560,12 +581,12 @@ export const MaterialManagerPage: React.FC = () => {
             <form onSubmit={handleCreateProduct} className="space-y-4 pt-1">
               <div>
                 <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
-                  Nom del producte <span className="text-rose-500">*</span>
+                  {t('material.productName')} <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="text"
                   required
-                  placeholder="Ex: Samarreta Tècnica Club 2026"
+                  placeholder={t('material.productNamePlaceholder')}
                   value={productForm.nom}
                   onChange={e => setProductForm(prev => ({ ...prev, nom: e.target.value }))}
                   className="w-full px-3 py-2 bg-bg-base border border-border rounded-xl text-sm focus:outline-none"
@@ -575,7 +596,7 @@ export const MaterialManagerPage: React.FC = () => {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
-                    Preu (€) <span className="text-rose-500">*</span>
+                    {t('material.priceEur')} <span className="text-rose-500">*</span>
                   </label>
                   <input
                     type="number"
@@ -590,7 +611,7 @@ export const MaterialManagerPage: React.FC = () => {
 
                 <div>
                   <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
-                    Talles (separades per coma)
+                    {t('material.sizesComma')}
                   </label>
                   <input
                     type="text"
@@ -604,20 +625,20 @@ export const MaterialManagerPage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
-                  Descripció o composició
+                  {t('material.descriptionLabel')}
                 </label>
                 <textarea
                   rows={3}
                   value={productForm.descripcio}
                   onChange={e => setProductForm(prev => ({ ...prev, descripcio: e.target.value }))}
-                  placeholder="Material transpirable, tallatge unisex, cremallera frontal..."
+                  placeholder={t('material.descriptionPlaceholder')}
                   className="w-full px-3 py-2 bg-bg-base border border-border rounded-xl text-sm focus:outline-none resize-none"
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
-                  Fotografia del producte
+                  {t('material.photoLabel')}
                 </label>
                 <input
                   type="file"
@@ -633,7 +654,7 @@ export const MaterialManagerPage: React.FC = () => {
                   onClick={() => setCreateProductOpen(false)}
                   className="px-4 py-2 rounded-xl text-xs font-bold text-text-secondary hover:bg-bg-hover transition-colors"
                 >
-                  Cancel·lar
+                  {t('common.cancel')}
                 </button>
                 <button
                   type="submit"
@@ -641,7 +662,7 @@ export const MaterialManagerPage: React.FC = () => {
                   className="px-5 py-2 rounded-xl text-xs font-bold bg-brand-500 hover:bg-brand-600 text-white shadow-sm flex items-center gap-1.5 transition-colors disabled:opacity-50"
                 >
                   {submittingProduct ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
-                  Afegir al Catàleg
+                  {t('material.addToCatalog')}
                 </button>
               </div>
             </form>

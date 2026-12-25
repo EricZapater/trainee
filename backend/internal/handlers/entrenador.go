@@ -4,6 +4,7 @@ import (
 	"log"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"trainee-backend/internal/auth"
@@ -153,6 +154,9 @@ func (h *Handler) ToggleAtletaStatus(ctx *gin.Context) {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Error canviant l'estat de l'atleta"})
 		return
 	}
+	if !req.Actiu {
+		auth.RevokeUserTokensBefore(targetAtleta.UsuariID, time.Now())
+	}
 
 	ctx.JSON(http.StatusOK, gin.H{"success": true})
 }
@@ -252,11 +256,11 @@ func (h *Handler) ToggleSubmissionGestionat(ctx *gin.Context) {
 
 	// Send email if it was marked as planned
 	if req.Gestionat && res != nil {
-		go func() {
+		h.runAsync("entrenador.week_planned_notify", func() {
 			if err := h.Mailer.SendWeekPlannedNotification(res.Email, res.Nom, res.WeekStart, res.Idioma); err != nil {
 				log.Printf("Error sending week planned notification to %s: %v", res.Email, err)
 			}
-		}()
+		})
 	}
 
 	ctx.JSON(http.StatusOK, gin.H{"success": true})
@@ -404,10 +408,29 @@ func (h *Handler) ToggleAtletaAbsent(c *gin.Context) {
 	}
 
 	userID := c.GetString("user_id")
+	rol := c.GetString("rol")
 	entrenador, err := h.Store.GetEntrenadorByUsuariID(c.Request.Context(), userID)
 	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "perfil d'entrenador no trobat"})
 		return
+	}
+	if rol != "admin" {
+		atletes, errA := h.Store.ListAtletesByEntrenadorID(c.Request.Context(), entrenador.ID)
+		if errA != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "error validant permisos sobre l'atleta"})
+			return
+		}
+		owned := false
+		for _, a := range atletes {
+			if a.ID == atletaID {
+				owned = true
+				break
+			}
+		}
+		if !owned {
+			c.JSON(http.StatusForbidden, gin.H{"error": "no tens permís per modificar aquest atleta"})
+			return
+		}
 	}
 
 	err = h.Store.ToggleAtletaAbsent(c.Request.Context(), atletaID, entrenador.ID, req.WeekStart, req.Absent)

@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"fmt"
+	htmlpkg "html"
 	"log"
 	"net/http"
 	"net/url"
@@ -30,7 +31,7 @@ func (h *Handler) getEntrenadorIDFromContext(c *gin.Context) (string, error) {
 func (h *Handler) ListForms(c *gin.Context) {
 	forms, err := h.Store.ListForms(c.Request.Context())
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error llistant formularis", err)
 		return
 	}
 
@@ -63,7 +64,7 @@ func (h *Handler) GetFormDetails(c *gin.Context) {
 		if err.Error() == "form not found" {
 			c.JSON(http.StatusNotFound, gin.H{"error": "Formulari no trobat"})
 		} else {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			respondInternalError(c, "error obtenint detall del formulari", err)
 		}
 		return
 	}
@@ -105,6 +106,10 @@ func (h *Handler) PublicFormOGPreview(c *gin.Context) {
 	}
 	formURL := fmt.Sprintf("%s/forms/%s", frontendURL, url.PathEscape(f.Titol))
 
+	safeTitol := htmlpkg.EscapeString(f.Titol)
+	safeDesc := htmlpkg.EscapeString(descripcio)
+	safeURL := htmlpkg.EscapeString(formURL)
+
 	html := fmt.Sprintf(`<!DOCTYPE html>
 <html lang="ca">
 <head>
@@ -124,11 +129,11 @@ func (h *Handler) PublicFormOGPreview(c *gin.Context) {
   <p><a href="%s">%s</a></p>
 </body>
 </html>`,
-		f.Titol, descripcio,
-		f.Titol, descripcio, formURL,
-		f.Titol, descripcio,
-		formURL,
-		formURL, f.Titol,
+		safeTitol, safeDesc,
+		safeTitol, safeDesc, safeURL,
+		safeTitol, safeDesc,
+		safeURL,
+		safeURL, safeTitol,
 	)
 
 	c.Data(http.StatusOK, "text/html; charset=utf-8", []byte(html))
@@ -363,7 +368,7 @@ func (h *Handler) SubmitFormResponse(c *gin.Context) {
 		return
 	}
 
-	go func() {
+	h.runAsync("forms.new_response_notify", func() {
 		ctx := context.Background()
 		form, err := h.Store.GetFormDetails(ctx, id)
 		if err != nil || !form.NotificarEntrenadors {
@@ -387,7 +392,7 @@ func (h *Handler) SubmitFormResponse(c *gin.Context) {
 				)
 			}
 		}
-	}()
+	})
 
 	c.JSON(http.StatusOK, gin.H{"message": "Formulari enviat correctament!"})
 }
@@ -421,7 +426,7 @@ func (h *Handler) AssignFormResponseEntrenador(c *gin.Context) {
 
 	err = h.Store.AssignFormResponseEntrenador(c.Request.Context(), responseID, targetEntrenadorID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error assignant entrenador a la resposta", err)
 		return
 	}
 
@@ -456,7 +461,7 @@ func (h *Handler) UploadFormImage(c *gin.Context) {
 
 		url, err := h.Uploader.UploadFile(c.Request.Context(), file, "forms")
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("Failed to upload file %s: %v", file.Filename, err)})
+			respondUploadError(c, "error pujant el fitxer", err)
 			return
 		}
 
@@ -541,17 +546,19 @@ func (h *Handler) CreateUserFromFormResponse(c *gin.Context) {
 	nomFiscal := strings.TrimSpace(nom + " " + cognoms)
 	_ = h.Store.EnsureFinClientForNewAtleta(ctx, user.ID, nomFiscal, email, telefon)
 
-	loginURL := strings.TrimSuffix(strings.TrimSpace(h.FrontendURL), "/") + "/login"
-	if h.FrontendURL == "" {
-		loginURL = "https://pre.trainee.ericzapater.cat/login"
+	baseURL := strings.TrimSuffix(strings.TrimSpace(h.FrontendURL), "/")
+	if baseURL == "" {
+		baseURL = "https://trainee.entrenadortrail.es"
 	}
+	loginURL := baseURL + "/login"
 
 	if h.Mailer != nil {
-		go func(toEmail, toName, pass, url, lang string) {
+		toEmail, toName, pass, url, lang := email, nom, tempPassword, loginURL, idioma
+		h.runAsync("forms.onboarding_welcome_mail", func() {
 			if errMail := h.Mailer.SendOnboardingWelcomeEmail(toEmail, toName, pass, url, lang); errMail != nil {
 				log.Printf("[ONBOARDING] Error enviant email de benvinguda a %s: %v", toEmail, errMail)
 			}
-		}(email, nom, tempPassword, loginURL, idioma)
+		})
 	}
 
 	var coachNom string

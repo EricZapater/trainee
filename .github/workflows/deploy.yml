@@ -154,7 +154,7 @@ jobs:
           key: ${{ secrets.PRE_SSH_KEY }}
           port: ${{ secrets.PRE_SSH_PORT || 22 }}
           script: |
-            set -e
+            set -euo pipefail
             mkdir -p /opt/apps/trainee
             cd /opt/apps/trainee
             if [ -f docker-compose.pre.yml ]; then
@@ -162,10 +162,11 @@ jobs:
             fi
             [ -f .env.backend ] || touch .env.backend 2>/dev/null || true
             [ -f .env.frontend ] || touch .env.frontend 2>/dev/null || true
+            trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
             echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
             docker compose pull
             docker compose up -d --remove-orphans || (sleep 4 && docker compose up -d --remove-orphans)
-            docker image prune -f || true
+            docker image prune -f --filter "until=168h" || true
             docker compose ps
 
       # -----------------------------------------------------------------------
@@ -176,6 +177,11 @@ jobs:
         env:
           RAWCRAFT_API_KEY: ${{ secrets.RAWCRAFT_API_KEY }}
           HEAD_COMMIT_MSG: ${{ github.event.head_commit.message || github.ref_name }}
+          DEPLOY_VERSION: ${{ github.ref_name }}
+          DEPLOY_SHA: ${{ github.sha }}
+          DEPLOY_BRANCH: ${{ github.ref_name }}
+          DEPLOY_ACTOR: ${{ github.actor }}
+          DEPLOY_STATUS: ${{ job.status == 'success' && 'SUCCESS' || 'FAILED' }}
         run: |
           SERVICES=("trainee-pre-back" "trainee-pre-front")
           if [ -z "$RAWCRAFT_API_KEY" ]; then
@@ -183,24 +189,22 @@ jobs:
             exit 0
           fi
 
-          COMMIT_MSG_JSON=$(echo "$HEAD_COMMIT_MSG" | jq -sR .)
-          STATUS="${{ job.status == 'success' && 'SUCCESS' || 'FAILED' }}"
-
           for PRODUCT in "${SERVICES[@]}"; do
-            echo "🚀 Registrant desplegament a RawCraft Monitor per a: $PRODUCT (Estat: $STATUS)..."
+            echo "🚀 Registrant desplegament a RawCraft Monitor per a: $PRODUCT (Estat: $DEPLOY_STATUS)..."
+            PAYLOAD=$(jq -n \
+              --arg product_name "$PRODUCT" \
+              --arg environment "pre" \
+              --arg version "$DEPLOY_VERSION" \
+              --arg commit_sha "$DEPLOY_SHA" \
+              --arg commit_message "$HEAD_COMMIT_MSG" \
+              --arg branch "$DEPLOY_BRANCH" \
+              --arg deployed_by "$DEPLOY_ACTOR" \
+              --arg status "$DEPLOY_STATUS" \
+              '{product_name:$product_name, environment:$environment, version:$version, commit_sha:$commit_sha, commit_message:$commit_message, branch:$branch, deployed_by:$deployed_by, status:$status}')
             curl -fsSL -X POST https://api.monitor.ericzapater.cat/api/v1/deploys \
               -H "Content-Type: application/json" \
               -H "X-Agent-Key: $RAWCRAFT_API_KEY" \
-              -d '{
-                "product_name": "'"$PRODUCT"'",
-                "environment": "production",
-                "version": "${{ github.ref_name }}",
-                "commit_sha": "${{ github.sha }}",
-                "commit_message": '"$COMMIT_MSG_JSON"',
-                "branch": "${{ github.ref_name }}",
-                "deployed_by": "${{ github.actor }}",
-                "status": "'"$STATUS"'"
-              }'
+              -d "$PAYLOAD"
             echo ""
           done
 
@@ -284,12 +288,15 @@ jobs:
           username: ${{ secrets.SSH_USER }}
           key: ${{ secrets.SSH_KEY }}
           script: |
+            set -euo pipefail
             cd /opt/trainee 2>/dev/null || cd ~/trainee
-            echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+            trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
+            echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
             echo "Pulling and starting services: trainee-backend trainee-frontend"
             docker compose pull trainee-backend trainee-frontend
             docker compose up -d --no-deps trainee-backend trainee-frontend
-            docker image prune -af
+            docker image prune -f --filter "until=168h" || true
+            docker compose ps
 
       # -----------------------------------------------------------------------
       # Registre a RawCraft Monitor (PRO)
@@ -299,6 +306,11 @@ jobs:
         env:
           RAWCRAFT_API_KEY: ${{ secrets.RAWCRAFT_API_KEY }}
           HEAD_COMMIT_MSG: ${{ github.event.head_commit.message || github.ref_name }}
+          DEPLOY_VERSION: ${{ github.ref_name }}
+          DEPLOY_SHA: ${{ github.sha }}
+          DEPLOY_BRANCH: ${{ github.ref_name }}
+          DEPLOY_ACTOR: ${{ github.actor }}
+          DEPLOY_STATUS: ${{ job.status == 'success' && 'SUCCESS' || 'FAILED' }}
         run: |
           SERVICES=("trainee-pro-back" "trainee-pro-front")
           if [ -z "$RAWCRAFT_API_KEY" ]; then
@@ -306,23 +318,21 @@ jobs:
             exit 0
           fi
 
-          COMMIT_MSG_JSON=$(echo "$HEAD_COMMIT_MSG" | jq -sR .)
-          STATUS="${{ job.status == 'success' && 'SUCCESS' || 'FAILED' }}"
-
           for PRODUCT in "${SERVICES[@]}"; do
-            echo "🚀 Registrant desplegament a RawCraft Monitor per a: $PRODUCT (Estat: $STATUS)..."
+            echo "🚀 Registrant desplegament a RawCraft Monitor per a: $PRODUCT (Estat: $DEPLOY_STATUS)..."
+            PAYLOAD=$(jq -n \
+              --arg product_name "$PRODUCT" \
+              --arg environment "production" \
+              --arg version "$DEPLOY_VERSION" \
+              --arg commit_sha "$DEPLOY_SHA" \
+              --arg commit_message "$HEAD_COMMIT_MSG" \
+              --arg branch "$DEPLOY_BRANCH" \
+              --arg deployed_by "$DEPLOY_ACTOR" \
+              --arg status "$DEPLOY_STATUS" \
+              '{product_name:$product_name, environment:$environment, version:$version, commit_sha:$commit_sha, commit_message:$commit_message, branch:$branch, deployed_by:$deployed_by, status:$status}')
             curl -fsSL -X POST https://api.monitor.ericzapater.cat/api/v1/deploys \
               -H "Content-Type: application/json" \
               -H "X-Agent-Key: $RAWCRAFT_API_KEY" \
-              -d '{
-                "product_name": "'"$PRODUCT"'",
-                "environment": "production",
-                "version": "${{ github.ref_name }}",
-                "commit_sha": "${{ github.sha }}",
-                "commit_message": '"$COMMIT_MSG_JSON"',
-                "branch": "${{ github.ref_name }}",
-                "deployed_by": "${{ github.actor }}",
-                "status": "'"$STATUS"'"
-              }'
+              -d "$PAYLOAD"
             echo ""
           done

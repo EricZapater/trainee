@@ -63,6 +63,9 @@ func (s *PostgresStore) ListForms(ctx context.Context) ([]models.FormWithQuestio
 		f.Questions = []models.FormQuestion{}
 		forms = append(forms, f)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 
 	if forms == nil {
 		forms = []models.FormWithQuestions{}
@@ -181,6 +184,9 @@ func (s *PostgresStore) getFormQuestions(ctx context.Context, formID string) ([]
 			q.Imatges = []string{}
 		}
 		questions = append(questions, q)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 	if questions == nil {
 		questions = []models.FormQuestion{}
@@ -313,6 +319,10 @@ func (s *PostgresStore) CloneForm(ctx context.Context, id string) (string, error
 			q.Imatges = []string{}
 		}
 		qs = append(qs, q)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return "", err
 	}
 	rows.Close()
 
@@ -456,6 +466,10 @@ func (s *PostgresStore) GetFormResponses(ctx context.Context, formID string) ([]
 		}
 		responses = append(responses, r)
 	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, err
+	}
 	rows.Close()
 
 	for i, r := range responses {
@@ -475,6 +489,10 @@ func (s *PostgresStore) GetFormResponses(ctx context.Context, formID string) ([]
 				return nil, err
 			}
 			answers = append(answers, a)
+		}
+		if err := ansRows.Err(); err != nil {
+			ansRows.Close()
+			return nil, err
 		}
 		ansRows.Close()
 		if answers == nil {

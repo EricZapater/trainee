@@ -72,7 +72,7 @@ func (s *PostgresStore) ListPendingTestsByEntrenador(ctx context.Context, entren
 		}
 		result = append(result, c)
 	}
-	return result, nil
+	return result, rows.Err()
 }
 
 func (s *PostgresStore) ListAllTestsByAtletaAndEntrenador(ctx context.Context, atletaID, entrenadorID string) ([]models.Test, error) {
@@ -98,7 +98,7 @@ func (s *PostgresStore) ListAllTestsByAtletaAndEntrenador(ctx context.Context, a
 		}
 		result = append(result, c)
 	}
-	return result, nil
+	return result, rows.Err()
 }
 
 func (s *PostgresStore) ListRecordatorisByEntrenador(ctx context.Context, entrenadorID string) ([]models.Test, error) {
@@ -124,7 +124,7 @@ func (s *PostgresStore) ListRecordatorisByEntrenador(ctx context.Context, entren
 		}
 		result = append(result, c)
 	}
-	return result, nil
+	return result, rows.Err()
 }
 
 func (s *PostgresStore) UpdateEstatRecordatori(ctx context.Context, entrenadorID, testID, estat string) error {

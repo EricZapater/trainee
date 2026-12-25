@@ -10,11 +10,20 @@ services:
       - ENV=pre
       - DISABLE_MAIL=true
       - MAILING_ENABLED=false
+      - DISABLE_WEBPUSH=true
+      - DISABLE_JOBS=true
       - SMTP_HOST=
       - SMTP_USER=
       - BREVO_API_KEY=
     volumes:
       - backend_uploads_pre:/app/uploads
+    mem_limit: 512m
+    pids_limit: 256
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
     networks:
       - db
       - proxy
@@ -31,8 +40,13 @@ services:
     image: ghcr.io/${GITHUB_REPOSITORY_OWNER:-ericzapater}/trainee-frontend-pre:latest
     container_name: trainee-frontend-pre
     restart: unless-stopped
-    env_file:
-      - .env.frontend
+    mem_limit: 128m
+    pids_limit: 128
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
     networks:
       - proxy
     labels:

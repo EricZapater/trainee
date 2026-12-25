@@ -184,6 +184,10 @@ func (s *PostgresStore) GetNutricioPlanDetails(ctx context.Context, planID strin
 		}
 		revisions = append(revisions, rev)
 	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, err
+	}
 	rows.Close()
 
 	for i, rev := range revisions {
@@ -208,6 +212,10 @@ func (s *PostgresStore) GetNutricioPlanDetails(ctx context.Context, planID strin
 				return nil, err
 			}
 			feedbacks = append(feedbacks, fb)
+		}
+		if err := fbRows.Err(); err != nil {
+			fbRows.Close()
+			return nil, err
 		}
 		fbRows.Close()
 		if feedbacks == nil {
@@ -256,6 +264,10 @@ func (s *PostgresStore) ListNutricioPlansByAtleta(ctx context.Context, atletaID 
 		}
 		planIDs = append(planIDs, id)
 	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, err
+	}
 	rows.Close()
 
 	var result []models.NutricioPlanWithDetails
@@ -295,6 +307,10 @@ func (s *PostgresStore) ListNutricioPlansByEntrenador(ctx context.Context, entre
 		}
 		planIDs = append(planIDs, id)
 	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, err
+	}
 	rows.Close()
 
 	var result []models.NutricioPlanWithDetails
@@ -326,6 +342,10 @@ func (s *PostgresStore) ListAllNutricioPlans(ctx context.Context) ([]models.Nutr
 			return nil, err
 		}
 		planIDs = append(planIDs, id)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, err
 	}
 	rows.Close()
 

@@ -4,15 +4,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/shopspring/decimal"
 	"trainee-backend/internal/models"
 )
 
 func roundCurrency(v float64) float64 {
-	return math.Round(v*100) / 100
+	return decimal.NewFromFloat(v).Round(2).InexactFloat64()
 }
 
 func nullableUUID(s *string) *string {
@@ -296,9 +296,6 @@ func (s *PostgresStore) UpdateFinUnitatNegoci(ctx context.Context, id string, re
 // ============================================================
 
 func (s *PostgresStore) ListFinClients(ctx context.Context) ([]models.FinClient, error) {
-	// Sincronitzar automàticament atletes que encara no tinguin fitxa a fin_clients
-	_, _ = s.SyncAtletesToFinClients(ctx)
-
 	rows, err := s.pool.Query(ctx, `
 		SELECT c.id, c.usuari_id,
 		       CASE WHEN u.id IS NOT NULL THEN TRIM(u.nom || ' ' || COALESCE(u.cognoms, '')) ELSE NULL END AS usuari_nom,
@@ -716,47 +713,88 @@ func (s *PostgresStore) UpdateFinSubscripcio(ctx context.Context, id string, req
 
 // GenerateDraftsFromSubscripcions genera factures esborrany per a totes les subscripcions actives amb propera_data_facturacio <= cutoffDate.
 func (s *PostgresStore) GenerateDraftsFromSubscripcions(ctx context.Context, cutoffDate string) (int, error) {
-	subs, err := s.ListFinSubscripcions(ctx)
-	if err != nil {
-		return 0, err
-	}
-
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return 0, err
 	}
 	defer tx.Rollback(ctx)
 
+	rows, err := tx.Query(ctx, `
+		SELECT sb.id, sb.client_id, sb.article_id, sb.unitat_negoci_id, sb.entrenador_id,
+		       sb.periodicitat_mesos, sb.concepte_personalitzat,
+		       sb.base_imposable::float8, sb.iva_percentatge::float8, sb.irpf_percentatge::float8,
+		       sb.dies_venciment, TO_CHAR(sb.propera_data_facturacio, 'YYYY-MM-DD'),
+		       COALESCE(a.nom, '')
+		FROM fin_subscripcions sb
+		LEFT JOIN fin_articles a ON a.id = sb.article_id
+		WHERE sb.activa = TRUE
+		  AND sb.propera_data_facturacio <= $1::date
+		  AND (sb.data_fi IS NULL OR sb.propera_data_facturacio <= sb.data_fi)
+		FOR UPDATE OF sb SKIP LOCKED
+	`, cutoffDate)
+	if err != nil {
+		return 0, err
+	}
+	type lockedSub struct {
+		id                    string
+		clientID              string
+		articleID             string
+		unitatNegociID        string
+		entrenadorID          *string
+		periodicitatMesos     int
+		conceptePersonalitzat string
+		baseImposable         float64
+		ivaPercentatge        float64
+		irpfPercentatge       float64
+		diesVenciment         int
+		properaData           string
+		articleNom            string
+	}
+	var subs []lockedSub
+	for rows.Next() {
+		var sb lockedSub
+		if err := rows.Scan(
+			&sb.id, &sb.clientID, &sb.articleID, &sb.unitatNegociID, &sb.entrenadorID,
+			&sb.periodicitatMesos, &sb.conceptePersonalitzat,
+			&sb.baseImposable, &sb.ivaPercentatge, &sb.irpfPercentatge,
+			&sb.diesVenciment, &sb.properaData, &sb.articleNom,
+		); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		subs = append(subs, sb)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return 0, err
+	}
+	rows.Close()
+
 	count := 0
 	for _, sb := range subs {
-		if !sb.Activa || sb.ProperaDataFacturacio > cutoffDate {
-			continue
-		}
-		if sb.DataFi != nil && *sb.DataFi != "" && sb.ProperaDataFacturacio > *sb.DataFi {
-			continue
-		}
-
-		periodeInici := sb.ProperaDataFacturacio
-		periodeFi := periodEndFromStartAndMonths(periodeInici, sb.PeriodicitatMesos)
-		nextDate := addMonthsDate(periodeInici, sb.PeriodicitatMesos)
+		periodeInici := sb.properaData
+		periodeFi := periodEndFromStartAndMonths(periodeInici, sb.periodicitatMesos)
+		nextDate := addMonthsDate(periodeInici, sb.periodicitatMesos)
 
 		dueT, errT := time.Parse("2006-01-02", periodeInici)
 		dataVenciment := periodeInici
 		if errT == nil {
-			dataVenciment = dueT.AddDate(0, 0, sb.DiesVenciment).Format("2006-01-02")
+			dataVenciment = dueT.AddDate(0, 0, sb.diesVenciment).Format("2006-01-02")
 		}
 
-		concepte := sb.ConceptePersonalitzat
+		concepte := sb.conceptePersonalitzat
 		if concepte == "" {
-			concepte = fmt.Sprintf("%s (%s a %s)", sb.ArticleNom, periodeInici, periodeFi)
+			concepte = fmt.Sprintf("%s (%s a %s)", sb.articleNom, periodeInici, periodeFi)
 		}
 
-		ivaImp := roundCurrency(sb.BaseImposable * sb.IvaPercentatge / 100.0)
-		irpfImp := roundCurrency(sb.BaseImposable * sb.IrpfPercentatge / 100.0)
-		total := roundCurrency(sb.BaseImposable + ivaImp - irpfImp)
+		ivaImp := roundCurrency(sb.baseImposable * sb.ivaPercentatge / 100.0)
+		irpfImp := roundCurrency(sb.baseImposable * sb.irpfPercentatge / 100.0)
+		total := roundCurrency(sb.baseImposable + ivaImp - irpfImp)
 
 		var serieID *string
-		_ = tx.QueryRow(ctx, `SELECT serie_defecte_id FROM fin_unitats_negoci WHERE id = $1`, sb.UnitatNegociID).Scan(&serieID)
+		if errS := tx.QueryRow(ctx, `SELECT serie_defecte_id FROM fin_unitats_negoci WHERE id = $1`, sb.unitatNegociID).Scan(&serieID); errS != nil && errS != pgx.ErrNoRows {
+			return 0, errS
+		}
 
 		_, err = tx.Exec(ctx, `
 			INSERT INTO fin_factures_venda (
@@ -766,9 +804,9 @@ func (s *PostgresStore) GenerateDraftsFromSubscripcions(ctx context.Context, cut
 				data_emissio, data_venciment, periode_inici, periode_fi, estat_cobrament
 			) VALUES ($1,'F1','esborrany',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::date,$15::date,$16::date,$17::date,'pendent')
 		`,
-			serieID, sb.ClientID, sb.ID, sb.UnitatNegociID, sb.EntrenadorID, sb.ArticleID, concepte,
-			roundCurrency(sb.BaseImposable), roundCurrency(sb.IvaPercentatge), ivaImp,
-			roundCurrency(sb.IrpfPercentatge), irpfImp, total,
+			serieID, sb.clientID, sb.id, sb.unitatNegociID, sb.entrenadorID, sb.articleID, concepte,
+			roundCurrency(sb.baseImposable), roundCurrency(sb.ivaPercentatge), ivaImp,
+			roundCurrency(sb.irpfPercentatge), irpfImp, total,
 			periodeInici, dataVenciment, periodeInici, periodeFi,
 		)
 		if err != nil {
@@ -777,7 +815,7 @@ func (s *PostgresStore) GenerateDraftsFromSubscripcions(ctx context.Context, cut
 
 		_, err = tx.Exec(ctx, `
 			UPDATE fin_subscripcions SET propera_data_facturacio = $1::date, updated_at = now() WHERE id = $2
-		`, nextDate, sb.ID)
+		`, nextDate, sb.id)
 		if err != nil {
 			return 0, err
 		}
@@ -986,9 +1024,13 @@ func (s *PostgresStore) GenerateDraftFromCampFita(ctx context.Context, fitaID st
 
 	// Si totes les fites ja tenen factura, marcar el pla com completat
 	var pendents int
-	_ = tx.QueryRow(ctx, `SELECT COUNT(*) FROM fin_plans_camp_fites WHERE pla_camp_id = $1 AND factura_id IS NULL`, plaID).Scan(&pendents)
+	if err := tx.QueryRow(ctx, `SELECT COUNT(*) FROM fin_plans_camp_fites WHERE pla_camp_id = $1 AND factura_id IS NULL`, plaID).Scan(&pendents); err != nil {
+		return nil, err
+	}
 	if pendents == 0 {
-		_, _ = tx.Exec(ctx, `UPDATE fin_plans_camp SET estat = 'completat', updated_at = now() WHERE id = $1`, plaID)
+		if _, err := tx.Exec(ctx, `UPDATE fin_plans_camp SET estat = 'completat', updated_at = now() WHERE id = $1`, plaID); err != nil {
+			return nil, err
+		}
 	}
 
 	if err := tx.Commit(ctx); err != nil {

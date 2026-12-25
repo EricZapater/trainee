@@ -51,7 +51,7 @@ func (s *PostgresStore) GetMaterialProductes(ctx context.Context, onlyActive boo
 		productes = append(productes, p)
 	}
 
-	return productes, nil
+	return productes, rows.Err()
 }
 
 func (s *PostgresStore) GetMaterialProducteByID(ctx context.Context, id string) (*models.MaterialProducte, error) {
@@ -349,7 +349,7 @@ func (s *PostgresStore) GetMaterialComandes(ctx context.Context, atletaID string
 		list = append(list, c)
 	}
 
-	return list, nil
+	return list, rows.Err()
 }
 
 func (s *PostgresStore) GetMaterialComandaByID(ctx context.Context, id string) (*models.MaterialComandaWithDetails, error) {

@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"fmt"
 	"math"
 	"sort"
 	"strings"
@@ -208,16 +209,23 @@ func (s *PostgresStore) GetStatisticsDashboard(ctx context.Context, months int) 
 		)
 		ORDER BY f.created_at DESC
 	`)
-	if errF == nil {
-		for rowsF.Next() {
-			var ref models.StatsOnboardingFormRef
-			if err := rowsF.Scan(&ref.ID, &ref.Titol, &ref.ResponsesCount); err == nil {
-				onboardingFormIDs = append(onboardingFormIDs, ref.ID)
-				res.OnboardingSales.Forms = append(res.OnboardingSales.Forms, ref)
-			}
-		}
-		rowsF.Close()
+	if errF != nil {
+		return nil, fmt.Errorf("error consultant formularis d'onboarding: %w", errF)
 	}
+	for rowsF.Next() {
+		var ref models.StatsOnboardingFormRef
+		if err := rowsF.Scan(&ref.ID, &ref.Titol, &ref.ResponsesCount); err != nil {
+			rowsF.Close()
+			return nil, fmt.Errorf("error llegint formulari d'onboarding: %w", err)
+		}
+		onboardingFormIDs = append(onboardingFormIDs, ref.ID)
+		res.OnboardingSales.Forms = append(res.OnboardingSales.Forms, ref)
+	}
+	if err := rowsF.Err(); err != nil {
+		rowsF.Close()
+		return nil, fmt.Errorf("error iterant formularis d'onboarding: %w", err)
+	}
+	rowsF.Close()
 
 	respStatusByID := map[string]string{}
 	respMonthByID := map[string]string{}
@@ -251,34 +259,41 @@ func (s *PostgresStore) GetStatisticsDashboard(ctx context.Context, months int) 
 		rowsR, errR := s.pool.Query(ctx, `
 			SELECT id::text, COALESCE(NULLIF(TRIM(estat), ''), 'pendent'), created_at
 			FROM form_responses
-			WHERE form_id::text = ANY($1)
+			WHERE form_id = ANY($1::uuid[])
 			ORDER BY created_at ASC
 		`, onboardingFormIDs)
-		if errR == nil {
-			for rowsR.Next() {
-				var rid, estat string
-				var createdAt time.Time
-				if err := rowsR.Scan(&rid, &estat, &createdAt); err == nil {
-					ym := createdAt.UTC().Format("2006-01")
-					mStart := time.Date(createdAt.UTC().Year(), createdAt.UTC().Month(), 1, 0, 0, 0, 0, time.UTC)
-					if months <= 0 && mStart.Before(earliestMonth) {
-						earliestMonth = mStart
-					}
-					if months > 0 && mStart.Before(earliestMonth) {
-						// Still include in total onboarding ratio for overall funnel accuracy
-					} else {
-						pt := ensureMonthlyResp(ym)
-						pt.Total++
-						pt.ByStatus[estat]++
-					}
-					respStatusByID[rid] = estat
-					respMonthByID[rid] = ym
-					statusCounts[estat]++
-					res.OnboardingSales.TotalResponses++
-				}
-			}
-			rowsR.Close()
+		if errR != nil {
+			return nil, fmt.Errorf("error consultant respostes d'onboarding: %w", errR)
 		}
+		for rowsR.Next() {
+			var rid, estat string
+			var createdAt time.Time
+			if err := rowsR.Scan(&rid, &estat, &createdAt); err != nil {
+				rowsR.Close()
+				return nil, fmt.Errorf("error llegint resposta d'onboarding: %w", err)
+			}
+			ym := createdAt.UTC().Format("2006-01")
+			mStart := time.Date(createdAt.UTC().Year(), createdAt.UTC().Month(), 1, 0, 0, 0, 0, time.UTC)
+			if months <= 0 && mStart.Before(earliestMonth) {
+				earliestMonth = mStart
+			}
+			if months > 0 && mStart.Before(earliestMonth) {
+				// Still include in total onboarding ratio for overall funnel accuracy
+			} else {
+				pt := ensureMonthlyResp(ym)
+				pt.Total++
+				pt.ByStatus[estat]++
+			}
+			respStatusByID[rid] = estat
+			respMonthByID[rid] = ym
+			statusCounts[estat]++
+			res.OnboardingSales.TotalResponses++
+		}
+		if err := rowsR.Err(); err != nil {
+			rowsR.Close()
+			return nil, fmt.Errorf("error iterant respostes d'onboarding: %w", err)
+		}
+		rowsR.Close()
 
 		total := res.OnboardingSales.TotalResponses
 		orderStatuses := []string{"acceptat", "contactat", "pendent", "descartat"}
@@ -308,7 +323,7 @@ func (s *PostgresStore) GetStatisticsDashboard(ctx context.Context, months int) 
 		rowsQ, errQ := s.pool.Query(ctx, `
 			SELECT id::text, pregunta
 			FROM form_questions
-			WHERE form_id::text = ANY($1)
+			WHERE form_id = ANY($1::uuid[])
 			  AND (
 				LOWER(pregunta) LIKE '%conegut%'
 				OR LOWER(pregunta) LIKE '%conocido%'
@@ -318,19 +333,26 @@ func (s *PostgresStore) GetStatisticsDashboard(ctx context.Context, months int) 
 				OR LOWER(pregunta) LIKE '%how did you%'
 			  )
 		`, onboardingFormIDs)
-		if errQ == nil {
-			for rowsQ.Next() {
-				var qid, pText string
-				if err := rowsQ.Scan(&qid, &pText); err == nil {
-					acqQuestionIDs = append(acqQuestionIDs, qid)
-					if !seenQText[pText] {
-						seenQText[pText] = true
-						res.Acquisition.MatchedQuestions = append(res.Acquisition.MatchedQuestions, pText)
-					}
-				}
-			}
-			rowsQ.Close()
+		if errQ != nil {
+			return nil, fmt.Errorf("error consultant preguntes d'adquisició: %w", errQ)
 		}
+		for rowsQ.Next() {
+			var qid, pText string
+			if err := rowsQ.Scan(&qid, &pText); err != nil {
+				rowsQ.Close()
+				return nil, fmt.Errorf("error llegint pregunta d'adquisició: %w", err)
+			}
+			acqQuestionIDs = append(acqQuestionIDs, qid)
+			if !seenQText[pText] {
+				seenQText[pText] = true
+				res.Acquisition.MatchedQuestions = append(res.Acquisition.MatchedQuestions, pText)
+			}
+		}
+		if err := rowsQ.Err(); err != nil {
+			rowsQ.Close()
+			return nil, fmt.Errorf("error iterant preguntes d'adquisició: %w", err)
+		}
+		rowsQ.Close()
 
 		if len(acqQuestionIDs) > 0 {
 			channelCounts := map[string]int{}
@@ -341,31 +363,38 @@ func (s *PostgresStore) GetStatisticsDashboard(ctx context.Context, months int) 
 				SELECT fa.response_id::text, COALESCE(fa.valor, ''), fr.created_at
 				FROM form_answers fa
 				JOIN form_responses fr ON fr.id = fa.response_id
-				WHERE fa.question_id::text = ANY($1)
+				WHERE fa.question_id = ANY($1::uuid[])
 			`, acqQuestionIDs)
-			if errA == nil {
-				for rowsA.Next() {
-					var rid, val string
-					var createdAt time.Time
-					if err := rowsA.Scan(&rid, &val, &createdAt); err == nil {
-						channels, details := parseAcquisitionAnswers(val)
-						mStart := time.Date(createdAt.UTC().Year(), createdAt.UTC().Month(), 1, 0, 0, 0, 0, time.UTC)
-						ym := mStart.Format("2006-01")
-						for _, ch := range channels {
-							channelCounts[ch]++
-							totalChannelMentions++
-							if months <= 0 || !mStart.Before(earliestMonth) {
-								pt := ensureMonthlyResp(ym)
-								pt.ByChannel[ch]++
-							}
-						}
-						for _, d := range details {
-							altresDetailCounts[d]++
-						}
+			if errA != nil {
+				return nil, fmt.Errorf("error consultant respostes d'adquisició: %w", errA)
+			}
+			for rowsA.Next() {
+				var rid, val string
+				var createdAt time.Time
+				if err := rowsA.Scan(&rid, &val, &createdAt); err != nil {
+					rowsA.Close()
+					return nil, fmt.Errorf("error llegint resposta d'adquisició: %w", err)
+				}
+				channels, details := parseAcquisitionAnswers(val)
+				mStart := time.Date(createdAt.UTC().Year(), createdAt.UTC().Month(), 1, 0, 0, 0, 0, time.UTC)
+				ym := mStart.Format("2006-01")
+				for _, ch := range channels {
+					channelCounts[ch]++
+					totalChannelMentions++
+					if months <= 0 || !mStart.Before(earliestMonth) {
+						pt := ensureMonthlyResp(ym)
+						pt.ByChannel[ch]++
 					}
 				}
-				rowsA.Close()
+				for _, d := range details {
+					altresDetailCounts[d]++
+				}
 			}
+			if err := rowsA.Err(); err != nil {
+				rowsA.Close()
+				return nil, fmt.Errorf("error iterant respostes d'adquisició: %w", err)
+			}
+			rowsA.Close()
 
 			altresList := []models.StatsLabelCount{}
 			for k, v := range altresDetailCounts {
@@ -423,15 +452,22 @@ func (s *PostgresStore) GetStatisticsDashboard(ctx context.Context, months int) 
 		JOIN usuaris u ON u.id = a.usuari_id
 		WHERE u.rol = 'atleta'
 	`)
-	if errAt == nil {
-		for rowsAt.Next() {
-			var ar athleteRecord
-			if err := rowsAt.Scan(&ar.UsuariID, &ar.Actiu, &ar.CreatedAt); err == nil {
-				athletes = append(athletes, ar)
-			}
-		}
-		rowsAt.Close()
+	if errAt != nil {
+		return nil, fmt.Errorf("error consultant atletes: %w", errAt)
 	}
+	for rowsAt.Next() {
+		var ar athleteRecord
+		if err := rowsAt.Scan(&ar.UsuariID, &ar.Actiu, &ar.CreatedAt); err != nil {
+			rowsAt.Close()
+			return nil, fmt.Errorf("error llegint atleta: %w", err)
+		}
+		athletes = append(athletes, ar)
+	}
+	if err := rowsAt.Err(); err != nil {
+		rowsAt.Close()
+		return nil, fmt.Errorf("error iterant atletes: %w", err)
+	}
+	rowsAt.Close()
 
 	eventsByUser := map[string][]statusEvent{}
 	rowsEv, errEv := s.pool.Query(ctx, `
@@ -439,16 +475,23 @@ func (s *PostgresStore) GetStatisticsDashboard(ctx context.Context, months int) 
 		FROM user_status_history
 		ORDER BY created_at ASC
 	`)
-	if errEv == nil {
-		for rowsEv.Next() {
-			var uid, accio string
-			var ts time.Time
-			if err := rowsEv.Scan(&uid, &accio, &ts); err == nil {
-				eventsByUser[uid] = append(eventsByUser[uid], statusEvent{Accio: accio, CreatedAt: ts})
-			}
-		}
-		rowsEv.Close()
+	if errEv != nil {
+		return nil, fmt.Errorf("error consultant historial d'estats: %w", errEv)
 	}
+	for rowsEv.Next() {
+		var uid, accio string
+		var ts time.Time
+		if err := rowsEv.Scan(&uid, &accio, &ts); err != nil {
+			rowsEv.Close()
+			return nil, fmt.Errorf("error llegint historial d'estats: %w", err)
+		}
+		eventsByUser[uid] = append(eventsByUser[uid], statusEvent{Accio: accio, CreatedAt: ts})
+	}
+	if err := rowsEv.Err(); err != nil {
+		rowsEv.Close()
+		return nil, fmt.Errorf("error iterant historial d'estats: %w", err)
+	}
+	rowsEv.Close()
 
 	var sumDaysAll, sumDaysActive, sumDaysInactive float64
 	buckets := []struct {
@@ -530,19 +573,26 @@ func (s *PostgresStore) GetStatisticsDashboard(ctx context.Context, months int) 
 		WHERE h.accio = 'deactivate'
 		ORDER BY h.created_at DESC
 	`)
-	if errD == nil {
-		for rowsD.Next() {
-			var rec models.StatsRecentDeactivation
-			if err := rowsD.Scan(&rec.UsuariID, &rec.Nom, &rec.Email, &rec.Motiu, &rec.Observacions, &rec.CreatedAt); err == nil {
-				res.DeactivationReasons.TotalDeactivations++
-				reasonCounts[rec.Motiu]++
-				if len(res.DeactivationReasons.Recent) < 25 {
-					res.DeactivationReasons.Recent = append(res.DeactivationReasons.Recent, rec)
-				}
-			}
-		}
-		rowsD.Close()
+	if errD != nil {
+		return nil, fmt.Errorf("error consultant motius de baixa: %w", errD)
 	}
+	for rowsD.Next() {
+		var rec models.StatsRecentDeactivation
+		if err := rowsD.Scan(&rec.UsuariID, &rec.Nom, &rec.Email, &rec.Motiu, &rec.Observacions, &rec.CreatedAt); err != nil {
+			rowsD.Close()
+			return nil, fmt.Errorf("error llegint motiu de baixa: %w", err)
+		}
+		res.DeactivationReasons.TotalDeactivations++
+		reasonCounts[rec.Motiu]++
+		if len(res.DeactivationReasons.Recent) < 25 {
+			res.DeactivationReasons.Recent = append(res.DeactivationReasons.Recent, rec)
+		}
+	}
+	if err := rowsD.Err(); err != nil {
+		rowsD.Close()
+		return nil, fmt.Errorf("error iterant motius de baixa: %w", err)
+	}
+	rowsD.Close()
 	for label, cnt := range reasonCounts {
 		pct := 0.0
 		if res.DeactivationReasons.TotalDeactivations > 0 {
@@ -567,7 +617,7 @@ func (s *PostgresStore) GetStatisticsDashboard(ctx context.Context, months int) 
 	res.MRR.ActiveAthletesNow = res.AthleteTenure.ActiveAthletes
 
 	var contractedAmbIva, contractedSenseIva float64
-	_ = s.pool.QueryRow(ctx, `
+	if err := s.pool.QueryRow(ctx, `
 		SELECT
 			COALESCE(SUM(
 				(CASE WHEN a.preu_final IS NOT NULL AND a.preu_final <> 0 THEN a.preu_final::float8
@@ -583,7 +633,9 @@ func (s *PostgresStore) GetStatisticsDashboard(ctx context.Context, months int) 
 		WHERE u.rol = 'atleta'
 		  AND u.actiu = TRUE
 		  AND COALESCE(u.pausat_facturacio, FALSE) = FALSE
-	`).Scan(&contractedAmbIva, &contractedSenseIva)
+	`).Scan(&contractedAmbIva, &contractedSenseIva); err != nil {
+		return nil, fmt.Errorf("error consultant MRR contractat: %w", err)
+	}
 	res.MRR.ContractedQuotaAmbIva = round2(contractedAmbIva)
 	res.MRR.ContractedQuotaSenseIva = round2(contractedSenseIva)
 	if res.MRR.ActiveAthletesNow > 0 {
@@ -615,36 +667,43 @@ func (s *PostgresStore) GetStatisticsDashboard(ctx context.Context, months int) 
 		GROUP BY ym, is_quota
 		ORDER BY ym ASC
 	`)
-	if errM == nil {
-		for rowsM.Next() {
-			var ym string
-			var isQuota bool
-			var totAmbIva, totSenseIva float64
-			if err := rowsM.Scan(&ym, &isQuota, &totAmbIva, &totSenseIva); err == nil {
-				if parsed, errP := time.Parse("2006-01", ym); errP == nil {
-					if months <= 0 && parsed.Before(earliestMRRMonth) {
-						earliestMRRMonth = parsed
-					}
-					if months > 0 && parsed.Before(earliestMRRMonth) {
-						continue
-					}
-				}
-				acc, ok := mrrByMonth[ym]
-				if !ok {
-					acc = &mrrAccum{}
-					mrrByMonth[ym] = acc
-				}
-				if isQuota {
-					acc.QuotaAmbIva += totAmbIva
-					acc.QuotaSenseIva += totSenseIva
-				} else {
-					acc.VendesAmbIva += totAmbIva
-					acc.VendesSenseIva += totSenseIva
-				}
+	if errM != nil {
+		return nil, fmt.Errorf("error consultant facturació MRR: %w", errM)
+	}
+	for rowsM.Next() {
+		var ym string
+		var isQuota bool
+		var totAmbIva, totSenseIva float64
+		if err := rowsM.Scan(&ym, &isQuota, &totAmbIva, &totSenseIva); err != nil {
+			rowsM.Close()
+			return nil, fmt.Errorf("error llegint fila MRR: %w", err)
+		}
+		if parsed, errP := time.Parse("2006-01", ym); errP == nil {
+			if months <= 0 && parsed.Before(earliestMRRMonth) {
+				earliestMRRMonth = parsed
+			}
+			if months > 0 && parsed.Before(earliestMRRMonth) {
+				continue
 			}
 		}
-		rowsM.Close()
+		acc, ok := mrrByMonth[ym]
+		if !ok {
+			acc = &mrrAccum{}
+			mrrByMonth[ym] = acc
+		}
+		if isQuota {
+			acc.QuotaAmbIva += totAmbIva
+			acc.QuotaSenseIva += totSenseIva
+		} else {
+			acc.VendesAmbIva += totAmbIva
+			acc.VendesSenseIva += totSenseIva
+		}
 	}
+	if err := rowsM.Err(); err != nil {
+		rowsM.Close()
+		return nil, fmt.Errorf("error iterant facturació MRR: %w", err)
+	}
+	rowsM.Close()
 
 	for m := earliestMRRMonth; !m.After(currentMonthStart); m = m.AddDate(0, 1, 0) {
 		ym := m.Format("2006-01")

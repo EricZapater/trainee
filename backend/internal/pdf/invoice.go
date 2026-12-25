@@ -2,17 +2,49 @@ package pdf
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"html"
+	"strconv"
 	"time"
 
 	"trainee-backend/internal/models"
 )
 
+type emissorSnapshot struct {
+	RaoSocial     string `json:"rao_social"`
+	NomComercial  string `json:"nom_comercial"`
+	NifCif        string `json:"nif_cif"`
+	Adreca        string `json:"adreca"`
+	CP            string `json:"cp"`
+	Poblacio      string `json:"poblacio"`
+	Provincia     string `json:"provincia"`
+	Email         string `json:"email"`
+	IbanPrincipal string `json:"iban_principal"`
+	PeuLegal      string `json:"peu_legal"`
+}
+
+type clientSnapshot struct {
+	NomFiscal string `json:"nom_fiscal"`
+	NifCif    string `json:"nif_cif"`
+	Adreca    string `json:"adreca"`
+	CP        string `json:"cp"`
+	Poblacio  string `json:"poblacio"`
+	Provincia string `json:"provincia"`
+	Email     string `json:"email"`
+}
+
+func formatPct(v float64) string {
+	return strconv.FormatFloat(v, 'f', -1, 64) + "%"
+}
+
 // GenerateInvoiceHTML genera una plantilla HTML neta, responsive i elegant per a la factura de venda
 // amb els snapshots fiscals congelats d'emissor i client, el desglossament de Base, IVA i Retenció (IRPF),
 // l'IBAN de pagament de l'empresa destacat i el bloc reservat per a Veri*factu (Fase 2).
 func GenerateInvoiceHTML(f *models.FinFacturaVenda, cfg *models.FinConfiguracioEmpresa) ([]byte, error) {
+	if cfg == nil {
+		cfg = &models.FinConfiguracioEmpresa{}
+	}
 	numFactura := "ESBORRANY"
 	if f.NumeroComplet != nil && *f.NumeroComplet != "" {
 		numFactura = *f.NumeroComplet
@@ -26,8 +58,9 @@ func GenerateInvoiceHTML(f *models.FinFacturaVenda, cfg *models.FinConfiguracioE
 		titolDoc += " (ESBORRANY)"
 	}
 
-	// Recuperar dades emissor (prioritzar snapshot si és emesa)
+	// Recuperar dades emissor (prioritzar snapshot congelat si és emesa)
 	emissorNom := cfg.RaoSocial
+	emissorNomComercial := cfg.NomComercial
 	emissorCIF := cfg.NifCif
 	emissorAdreca := cfg.Adreca
 	emissorCP := cfg.CP
@@ -37,9 +70,64 @@ func GenerateInvoiceHTML(f *models.FinFacturaVenda, cfg *models.FinConfiguracioE
 	emissorIban := cfg.IbanPrincipal
 	emissorPeu := cfg.PeuLegal
 
-	// Dades client
+	if f.EstatDocument == "emesa" && len(f.EmissorSnapshot) > 0 {
+		var es emissorSnapshot
+		if err := json.Unmarshal(f.EmissorSnapshot, &es); err == nil {
+			if es.RaoSocial != "" {
+				emissorNom = es.RaoSocial
+			}
+			if es.NomComercial != "" {
+				emissorNomComercial = es.NomComercial
+			}
+			if es.NifCif != "" {
+				emissorCIF = es.NifCif
+			}
+			if es.Adreca != "" {
+				emissorAdreca = es.Adreca
+			}
+			if es.CP != "" {
+				emissorCP = es.CP
+			}
+			if es.Poblacio != "" {
+				emissorPoblacio = es.Poblacio
+			}
+			if es.Provincia != "" {
+				emissorProvincia = es.Provincia
+			}
+			if es.Email != "" {
+				emissorEmail = es.Email
+			}
+			if es.IbanPrincipal != "" {
+				emissorIban = es.IbanPrincipal
+			}
+			if es.PeuLegal != "" {
+				emissorPeu = es.PeuLegal
+			}
+		}
+	}
+
+	// Dades client (prioritzar snapshot congelat si és emesa)
 	clientNom := f.ClientNom
 	clientNif := f.ClientNif
+	clientAdreca := ""
+	clientCP := ""
+	clientPoblacio := ""
+	clientProvincia := ""
+	if f.EstatDocument == "emesa" && len(f.ClientSnapshot) > 0 {
+		var cs clientSnapshot
+		if err := json.Unmarshal(f.ClientSnapshot, &cs); err == nil {
+			if cs.NomFiscal != "" {
+				clientNom = cs.NomFiscal
+			}
+			if cs.NifCif != "" {
+				clientNif = cs.NifCif
+			}
+			clientAdreca = cs.Adreca
+			clientCP = cs.CP
+			clientPoblacio = cs.Poblacio
+			clientProvincia = cs.Provincia
+		}
+	}
 
 	var buf bytes.Buffer
 	buf.WriteString(`<!DOCTYPE html>
@@ -216,7 +304,7 @@ func GenerateInvoiceHTML(f *models.FinFacturaVenda, cfg *models.FinConfiguracioE
 
 <div class="header">
   <div>
-    <h2 class="brand-title">` + html.EscapeString(cfg.NomComercial) + `</h2>
+    <h2 class="brand-title">` + html.EscapeString(emissorNomComercial) + `</h2>
     <div style="font-weight: 600; color: #475569;">` + html.EscapeString(emissorNom) + `</div>
     <div style="color: #64748b; font-size: 11px;">CIF/NIF: ` + html.EscapeString(emissorCIF) + `</div>
   </div>
@@ -250,7 +338,18 @@ func GenerateInvoiceHTML(f *models.FinFacturaVenda, cfg *models.FinConfiguracioE
 
   <div class="card-party">
     <h3>Client / Receptor</h3>
-    <div style="font-weight: 700;">` + html.EscapeString(clientNom) + `</div>
+    <div style="font-weight: 700;">` + html.EscapeString(clientNom) + `</div>`)
+	if clientAdreca != "" {
+		buf.WriteString(`<div>` + html.EscapeString(clientAdreca) + `</div>`)
+	}
+	if clientCP != "" || clientPoblacio != "" || clientProvincia != "" {
+		locLine := clientCP + " " + clientPoblacio
+		if clientProvincia != "" {
+			locLine += " (" + clientProvincia + ")"
+		}
+		buf.WriteString(`<div>` + html.EscapeString(locLine) + `</div>`)
+	}
+	buf.WriteString(`
     <div>NIF/CIF: ` + html.EscapeString(clientNif) + `</div>
   </div>
 </div>
@@ -293,7 +392,7 @@ func GenerateInvoiceHTML(f *models.FinFacturaVenda, cfg *models.FinConfiguracioE
 	buf.WriteString(`
       </td>
       <td class="text-right">` + fmt.Sprintf("%.2f €", f.BaseImposable) + `</td>
-      <td class="text-right">` + fmt.Sprintf("%.0f%%", f.IvaPercentatge) + `</td>
+      <td class="text-right">` + formatPct(f.IvaPercentatge) + `</td>
       <td class="text-right">` + fmt.Sprintf("%.2f €", f.BaseImposable) + `</td>
     </tr>
   </tbody>
@@ -306,15 +405,15 @@ func GenerateInvoiceHTML(f *models.FinFacturaVenda, cfg *models.FinConfiguracioE
       <span>` + fmt.Sprintf("%.2f €", f.BaseImposable) + `</span>
     </div>
     <div class="totals-row">
-      <span>Quota IVA (` + fmt.Sprintf("%.0f%%", f.IvaPercentatge) + `)</span>
+      <span>Quota IVA (` + formatPct(f.IvaPercentatge) + `)</span>
       <span>` + fmt.Sprintf("%.2f €", f.IvaImport) + `</span>
     </div>`)
 
 	if f.IrpfImport != 0 {
 		buf.WriteString(`
     <div class="totals-row" style="color: #b91c1c;">
-      <span>Retenció IRPF (` + fmt.Sprintf("%.0f%%", f.IrpfPercentatge) + `)</span>
-      <span>-` + fmt.Sprintf("%.2f €", f.IrpfImport) + `</span>
+      <span>Retenció IRPF (` + formatPct(f.IrpfPercentatge) + `)</span>
+      <span>` + fmt.Sprintf("%.2f €", -f.IrpfImport) + `</span>
     </div>`)
 	}
 
@@ -349,10 +448,18 @@ func GenerateInvoiceHTML(f *models.FinFacturaVenda, cfg *models.FinConfiguracioE
 </div>`)
 	}
 
+	issuedAt := time.Now()
+	if f.EmesaAt != nil {
+		issuedAt = *f.EmesaAt
+	}
+	if loc, errLoc := time.LoadLocation("Europe/Madrid"); errLoc == nil {
+		issuedAt = issuedAt.In(loc)
+	}
+
 	buf.WriteString(`
 <div class="footer">
   ` + html.EscapeString(emissorPeu) + `<br>
-  Factura emesa electrònicament el ` + time.Now().Format("02/01/2006 15:04") + `
+  Factura emesa electrònicament el ` + issuedAt.Format("02/01/2006 15:04") + `
 </div>
 
 </body>

@@ -1,5 +1,8 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
+import { getDateLocale } from '../i18n'
+import { getApiErrorMessage } from '../utils/errors'
 import {
   Bell,
   Car,
@@ -28,7 +31,9 @@ import {
 import { getPushDeviceStatus, subscribeCurrentDeviceToPush, type PushDeviceStatus } from '../utils/pushNotifications'
 
 export const MissatgesPage: React.FC = () => {
+  const { t, i18n } = useTranslation()
   const { user } = useAuth()
+  const dateLocale = getDateLocale(i18n.language)
   const [searchParams, setSearchParams] = useSearchParams()
 
   const [converses, setConverses] = useState<MissatgeConversa[]>([])
@@ -63,11 +68,22 @@ export const MissatgesPage: React.FC = () => {
     setPushStatus(s)
   }
 
-  const openConversa = async (convId: string, scroll = true) => {
+  const openReqIdRef = useRef(0)
+  const pollInFlightRef = useRef(false)
+  const activeConvIdRef = useRef<string | null>(null)
+  const initialLoadedRef = useRef(false)
+
+  useEffect(() => {
+    activeConvIdRef.current = activeConversa?.id ?? null
+  }, [activeConversa?.id])
+
+  const openConversa = useCallback(async (convId: string, scroll = true) => {
+    const reqId = ++openReqIdRef.current
     setLoadingMessages(true)
     setFeedbackErr('')
     try {
       const data = await getConversaMessages(convId)
+      if (reqId !== openReqIdRef.current) return
       setActiveConversa(data.conversa)
       setMessages(data.missatges || [])
       setConverses(prev =>
@@ -75,75 +91,103 @@ export const MissatgesPage: React.FC = () => {
       )
       setSearchParams({ conversa: convId }, { replace: true })
       if (scroll) scrollToBottom()
-    } catch (err: any) {
-      setFeedbackErr(err.response?.data?.error || 'No s’ha pogut carregar la conversa.')
+    } catch (err: unknown) {
+      if (reqId !== openReqIdRef.current) return
+      setFeedbackErr(getApiErrorMessage(err, t('messages.openError')))
     } finally {
-      setLoadingMessages(false)
+      if (reqId === openReqIdRef.current) setLoadingMessages(false)
     }
-  }
-
-  const loadInitial = async () => {
-    setLoadingConverses(true)
-    try {
-      const targetUserId = searchParams.get('to')
-      const targetConvId = searchParams.get('conversa')
-
-      let initialConvId = targetConvId
-      if (targetUserId && targetUserId !== user?.id) {
-        const created = await createOrGetConversa(targetUserId)
-        initialConvId = created.id
-      }
-
-      const list = await listConverses()
-      setConverses(list)
-
-      if (initialConvId) {
-        await openConversa(initialConvId, true)
-      } else if (list.length > 0 && window.innerWidth >= 1024) {
-        await openConversa(list[0].id, false)
-      }
-    } catch (err: any) {
-      setFeedbackErr(err.response?.data?.error || 'Error carregant la missatgeria.')
-    } finally {
-      setLoadingConverses(false)
-    }
-  }
+  }, [setSearchParams, t])
 
   useEffect(() => {
-    void loadInitial()
+    if (initialLoadedRef.current) return
+    initialLoadedRef.current = true
+    let cancelled = false
+    const targetUserId = searchParams.get('to')
+    const targetConvId = searchParams.get('conversa')
+    const run = async () => {
+      try {
+        let initialConvId = targetConvId
+        if (targetUserId && targetUserId !== user?.id) {
+          const created = await createOrGetConversa(targetUserId)
+          initialConvId = created.id
+        }
+
+        const list = await listConverses()
+        if (cancelled) return
+        setConverses(list)
+
+        if (initialConvId) {
+          await openConversa(initialConvId, true)
+        } else if (list.length > 0 && window.innerWidth >= 1024) {
+          await openConversa(list[0].id, false)
+        }
+      } catch (err: unknown) {
+        if (!cancelled) setFeedbackErr(getApiErrorMessage(err, t('messages.loadError')))
+      } finally {
+        if (!cancelled) setLoadingConverses(false)
+      }
+    }
+    void run()
     void refreshPushStatus()
-  }, [])
+    return () => {
+      cancelled = true
+    }
+  }, [openConversa, searchParams, t, user?.id])
 
-  // Polling lleuger cada 10s per mantenir xat i badges vius
+  // Polling lleuger cada 10s (pausat en pestanyes ocultes i sense solapament)
   useEffect(() => {
-    const timer = window.setInterval(async () => {
+    const runPoll = async () => {
+      if (document.visibilityState === 'hidden' || pollInFlightRef.current) return
+      pollInFlightRef.current = true
+      const polledConvId = activeConvIdRef.current
       try {
         const list = await listConverses()
         setConverses(list)
-        if (activeConversa) {
-          const data = await getConversaMessages(activeConversa.id)
-          setMessages(data.missatges || [])
+        if (polledConvId) {
+          const data = await getConversaMessages(polledConvId)
+          if (activeConvIdRef.current === polledConvId) {
+            setMessages(data.missatges || [])
+          }
         }
       } catch {
         // Silenciós
+      } finally {
+        pollInFlightRef.current = false
       }
+    }
+
+    const timer = window.setInterval(() => {
+      void runPoll()
     }, 10000)
-    return () => window.clearInterval(timer)
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void runPoll()
+      }
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
   }, [activeConversa?.id])
 
   useEffect(() => {
     if (!newChatOpen) return
     let cancelled = false
-    setLoadingDirectory(true)
-    searchMessagingUsers(userSearch)
-      .then(list => {
-        if (!cancelled) setDirectoryUsers(list)
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingDirectory(false)
-      })
+    const timer = window.setTimeout(() => {
+      if (!cancelled) setLoadingDirectory(true)
+      searchMessagingUsers(userSearch)
+        .then(list => {
+          if (!cancelled) setDirectoryUsers(list)
+        })
+        .finally(() => {
+          if (!cancelled) setLoadingDirectory(false)
+        })
+    }, 250)
     return () => {
       cancelled = true
+      window.clearTimeout(timer)
     }
   }, [newChatOpen, userSearch])
 
@@ -159,8 +203,8 @@ export const MissatgesPage: React.FC = () => {
       const list = await listConverses()
       setConverses(list)
       scrollToBottom()
-    } catch (err: any) {
-      setFeedbackErr(err.response?.data?.error || 'Error enviant el missatge.')
+    } catch (err: unknown) {
+      setFeedbackErr(getApiErrorMessage(err, t('messages.sendError')))
     } finally {
       setSending(false)
     }
@@ -174,8 +218,8 @@ export const MissatgesPage: React.FC = () => {
       const list = await listConverses()
       setConverses(list)
       await openConversa(conv.id, true)
-    } catch (err: any) {
-      setFeedbackErr(err.response?.data?.error || 'No s’ha pogut iniciar la conversa.')
+    } catch (err: unknown) {
+      setFeedbackErr(getApiErrorMessage(err, t('messages.startError')))
     }
   }
 
@@ -192,8 +236,8 @@ export const MissatgesPage: React.FC = () => {
         setConverses(list)
         scrollToBottom()
       }
-    } catch (err: any) {
-      setFeedbackErr(err.response?.data?.error || 'Error processant la sol·licitud de cotxe.')
+    } catch (err: unknown) {
+      setFeedbackErr(getApiErrorMessage(err, t('messages.carpoolError')))
     } finally {
       setRespondingEntryId(null)
     }
@@ -204,8 +248,8 @@ export const MissatgesPage: React.FC = () => {
     try {
       const st = await subscribeCurrentDeviceToPush()
       setPushStatus(st)
-    } catch (err: any) {
-      setFeedbackErr(err.message || 'No s’han pogut activar les notificacions.')
+    } catch (err: unknown) {
+      setFeedbackErr(err instanceof Error ? err.message : t('messages.pushActivateError'))
     } finally {
       setActivatingPush(false)
     }
@@ -223,15 +267,15 @@ export const MissatgesPage: React.FC = () => {
         <div>
           <h1 className="text-xl sm:text-2xl font-black text-text-primary flex items-center gap-2">
             <MessageSquare className="w-6 h-6 text-brand-500" />
-            <span>Missatgeria Interna</span>
+            <span>{t('messages.title')}</span>
             {totalUnread > 0 && (
               <span className="px-2.5 py-0.5 rounded-full bg-brand-500 text-white text-xs font-black">
-                {totalUnread} nous
+                {t('messages.unreadBadge', { count: totalUnread })}
               </span>
             )}
           </h1>
           <p className="text-xs sm:text-sm text-text-secondary mt-0.5">
-            Comunica’t amb companys i entrenadors i gestiona sol·licituds de cotxe compartit. Rebràs avís per correu electrònic.
+            {t('messages.subtitle')}
           </p>
         </div>
 
@@ -241,7 +285,7 @@ export const MissatgesPage: React.FC = () => {
           className="btn-primary px-4 py-2.5 rounded-xl text-xs sm:text-sm font-black inline-flex items-center gap-2 self-start sm:self-auto shadow-sm"
         >
           <Plus className="w-4 h-4" />
-          <span>Nou missatge</span>
+          <span>{t('messages.newMessageBtn')}</span>
         </button>
       </div>
 
@@ -250,7 +294,7 @@ export const MissatgesPage: React.FC = () => {
         <div className="glass-card px-4 py-3 border-indigo-200 bg-indigo-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
           <div className="flex items-center gap-2 text-indigo-950 font-bold">
             <Bell className="w-4 h-4 text-indigo-600 shrink-0" />
-            <span>Vols rebre una notificació al mòbil o navegador quan t’arribi un missatge nou?</span>
+            <span>{t('messages.pushPrompt')}</span>
           </div>
           <button
             type="button"
@@ -258,7 +302,7 @@ export const MissatgesPage: React.FC = () => {
             onClick={() => void handleActivatePushQuick()}
             className="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs shrink-0 self-start sm:self-auto"
           >
-            {activatingPush ? 'Activant...' : 'Activar notificacions ara'}
+            {activatingPush ? t('messages.pushActivating') : t('messages.pushActivateBtn')}
           </button>
         </div>
       )}
@@ -278,19 +322,19 @@ export const MissatgesPage: React.FC = () => {
           }`}
         >
           <p className="px-2 py-1 text-[11px] font-black uppercase tracking-wider text-text-muted">
-            Converses ({converses.length})
+            {t('messages.conversationsCount', { count: converses.length })}
           </p>
 
           {loadingConverses ? (
             <div className="p-8 text-center text-xs text-text-muted">
               <Loader2 className="w-5 h-5 animate-spin mx-auto mb-2 text-brand-500" />
-              Carregant converses...
+              {t('messages.loadingConversations')}
             </div>
           ) : converses.length === 0 ? (
             <div className="p-6 text-center text-xs text-text-muted space-y-2">
               <MessageSquare className="w-8 h-8 mx-auto text-text-muted/40" />
-              <p className="font-bold text-text-primary">Cap conversa oberta encara</p>
-              <p>Prem «Nou missatge» per escriure a un entrenador o company.</p>
+              <p className="font-bold text-text-primary">{t('messages.emptyConversationsTitle')}</p>
+              <p>{t('messages.emptyConversationsDesc')}</p>
             </div>
           ) : (
             <div className="space-y-1.5 overflow-y-auto max-h-[520px]">
@@ -319,14 +363,14 @@ export const MissatgesPage: React.FC = () => {
                           </span>
                         </div>
                         <p className="text-[11px] text-text-muted truncate mt-0.5">
-                          {c.ultim_missatge_cos || 'Conversa iniciada'}
+                          {c.ultim_missatge_cos || t('messages.conversationStarted')}
                         </p>
                       </div>
                     </div>
 
                     <div className="flex flex-col items-end gap-1 shrink-0">
                       <span className="text-[10px] text-text-muted">
-                        {new Date(c.ultim_missatge_at).toLocaleDateString('ca-ES', {
+                        {new Date(c.ultim_missatge_at).toLocaleDateString(dateLocale, {
                           day: '2-digit',
                           month: '2-digit'
                         })}
@@ -353,9 +397,9 @@ export const MissatgesPage: React.FC = () => {
           {!activeConversa ? (
             <div className="flex-1 flex flex-col items-center justify-center p-10 text-center text-text-muted space-y-2">
               <MessageSquare className="w-10 h-10 text-text-muted/30" />
-              <p className="text-sm font-bold text-text-primary">Selecciona una conversa</p>
+              <p className="text-sm font-bold text-text-primary">{t('messages.selectConversationTitle')}</p>
               <p className="text-xs max-w-sm">
-                Tria un xat de l’esquerra o inicia una conversa nova per coordinar entrenaments o cotxes.
+                {t('messages.selectConversationDesc')}
               </p>
             </div>
           ) : (
@@ -388,7 +432,7 @@ export const MissatgesPage: React.FC = () => {
                   </div>
                 ) : messages.length === 0 ? (
                   <p className="text-center text-xs text-text-muted py-10">
-                    Encara no hi ha cap missatge. Envia el primer!
+                    {t('messages.emptyThread')}
                   </p>
                 ) : (
                   messages.map(m => {
@@ -414,7 +458,7 @@ export const MissatgesPage: React.FC = () => {
                             <div className="flex items-center gap-1.5 text-[11px] font-black text-indigo-800">
                               <Car className="w-3.5 h-3.5" />
                               <span>
-                                {m.tipus === 'carpool_solicitud' ? 'Sol·licitud de cotxe compartit' : 'Resposta de cotxe compartit'}
+                                {m.tipus === 'carpool_solicitud' ? t('messages.carpoolRequestTitle') : t('messages.carpoolResponseTitle')}
                               </span>
                             </div>
                           )}
@@ -430,7 +474,7 @@ export const MissatgesPage: React.FC = () => {
                                 onClick={() => void handleRespondCarpool(m, 'acceptar')}
                                 className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-black inline-flex items-center gap-1 disabled:opacity-50"
                               >
-                                <Check className="w-3.5 h-3.5" /> Acceptar plaça
+                                <Check className="w-3.5 h-3.5" /> {t('messages.carpoolAccept')}
                               </button>
                               <button
                                 type="button"
@@ -438,13 +482,13 @@ export const MissatgesPage: React.FC = () => {
                                 onClick={() => void handleRespondCarpool(m, 'rebutjar')}
                                 className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-black inline-flex items-center gap-1 disabled:opacity-50"
                               >
-                                <X className="w-3.5 h-3.5" /> Rebutjar
+                                <X className="w-3.5 h-3.5" /> {t('messages.carpoolReject')}
                               </button>
                               <Link
                                 to={`/club/cotxes?tipus=${m.ref_event_tipus}&eventId=${m.ref_event_id}`}
                                 className="px-2.5 py-1.5 rounded-xl bg-white border border-indigo-200 text-indigo-800 text-[11px] font-bold"
                               >
-                                Veure cotxe
+                                {t('messages.carpoolViewCar')}
                               </Link>
                             </div>
                           )}
@@ -458,7 +502,7 @@ export const MissatgesPage: React.FC = () => {
                               }`}
                             >
                               <CheckCircle2 className="w-3 h-3" />
-                              <span>{m.ref_estat === 'acceptat' ? 'Plaça acceptada' : 'Sol·licitud rebutjada'}</span>
+                              <span>{m.ref_estat === 'acceptat' ? t('messages.carpoolAccepted') : t('messages.carpoolRejected')}</span>
                             </div>
                           )}
 
@@ -468,7 +512,7 @@ export const MissatgesPage: React.FC = () => {
                             }`}
                           >
                             <span>
-                              {new Date(m.created_at).toLocaleTimeString('ca-ES', {
+                              {new Date(m.created_at).toLocaleTimeString(dateLocale, {
                                 hour: '2-digit',
                                 minute: '2-digit'
                               })}
@@ -489,7 +533,7 @@ export const MissatgesPage: React.FC = () => {
                   type="text"
                   value={composerText}
                   onChange={e => setComposerText(e.target.value)}
-                  placeholder={`Escriu un missatge a ${activeConversa.altre_usuari_nom}...`}
+                  placeholder={t('messages.composerPlaceholder', { name: activeConversa.altre_usuari_nom })}
                   className="flex-1 bg-bg-base border border-border rounded-xl px-3.5 py-2.5 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20"
                 />
                 <button
@@ -498,7 +542,7 @@ export const MissatgesPage: React.FC = () => {
                   className="btn-primary px-4 py-2.5 rounded-xl text-xs font-black inline-flex items-center gap-1.5 disabled:opacity-50"
                 >
                   {sending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-                  <span className="hidden sm:inline">Enviar</span>
+                  <span className="hidden sm:inline">{t('messages.sendBtn')}</span>
                 </button>
               </form>
             </>
@@ -511,9 +555,10 @@ export const MissatgesPage: React.FC = () => {
         <div className="fixed inset-0 z-[75] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm">
           <div className="bg-white w-full max-w-md p-5 rounded-2xl shadow-2xl border border-slate-200 space-y-4">
             <div className="flex items-center justify-between border-b border-border pb-3">
-              <h3 className="text-base font-black text-text-primary">Iniciar nova conversa</h3>
+              <h3 className="text-base font-black text-text-primary">{t('messages.newChatTitle')}</h3>
               <button
                 type="button"
+                aria-label={t('common.close')}
                 onClick={() => setNewChatOpen(false)}
                 className="p-1 text-text-muted hover:text-text-primary"
               >
@@ -528,7 +573,7 @@ export const MissatgesPage: React.FC = () => {
                 autoFocus
                 value={userSearch}
                 onChange={e => setUserSearch(e.target.value)}
-                placeholder="Cercar atleta, entrenador o correu..."
+                placeholder={t('messages.searchUserPlaceholder')}
                 className="w-full pl-9 pr-3 py-2 bg-bg-base border border-border rounded-xl text-xs font-semibold"
               />
             </div>
@@ -539,7 +584,7 @@ export const MissatgesPage: React.FC = () => {
                   <Loader2 className="w-5 h-5 animate-spin mx-auto text-brand-500" />
                 </div>
               ) : directoryUsers.length === 0 ? (
-                <p className="text-xs text-text-muted text-center py-4">Cap usuari trobat.</p>
+                <p className="text-xs text-text-muted text-center py-4">{t('messages.noUsersFound')}</p>
               ) : (
                 directoryUsers.map(u => (
                   <button

@@ -41,7 +41,7 @@ func (h *Handler) CreateSubmission(c *gin.Context) {
 
 	resp, err := h.Store.UpsertSubmission(c.Request.Context(), atleta.ID, req)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "error desant la resposta: " + err.Error()})
+		respondInternalError(c, "error desant la resposta", err)
 		return
 	}
 

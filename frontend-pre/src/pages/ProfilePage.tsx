@@ -1,4 +1,8 @@
 import React, { useState, useEffect } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useDialog } from '../context/DialogContext'
+import { backendIdiomaToLang, changeAppLanguage, LANG_STORAGE_KEY } from '../i18n'
+import { getApiErrorMessage } from '../utils/errors'
 import { 
   Mail, 
   FileText, 
@@ -33,6 +37,8 @@ import {
 import api from '../api/client'
 
 export const ProfilePage: React.FC = () => {
+  const { t } = useTranslation()
+  const { alert: showAlert } = useDialog()
   const { user, refreshUser } = useAuth()
   const [selectedIdioma, setSelectedIdioma] = useState<'CAT' | 'ESP' | 'ENG'>(
     (user?.idioma === 'ESP' || user?.idioma === 'ENG' ? user.idioma : 'CAT')
@@ -60,7 +66,13 @@ export const ProfilePage: React.FC = () => {
   }
 
   useEffect(() => {
-    void loadPushInfo()
+    let cancelled = false
+    void Promise.resolve().then(() => {
+      if (!cancelled) return loadPushInfo()
+    })
+    return () => {
+      cancelled = true
+    }
   }, [])
 
   const handleTogglePush = async () => {
@@ -70,16 +82,16 @@ export const ProfilePage: React.FC = () => {
       if (pushStatus?.subscribed) {
         const next = await unsubscribeCurrentDeviceFromPush()
         setPushStatus(next)
-        setPushFeedback({ text: 'Notificacions desactivades en aquest dispositiu.', type: 'success' })
+        setPushFeedback({ text: t('profile.pushDisabledToast'), type: 'success' })
       } else {
         const next = await subscribeCurrentDeviceToPush()
         setPushStatus(next)
-        setPushFeedback({ text: 'Notificacions activades correctament en aquest dispositiu!', type: 'success' })
+        setPushFeedback({ text: t('profile.pushEnabledToast'), type: 'success' })
       }
       const subs = await listPushSubscriptions().catch(() => [])
       setPushSubs(subs)
-    } catch (err: any) {
-      setPushFeedback({ text: err.message || 'No s’ha pogut canviar la configuració push.', type: 'error' })
+    } catch (err: unknown) {
+      setPushFeedback({ text: err instanceof Error ? err.message : t('profile.pushToggleError'), type: 'error' })
     } finally {
       setPushBusy(false)
     }
@@ -91,12 +103,12 @@ export const ProfilePage: React.FC = () => {
     try {
       const res = await sendTestPush()
       setPushFeedback({
-        text: `Notificació de prova enviada (${res.sent} dispositiu${res.sent === 1 ? '' : 's'}).`,
+        text: t('profile.pushTestSent', { count: res.sent }),
         type: 'success'
       })
-    } catch (err: any) {
+    } catch (err: unknown) {
       setPushFeedback({
-        text: err.response?.data?.error || 'Error enviant la notificació de prova.',
+        text: getApiErrorMessage(err, t('profile.pushTestError')),
         type: 'error'
       })
     } finally {
@@ -104,11 +116,13 @@ export const ProfilePage: React.FC = () => {
     }
   }
 
-  useEffect(() => {
+  const [prevUserIdioma, setPrevUserIdioma] = useState(user?.idioma)
+  if (user?.idioma !== prevUserIdioma) {
+    setPrevUserIdioma(user?.idioma)
     if (user?.idioma === 'CAT' || user?.idioma === 'ESP' || user?.idioma === 'ENG') {
       setSelectedIdioma(user.idioma)
     }
-  }, [user?.idioma])
+  }
 
   const handleChangeIdioma = async (lang: 'CAT' | 'ESP' | 'ENG') => {
     setSavingIdioma(true)
@@ -116,6 +130,13 @@ export const ProfilePage: React.FC = () => {
     try {
       await api.patch('/usuaris/me/idioma', { idioma: lang })
       setSelectedIdioma(lang)
+      const nextAppLang = backendIdiomaToLang(lang)
+      void changeAppLanguage(nextAppLang)
+      try {
+        window.localStorage.setItem(LANG_STORAGE_KEY, nextAppLang)
+      } catch {
+        // Ignore storage errors
+      }
       await refreshUser()
       setIdiomaSuccess(true)
       setTimeout(() => setIdiomaSuccess(false), 3000)
@@ -154,46 +175,47 @@ export const ProfilePage: React.FC = () => {
   const [passwordError, setPasswordError] = useState<string | null>(null)
 
   useEffect(() => {
-    loadData()
-  }, [])
-
-  const loadData = async () => {
-    setLoading(true)
-    try {
-      const [fData, invList] = await Promise.all([
-        getMyFiscalProfile().catch(() => null),
-        listMyFactures().catch(() => [])
-      ])
-
-      if (fData) {
-        setFiscalData({
-          nom_fiscal: fData.nom_fiscal || `${user?.nom || ''} ${user?.cognoms || ''}`.trim(),
-          tipus_id_fiscal: fData.tipus_id_fiscal || 'NIF',
-          nif_cif: fData.nif_cif || '',
-          adreca: fData.adreca || '',
-          cp: fData.cp || '',
-          poblacio: fData.poblacio || '',
-          provincia: fData.provincia || '',
-          pais: fData.pais || 'Espanya',
-          email: fData.email || user?.email || '',
-          telefon: fData.telefon || '',
-          notes: fData.notes || ''
-        })
-      } else {
-        setFiscalData(prev => ({
-          ...prev,
-          nom_fiscal: `${user?.nom || ''} ${user?.cognoms || ''}`.trim(),
-          email: user?.email || ''
-        }))
+    let cancelled = false
+    const run = async () => {
+      try {
+        const [fData, invList] = await Promise.all([
+          getMyFiscalProfile().catch(() => null),
+          listMyFactures().catch(() => [])
+        ])
+        if (cancelled) return
+        if (fData) {
+          setFiscalData({
+            nom_fiscal: fData.nom_fiscal || `${user?.nom || ''} ${user?.cognoms || ''}`.trim(),
+            tipus_id_fiscal: fData.tipus_id_fiscal || 'NIF',
+            nif_cif: fData.nif_cif || '',
+            adreca: fData.adreca || '',
+            cp: fData.cp || '',
+            poblacio: fData.poblacio || '',
+            provincia: fData.provincia || '',
+            pais: fData.pais || 'Espanya',
+            email: fData.email || user?.email || '',
+            telefon: fData.telefon || '',
+            notes: fData.notes || ''
+          })
+        } else {
+          setFiscalData(prev => ({
+            ...prev,
+            nom_fiscal: `${user?.nom || ''} ${user?.cognoms || ''}`.trim(),
+            email: user?.email || ''
+          }))
+        }
+        setInvoices(invList || [])
+      } catch (err) {
+        console.error('Error carregant dades del perfil:', err)
+      } finally {
+        if (!cancelled) setLoading(false)
       }
-
-      setInvoices(invList || [])
-    } catch (err) {
-      console.error('Error carregant dades del perfil:', err)
-    } finally {
-      setLoading(false)
     }
-  }
+    void run()
+    return () => {
+      cancelled = true
+    }
+  }, [user?.nom, user?.cognoms, user?.email])
 
   const handleSaveFiscal = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -205,8 +227,8 @@ export const ProfilePage: React.FC = () => {
       await updateMyFiscalProfile(fiscalData)
       setFiscalSuccess(true)
       setTimeout(() => setFiscalSuccess(false), 4000)
-    } catch (err: any) {
-      setFiscalError(err.response?.data?.error || 'Error desant les dades fiscals')
+    } catch (err: unknown) {
+      setFiscalError(getApiErrorMessage(err, t('profile.fiscalSaveError')))
     } finally {
       setSavingFiscal(false)
     }
@@ -215,11 +237,11 @@ export const ProfilePage: React.FC = () => {
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault()
     if (newPassword !== confirmPassword) {
-      setPasswordError('Les contrasenyes no coincideixen')
+      setPasswordError(t('profile.passwordMismatch'))
       return
     }
     if (newPassword.length < 6) {
-      setPasswordError('La nova contrasenya ha de tenir com a mínim 6 caràcters')
+      setPasswordError(t('profile.passwordMinLength'))
       return
     }
 
@@ -237,8 +259,8 @@ export const ProfilePage: React.FC = () => {
       setNewPassword('')
       setConfirmPassword('')
       setTimeout(() => setPasswordSuccess(false), 4000)
-    } catch (err: any) {
-      setPasswordError(err.response?.data?.error || 'Error canviant la contrasenya')
+    } catch (err: unknown) {
+      setPasswordError(getApiErrorMessage(err, t('profile.passwordChangeError')))
     } finally {
       setSavingPassword(false)
     }
@@ -247,8 +269,8 @@ export const ProfilePage: React.FC = () => {
   const downloadPdf = async (facturaId: string) => {
     try {
       await openFacturaDocument(facturaId)
-    } catch (err) {
-      alert('Error obrint el document de la factura.')
+    } catch {
+      await showAlert(t('profile.pdfOpenError'))
     }
   }
 
@@ -270,7 +292,7 @@ export const ProfilePage: React.FC = () => {
               </span>
               {user?.es_administracio && (
                 <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1">
-                  <Sparkles className="w-3 h-3" /> Administració
+                  <Sparkles className="w-3 h-3" /> {t('profile.adminBadge')}
                 </span>
               )}
             </div>
@@ -289,16 +311,16 @@ export const ProfilePage: React.FC = () => {
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Globe className="w-5 h-5 text-indigo-600" />
-                <h2 className="text-base font-bold text-text-primary">Idioma / Idioma / Language</h2>
+                <h2 className="text-base font-bold text-text-primary">{t('profile.languageTitle')}</h2>
               </div>
               {idiomaSuccess && (
                 <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
-                  ✓ Desat
+                  {t('profile.languageSaved')}
                 </span>
               )}
             </div>
             <p className="text-xs text-text-secondary">
-              Idioma per a les comunicacions i notificacions per correu electrònic.
+              {t('profile.languageDesc')}
             </p>
             <div className="grid grid-cols-3 gap-2 pt-1">
               {([
@@ -328,7 +350,7 @@ export const ProfilePage: React.FC = () => {
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Bell className="w-5 h-5 text-brand-500" />
-                <h2 className="text-base font-bold text-text-primary">Notificacions al Mòbil</h2>
+                <h2 className="text-base font-bold text-text-primary">{t('profile.pushTitle')}</h2>
               </div>
               {pushStatus && (
                 <span
@@ -338,24 +360,24 @@ export const ProfilePage: React.FC = () => {
                       : 'bg-slate-100 text-slate-700 border-slate-200'
                   }`}
                 >
-                  {pushStatus.subscribed ? 'Actives' : 'Desactivades'}
+                  {pushStatus.subscribed ? t('profile.pushActive') : t('profile.pushInactive')}
                 </span>
               )}
             </div>
 
             <p className="text-xs text-text-secondary">
-              Rep avisos push al mòbil o navegador quan rebis un missatge nou o una sol·licitud de cotxe compartit.
-              {pushSubs.length > 0 && ` (${pushSubs.length} dispositiu${pushSubs.length === 1 ? '' : 's'} enregistrat${pushSubs.length === 1 ? '' : 's'})`}
+              {t('profile.pushDesc')}
+              {pushSubs.length > 0 && t('profile.pushDevices', { count: pushSubs.length })}
             </p>
 
             {pushStatus?.requiresIOSHomeScreen && (
               <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 text-xs space-y-1">
                 <p className="font-black flex items-center gap-1.5">
                   <Smartphone className="w-4 h-4 text-amber-600" />
-                  Important si utilitzes iPhone / iPad:
+                  {t('profile.iosWarningTitle')}
                 </p>
                 <p>
-                  Prem <strong>Compartir</strong> a Safari i tria <strong>«Afegir a la pantalla d’inici»</strong>. Després obre TrainEE des de la icona creada i prem «Activar notificacions».
+                  {t('profile.iosWarningBody')}
                 </p>
               </div>
             )}
@@ -384,10 +406,10 @@ export const ProfilePage: React.FC = () => {
                 }`}
               >
                 {pushBusy
-                  ? 'Processant...'
+                  ? t('common.processing')
                   : pushStatus?.subscribed
-                  ? 'Desactivar aquest dispositiu'
-                  : 'Activar notificacions'}
+                  ? t('profile.pushDisableBtn')
+                  : t('profile.pushEnableBtn')}
               </button>
 
               {pushSubs.length > 0 && (
@@ -397,7 +419,7 @@ export const ProfilePage: React.FC = () => {
                   onClick={() => void handleSendTestPush()}
                   className="py-2 px-3 rounded-xl text-xs font-extrabold border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 disabled:opacity-50"
                 >
-                  Provar notificació
+                  {t('profile.pushTestBtn')}
                 </button>
               )}
             </div>
@@ -407,16 +429,16 @@ export const ProfilePage: React.FC = () => {
           <div className="glass-card p-6 rounded-2xl">
             <div className="flex items-center gap-2.5 mb-4">
               <Building2 className="w-5 h-5 text-brand-600" />
-              <h2 className="text-base font-bold text-text-primary">Dades de Facturació</h2>
+              <h2 className="text-base font-bold text-text-primary">{t('profile.fiscalTitle')}</h2>
             </div>
             <p className="text-xs text-text-secondary mb-5">
-              Aquestes dades apareixeran a les teves factures legals i rebuts fiscals.
+              {t('profile.fiscalDesc')}
             </p>
 
             {fiscalSuccess && (
               <div className="p-3 mb-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
-                <span>Dades de facturació desades correctament!</span>
+                <span>{t('profile.fiscalSaved')}</span>
               </div>
             )}
             {fiscalError && (
@@ -429,14 +451,14 @@ export const ProfilePage: React.FC = () => {
             <form onSubmit={handleSaveFiscal} className="space-y-4">
               <div>
                 <label className="block text-xs font-bold text-text-secondary mb-1">
-                  Nom Fiscal / Raó Social *
+                  {t('profile.fiscalName')}
                 </label>
                 <input
                   type="text"
                   required
                   value={fiscalData.nom_fiscal || ''}
                   onChange={e => setFiscalData(prev => ({ ...prev, nom_fiscal: e.target.value }))}
-                  placeholder="ex: Joan Garcia Pérez o Empresa SL"
+                  placeholder={t('profile.fiscalNamePlaceholder')}
                   className="w-full text-xs input"
                 />
               </div>
@@ -444,7 +466,7 @@ export const ProfilePage: React.FC = () => {
               <div className="grid grid-cols-3 gap-2">
                 <div className="col-span-1">
                   <label className="block text-xs font-bold text-text-secondary mb-1">
-                    Tipus ID
+                    {t('profile.idType')}
                   </label>
                   <select
                     value={fiscalData.tipus_id_fiscal || 'NIF'}
@@ -454,12 +476,12 @@ export const ProfilePage: React.FC = () => {
                     <option value="NIF">NIF/DNI</option>
                     <option value="CIF">CIF</option>
                     <option value="NIE">NIE</option>
-                    <option value="Passaport">Passaport</option>
+                    <option value="Passaport">{t('profile.passport')}</option>
                   </select>
                 </div>
                 <div className="col-span-2">
                   <label className="block text-xs font-bold text-text-secondary mb-1">
-                    NIF / CIF / Document *
+                    {t('profile.taxId')}
                   </label>
                   <input
                     type="text"
@@ -474,13 +496,13 @@ export const ProfilePage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-bold text-text-secondary mb-1">
-                  Adreça fiscal
+                  {t('profile.address')}
                 </label>
                 <input
                   type="text"
                   value={fiscalData.adreca || ''}
                   onChange={e => setFiscalData(prev => ({ ...prev, adreca: e.target.value }))}
-                  placeholder="Carrer, Número, Pis"
+                  placeholder={t('profile.addressPlaceholder')}
                   className="w-full text-xs input"
                 />
               </div>
@@ -488,7 +510,7 @@ export const ProfilePage: React.FC = () => {
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="block text-xs font-bold text-text-secondary mb-1">
-                    Codi Postal
+                    {t('profile.postalCode')}
                   </label>
                   <input
                     type="text"
@@ -500,7 +522,7 @@ export const ProfilePage: React.FC = () => {
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-text-secondary mb-1">
-                    Població
+                    {t('profile.city')}
                   </label>
                   <input
                     type="text"
@@ -515,7 +537,7 @@ export const ProfilePage: React.FC = () => {
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="block text-xs font-bold text-text-secondary mb-1">
-                    Província
+                    {t('profile.province')}
                   </label>
                   <input
                     type="text"
@@ -527,7 +549,7 @@ export const ProfilePage: React.FC = () => {
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-text-secondary mb-1">
-                    País
+                    {t('profile.country')}
                   </label>
                   <input
                     type="text"
@@ -542,7 +564,7 @@ export const ProfilePage: React.FC = () => {
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="block text-xs font-bold text-text-secondary mb-1">
-                    Email de Facturació
+                    {t('profile.billingEmail')}
                   </label>
                   <input
                     type="email"
@@ -554,7 +576,7 @@ export const ProfilePage: React.FC = () => {
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-text-secondary mb-1">
-                    Telèfon
+                    {t('profile.phone')}
                   </label>
                   <input
                     type="tel"
@@ -572,7 +594,7 @@ export const ProfilePage: React.FC = () => {
                 className="w-full btn-primary py-2.5 text-xs font-bold flex items-center justify-center gap-2 mt-4"
               >
                 {savingFiscal ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-                <span>Desar Dades Fiscals</span>
+                <span>{t('profile.saveFiscalBtn')}</span>
               </button>
             </form>
           </div>
@@ -581,13 +603,13 @@ export const ProfilePage: React.FC = () => {
           <div className="glass-card p-6 rounded-2xl">
             <div className="flex items-center gap-2.5 mb-4">
               <Lock className="w-5 h-5 text-brand-600" />
-              <h2 className="text-base font-bold text-text-primary">Seguretat & Contrasenya</h2>
+              <h2 className="text-base font-bold text-text-primary">{t('profile.securityTitle')}</h2>
             </div>
 
             {passwordSuccess && (
               <div className="p-3 mb-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
-                <span>Contrasenya canviada correctament!</span>
+                <span>{t('profile.passwordChanged')}</span>
               </div>
             )}
             {passwordError && (
@@ -600,7 +622,7 @@ export const ProfilePage: React.FC = () => {
             <form onSubmit={handleChangePassword} className="space-y-3">
               <div>
                 <label className="block text-xs font-bold text-text-secondary mb-1">
-                  Contrasenya actual
+                  {t('profile.currentPassword')}
                 </label>
                 <input
                   type="password"
@@ -613,7 +635,7 @@ export const ProfilePage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-bold text-text-secondary mb-1">
-                  Nova contrasenya
+                  {t('profile.newPassword')}
                 </label>
                 <input
                   type="password"
@@ -626,7 +648,7 @@ export const ProfilePage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-bold text-text-secondary mb-1">
-                  Confirmar nova contrasenya
+                  {t('profile.confirmPassword')}
                 </label>
                 <input
                   type="password"
@@ -643,7 +665,7 @@ export const ProfilePage: React.FC = () => {
                 className="w-full btn-secondary py-2 text-xs font-bold flex items-center justify-center gap-2 mt-2"
               >
                 {savingPassword ? <Loader2 className="w-4 h-4 animate-spin" /> : <Lock className="w-4 h-4" />}
-                <span>Actualitzar Contrasenya</span>
+                <span>{t('profile.updatePasswordBtn')}</span>
               </button>
             </form>
           </div>
@@ -655,27 +677,27 @@ export const ProfilePage: React.FC = () => {
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-2.5">
                 <FileText className="w-5 h-5 text-brand-600" />
-                <h2 className="text-base font-bold text-text-primary">Històric de Facturació</h2>
+                <h2 className="text-base font-bold text-text-primary">{t('profile.invoicesTitle')}</h2>
               </div>
               <span className="text-xs font-bold text-text-secondary bg-bg-surface px-2.5 py-1 rounded-lg border border-border">
-                {invoices.length} {invoices.length === 1 ? 'factura' : 'factures'}
+                {t('profile.invoicesCount', { count: invoices.length })}
               </span>
             </div>
             <p className="text-xs text-text-secondary mb-5">
-              Consulta totes les factures emeses, rebuts de subscripcions i entrenaments, i descarrega el PDF oficial.
+              {t('profile.invoicesDesc')}
             </p>
 
             {loading ? (
               <div className="p-12 text-center text-text-muted">
                 <Loader2 className="w-8 h-8 animate-spin mx-auto mb-2 text-brand-500" />
-                <p className="text-xs">Carregant el teu històric de factures...</p>
+                <p className="text-xs">{t('profile.invoicesLoading')}</p>
               </div>
             ) : invoices.length === 0 ? (
               <div className="p-10 text-center rounded-2xl border-2 border-dashed border-border bg-bg-surface/50">
                 <FileText className="w-10 h-10 text-text-muted mx-auto mb-2 opacity-50" />
-                <p className="text-sm font-bold text-text-primary">Encara no tens cap factura emesa</p>
+                <p className="text-sm font-bold text-text-primary">{t('profile.invoicesEmptyTitle')}</p>
                 <p className="text-xs text-text-secondary mt-1">
-                  Quan es generin factures de les teves quotes o activitats, les trobaràs disponibles aquí per descarregar en PDF.
+                  {t('profile.invoicesEmptyDesc')}
                 </p>
               </div>
             ) : (
@@ -683,13 +705,13 @@ export const ProfilePage: React.FC = () => {
                 <table className="w-full text-left text-xs">
                   <thead className="bg-bg-surface/60 text-text-muted uppercase text-[10px] font-bold border-b border-border">
                     <tr>
-                      <th className="p-3">Factura</th>
-                      <th className="p-3">Data</th>
-                      <th className="p-3">Concepte</th>
-                      <th className="p-3">Unitat Negoci</th>
-                      <th className="p-3 text-right">Total</th>
-                      <th className="p-3 text-right">Pendent</th>
-                      <th className="p-3 text-center">Estat Pagament</th>
+                      <th className="p-3">{t('profile.colInvoice')}</th>
+                      <th className="p-3">{t('profile.colDate')}</th>
+                      <th className="p-3">{t('profile.colConcept')}</th>
+                      <th className="p-3">{t('profile.colUnit')}</th>
+                      <th className="p-3 text-right">{t('profile.colTotal')}</th>
+                      <th className="p-3 text-right">{t('profile.colPending')}</th>
+                      <th className="p-3 text-center">{t('profile.colStatus')}</th>
                       <th className="p-3 text-right">PDF</th>
                     </tr>
                   </thead>
@@ -708,7 +730,7 @@ export const ProfilePage: React.FC = () => {
                             {inv.data_emissio}
                           </td>
                           <td className="p-3 font-medium text-text-primary">
-                            {inv.concepte || inv.descripcio_detall || 'Entrenament / Quota de servei'}
+                            {inv.concepte || inv.descripcio_detall || t('profile.defaultConcept')}
                           </td>
                           <td className="p-3 text-text-muted text-[11px]">
                             {inv.unitat_negoci_nom || '—'}
@@ -722,19 +744,19 @@ export const ProfilePage: React.FC = () => {
                           <td className="p-3 text-center">
                             {isPaid ? (
                               <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
-                                Pagada
+                                {t('profile.statusPaid')}
                               </span>
                             ) : isPartial ? (
                               <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-800">
-                                Parcial ({inv.import_cobrat.toFixed(0)}€/{inv.total_factura.toFixed(0)}€)
+                                {t('profile.statusPartial', { paid: inv.import_cobrat.toFixed(0), total: inv.total_factura.toFixed(0) })}
                               </span>
                             ) : isOverdue ? (
                               <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800">
-                                Impagada
+                                {t('profile.statusOverdue')}
                               </span>
                             ) : (
                               <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">
-                                Pendent
+                                {t('profile.statusPending')}
                               </span>
                             )}
                           </td>
@@ -742,7 +764,7 @@ export const ProfilePage: React.FC = () => {
                             <button
                               onClick={() => downloadPdf(inv.id)}
                               className="p-1.5 rounded-lg text-brand-600 hover:text-brand-800 hover:bg-brand-50 transition-colors"
-                              title="Veure / Imprimir factura oficial"
+                              title={t('profile.viewPdfTitle')}
                             >
                               <Download className="w-4 h-4" />
                             </button>

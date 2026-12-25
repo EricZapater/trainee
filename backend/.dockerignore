@@ -1,0 +1,15 @@
+.git
+.env
+.env.*
+uploads/
+tmp/
+node_modules/
+scratch/
+*_test.go
+main
+tmp_server
+trainee-server
+server
+*.log
+coverage.txt
+profile.out

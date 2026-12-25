@@ -28,7 +28,7 @@ func (h *Handler) CreateTest(c *gin.Context) {
 
 	test, err := h.Store.CreateTest(c.Request.Context(), entrenadorID, req)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error creant el test", err)
 		return
 	}
 
@@ -45,7 +45,7 @@ func (h *Handler) ListPendingTestsByEntrenador(c *gin.Context) {
 
 	tests, err := h.Store.ListPendingTestsByEntrenador(c.Request.Context(), entrenadorInfo.ID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error carregant tests pendents", err)
 		return
 	}
 	if tests == nil {
@@ -65,7 +65,7 @@ func (h *Handler) ListRecordatoris(c *gin.Context) {
 
 	tests, err := h.Store.ListRecordatorisByEntrenador(c.Request.Context(), entrenadorInfo.ID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error carregant recordatoris", err)
 		return
 	}
 	if tests == nil {
@@ -108,7 +108,7 @@ func (h *Handler) TraspassarTest(c *gin.Context) {
 
 	err = h.Store.TraspassarTest(c.Request.Context(), entrenadorInfo.ID, testID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error traspassant el test", err)
 		return
 	}
 
@@ -132,7 +132,7 @@ func (h *Handler) UpdateEstatRecordatori(c *gin.Context) {
 
 	err = h.Store.UpdateEstatRecordatori(c.Request.Context(), entrenadorInfo.ID, testID, req.Estat)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error actualitzant el recordatori", err)
 		return
 	}
 
@@ -164,6 +164,9 @@ func (h *Handler) GetTest(c *gin.Context) {
 			c.JSON(http.StatusForbidden, gin.H{"error": "no tens permís"})
 			return
 		}
+	} else {
+		c.JSON(http.StatusForbidden, gin.H{"error": "no tens permís"})
+		return
 	}
 
 	c.JSON(http.StatusOK, test)

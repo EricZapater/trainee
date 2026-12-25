@@ -1,5 +1,5 @@
 import api from './client'
-import type { Week, SlotEntry, UserStatusHistory, InformeResponse } from '../types'
+import type { Week, SlotEntry, UserStatusHistory, InformeResponse, Competicio } from '../types'
 
 export interface ManagedWeekWithCount extends Week {
   submissions_count?: number
@@ -106,13 +106,13 @@ export async function getEntrenadorWellnessOverview(weekStart: string): Promise<
   return res.data
 }
 
-export async function getEntrenadorCompeticions(): Promise<any[]> {
-  const res = await api.get<any[]>('/entrenador/competicions')
+export async function getEntrenadorCompeticions(): Promise<Competicio[]> {
+  const res = await api.get<Competicio[]>('/entrenador/competicions')
   return res.data
 }
 
-export async function getHistoricCompeticions(): Promise<any[]> {
-  const res = await api.get<any[]>('/entrenador/competicions/historic')
+export async function getHistoricCompeticions(): Promise<Competicio[]> {
+  const res = await api.get<Competicio[]>('/entrenador/competicions/historic')
   return res.data
 }
 

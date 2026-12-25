@@ -88,7 +88,7 @@ func (h *SettingsHandler) RunWeekGeneratorNow(c *gin.Context) {
 	}
 	resum, err := h.JobManager.RunWeekGeneratorNow()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "error executant generador de setmanes: " + err.Error()})
+		respondInternalError(c, "error executant generador de setmanes", err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"message": resum})

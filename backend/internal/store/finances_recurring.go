@@ -98,6 +98,10 @@ func (s *PostgresStore) GetAtletaEconomica(ctx context.Context, athleteOrUserID 
 				res.UnitatNegociNoms = append(res.UnitatNegociNoms, unom)
 			}
 		}
+		if err := rowsU.Err(); err != nil {
+			rowsU.Close()
+			return nil, err
+		}
 		rowsU.Close()
 	}
 
@@ -268,9 +272,10 @@ func (s *PostgresStore) GetGraellaMes(ctx context.Context, mes string) (*models.
 	if mes == "" {
 		mes = time.Now().Format("2006-01")
 	}
-
-	// Assegurar que tots els atletes tenen registre a fin_clients
-	_, _ = s.SyncAtletesToFinClients(ctx)
+	monthStart, monthEnd, err := monthRangeBounds(mes)
+	if err != nil {
+		return nil, err
+	}
 
 	// Obtenir dia límit configurat a l'empresa
 	diaLimit := 5
@@ -304,16 +309,18 @@ func (s *PostgresStore) GetGraellaMes(ctx context.Context, mes string) (*models.
 			FROM fin_factures_venda fv
 			WHERE fv.client_id = fc.id
 			  AND fv.estat_document = 'emesa'
+			  AND fv.training_camp_id IS NULL
+			  AND (fv.article_id IS NULL OR fv.article_id = u.article_quota_id)
 			  AND (
-				  TO_CHAR(fv.periode_inici, 'YYYY-MM') = $1
-				  OR TO_CHAR(fv.data_emissio, 'YYYY-MM') = $1
+				  (fv.periode_inici >= $1::date AND fv.periode_inici < $2::date)
+				  OR (fv.data_emissio >= $1::date AND fv.data_emissio < $2::date)
 			  )
 			ORDER BY fv.created_at DESC
 			LIMIT 1
 		) ja_emesa ON TRUE
 		WHERE u.rol = 'atleta' AND u.actiu = TRUE
 		ORDER BY u.nom ASC, u.cognoms ASC
-	`, mes)
+	`, monthStart, monthEnd)
 	if errA == nil {
 		defer rowsA.Close()
 		for rowsA.Next() {
@@ -363,6 +370,9 @@ func (s *PostgresStore) GetGraellaMes(ctx context.Context, mes string) (*models.
 				}
 			}
 		}
+		if err := rowsA.Err(); err != nil {
+			return nil, err
+		}
 	}
 
 	// 2. Fites de Vendes a Terminis (Opció B / Plans Camp) pendents d'emetre aquest mes
@@ -379,9 +389,9 @@ func (s *PostgresStore) GetGraellaMes(ctx context.Context, mes string) (*models.
 		LEFT JOIN atletes atl ON atl.usuari_id = c.usuari_id
 		LEFT JOIN entrenadors ent ON ent.id = atl.entrenador_id
 		WHERE f.factura_id IS NULL
-		  AND TO_CHAR(f.data_prevista, 'YYYY-MM') = $1
+		  AND f.data_prevista >= $1::date AND f.data_prevista < $2::date
 		ORDER BY f.data_prevista ASC
-	`, mes)
+	`, monthStart, monthEnd)
 	if errF == nil {
 		defer rowsF.Close()
 		for rowsF.Next() {
@@ -421,6 +431,9 @@ func (s *PostgresStore) GetGraellaMes(ctx context.Context, mes string) (*models.
 				totalIva += ivaImp
 			}
 		}
+		if err := rowsF.Err(); err != nil {
+			return nil, err
+		}
 	}
 
 	var pendents, emeses int
@@ -447,6 +460,20 @@ func (s *PostgresStore) GetGraellaMes(ctx context.Context, mes string) (*models.
 func (s *PostgresStore) EmetreGraella(ctx context.Context, req models.EmetreGraellaRequest) (*models.EmetreGraellaResponse, error) {
 	if len(req.Items) == 0 {
 		return nil, fmt.Errorf("cap element seleccionat per a facturar")
+	}
+	var out *models.EmetreGraellaResponse
+	err := s.withAdvisoryLock(ctx, "emetre_graella:"+req.Mes, func(lockCtx context.Context) error {
+		var errInner error
+		out, errInner = s.emetreGraellaLocked(lockCtx, req)
+		return errInner
+	})
+	return out, err
+}
+
+func (s *PostgresStore) emetreGraellaLocked(ctx context.Context, req models.EmetreGraellaRequest) (*models.EmetreGraellaResponse, error) {
+	monthStart, monthEnd, err := monthRangeBounds(req.Mes)
+	if err != nil {
+		return nil, err
 	}
 
 	diaLimit := 5
@@ -490,9 +517,14 @@ func (s *PostgresStore) EmetreGraella(ctx context.Context, req models.EmetreGrae
 				SELECT 1 FROM fin_factures_venda
 				WHERE client_id = $1
 				  AND estat_document = 'emesa'
-				  AND (TO_CHAR(periode_inici, 'YYYY-MM') = $2 OR TO_CHAR(data_emissio, 'YYYY-MM') = $2)
+				  AND training_camp_id IS NULL
+				  AND ($4::uuid IS NULL OR article_id IS NULL OR article_id = $4::uuid)
+				  AND (
+					  (periode_inici >= $2::date AND periode_inici < $3::date)
+					  OR (data_emissio >= $2::date AND data_emissio < $3::date)
+				  )
 			)
-		`, it.ClientID, req.Mes).Scan(&alreadyEmitted)
+		`, it.ClientID, monthStart, monthEnd, nullableUUID(it.ArticleID)).Scan(&alreadyEmitted)
 		if alreadyEmitted {
 			continue
 		}
@@ -546,6 +578,10 @@ func (s *PostgresStore) GenerarDespesesRecurrentsMes(ctx context.Context, anyMes
 	if anyMes == "" {
 		anyMes = time.Now().Format("2006-01")
 	}
+	monthStart, monthEnd, err := monthRangeBounds(anyMes)
+	if err != nil {
+		return 0, err
+	}
 
 	// Obtenir despeses marcades com a recurrents
 	rows, err := s.pool.Query(ctx, `
@@ -576,6 +612,9 @@ func (s *PostgresStore) GenerarDespesesRecurrentsMes(ctx context.Context, anyMes
 			plantilles = append(plantilles, rd)
 		}
 	}
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
 
 	creades := 0
 	dataDevengo := fmt.Sprintf("%s-01", anyMes)
@@ -588,9 +627,10 @@ func (s *PostgresStore) GenerarDespesesRecurrentsMes(ctx context.Context, anyMes
 		_ = s.pool.QueryRow(ctx, `
 			SELECT EXISTS(
 				SELECT 1 FROM fin_despeses
-				WHERE beneficiari_nom = $1 AND TO_CHAR(data_devengo, 'YYYY-MM') = $2
+				WHERE beneficiari_nom = $1
+				  AND data_devengo >= $2::date AND data_devengo < $3::date
 			)
-		`, p.Beneficiari, anyMes).Scan(&exists)
+		`, p.Beneficiari, monthStart, monthEnd).Scan(&exists)
 
 		if !exists {
 			diaVenc := p.DiaGen
@@ -639,50 +679,39 @@ func (s *PostgresStore) GetDynamicCashflowForecast(ctx context.Context, pastMont
 	}
 
 	now := time.Now()
-	currentMonthKey := now.Format("2006-01")
+	columns, pastStart, currentStart, futureEnd := buildCashflowColumns(now, pastMonths, futureMonths)
 
-	// Obtenir saldo actual aproximat
+	// Obtenir saldo actual a partir de la data de tall configurada
 	var saldoInicialTall float64
-	_ = s.pool.QueryRow(ctx, `SELECT COALESCE(saldo_inicial, 0)::float8 FROM fin_configuracio_empresa WHERE id = 1`).Scan(&saldoInicialTall)
+	var dataTallSaldo string
+	_ = s.pool.QueryRow(ctx, `SELECT COALESCE(saldo_inicial, 0)::float8, COALESCE(TO_CHAR(data_tall_saldo, 'YYYY-MM-DD'), '') FROM fin_configuracio_empresa WHERE id = 1`).Scan(&saldoInicialTall, &dataTallSaldo)
 
 	var cobramentsConciliats, pagamentsConciliats float64
-	_ = s.pool.QueryRow(ctx, `SELECT COALESCE(SUM(import_cobrat), 0)::float8 FROM fin_factures_venda WHERE estat_document = 'emesa'`).Scan(&cobramentsConciliats)
-	_ = s.pool.QueryRow(ctx, `
-		SELECT COALESCE((
-			(SELECT COALESCE(SUM(total_pagar), 0)::float8 FROM fin_compres WHERE estat_pagament = 'pagada') +
-			(SELECT COALESCE(SUM(import_total), 0)::float8 FROM fin_despeses WHERE estat_pagament = 'pagada')
-		), 0)
-	`).Scan(&pagamentsConciliats)
+	if dataTallSaldo != "" {
+		_ = s.pool.QueryRow(ctx, `
+			SELECT COALESCE(SUM(import_cobrat), 0)::float8
+			FROM fin_factures_venda
+			WHERE estat_document = 'emesa'
+			  AND COALESCE(data_conciliacio, data_emissio) >= $1::date
+		`, dataTallSaldo).Scan(&cobramentsConciliats)
+		_ = s.pool.QueryRow(ctx, `
+			SELECT COALESCE((
+				(SELECT COALESCE(SUM(total_pagar), 0)::float8 FROM fin_compres WHERE estat_pagament = 'pagada' AND COALESCE(data_conciliacio, data_emissio) >= $1::date) +
+				(SELECT COALESCE(SUM(import_total), 0)::float8 FROM fin_despeses WHERE estat_pagament = 'pagada' AND COALESCE(data_conciliacio, data_devengo) >= $1::date)
+			), 0)
+		`, dataTallSaldo).Scan(&pagamentsConciliats)
+	} else {
+		_ = s.pool.QueryRow(ctx, `SELECT COALESCE(SUM(import_cobrat), 0)::float8 FROM fin_factures_venda WHERE estat_document = 'emesa'`).Scan(&cobramentsConciliats)
+		_ = s.pool.QueryRow(ctx, `
+			SELECT COALESCE((
+				(SELECT COALESCE(SUM(total_pagar), 0)::float8 FROM fin_compres WHERE estat_pagament = 'pagada') +
+				(SELECT COALESCE(SUM(import_total), 0)::float8 FROM fin_despeses WHERE estat_pagament = 'pagada')
+			), 0)
+		`).Scan(&pagamentsConciliats)
+	}
 
 	saldoActual := roundCurrency(saldoInicialTall + cobramentsConciliats - pagamentsConciliats)
 
-	columns := []models.CashflowMonthColumn{}
-
-	// Construir llista de mesos
-	for i := pastMonths; i >= 1; i-- {
-		t := now.AddDate(0, -i, 0)
-		columns = append(columns, models.CashflowMonthColumn{
-			MonthKey: t.Format("2006-01"),
-			Label:    formatMonthShort(t),
-			Tipus:    "past",
-		})
-	}
-	columns = append(columns, models.CashflowMonthColumn{
-		MonthKey: currentMonthKey,
-		Label:    formatMonthShort(now) + " (Actual)",
-		Tipus:    "current",
-	})
-	for i := 1; i <= futureMonths; i++ {
-		t := now.AddDate(0, i, 0)
-		columns = append(columns, models.CashflowMonthColumn{
-			MonthKey: t.Format("2006-01"),
-			Label:    formatMonthShort(t),
-			Tipus:    "future",
-		})
-	}
-
-	// Calcular les xifres de cada mes
-	runningBalance := saldoActual
 	// Calculem la suma mensual aproximada de quotes
 	var totalQuotesRecurrents float64
 	_ = s.pool.QueryRow(ctx, `
@@ -697,56 +726,59 @@ func (s *PostgresStore) GetDynamicCashflowForecast(ctx context.Context, pastMont
 		SELECT COALESCE(SUM(import_total), 0)::float8 FROM fin_despeses WHERE es_recurrent = TRUE
 	`).Scan(&totalDespesesRecurrents)
 
-	for idx := range columns {
-		col := &columns[idx]
-		mKey := col.MonthKey
-
-		col.SaldoInicial = runningBalance
-
-		if col.Tipus == "past" {
-			// Dades reals conciliades
-			_ = s.pool.QueryRow(ctx, `
-				SELECT COALESCE(SUM(import_cobrat), 0)::float8
-				FROM fin_factures_venda
-				WHERE estat_document = 'emesa' AND TO_CHAR(data_emissio, 'YYYY-MM') = $1
-			`, mKey).Scan(&col.QuotesAtletes)
-
-			_ = s.pool.QueryRow(ctx, `
-				SELECT COALESCE(SUM(total_pagar), 0)::float8
-				FROM fin_compres
-				WHERE estat_pagament = 'pagada' AND TO_CHAR(data_emissio, 'YYYY-MM') = $1
-			`, mKey).Scan(&col.Compres)
-
-			_ = s.pool.QueryRow(ctx, `
-				SELECT COALESCE(SUM(import_total), 0)::float8
-				FROM fin_despeses
-				WHERE estat_pagament = 'pagada' AND TO_CHAR(data_devengo, 'YYYY-MM') = $1
-			`, mKey).Scan(&col.Despeses)
-		} else {
-			// Mes actual o futur
-			col.QuotesAtletes = roundCurrency(totalQuotesRecurrents)
-
-			// Fites de campus / vendes a terminis
-			_ = s.pool.QueryRow(ctx, `
-				SELECT COALESCE(SUM(f.base_imposable * (1 + f.iva_percentatge / 100.0)), 0)::float8
-				FROM fin_plans_camp_fites f
-				WHERE TO_CHAR(f.data_prevista, 'YYYY-MM') = $1
-			`, mKey).Scan(&col.VendesFites)
-
-			// Compres pendents amb venciment aquest mes
-			_ = s.pool.QueryRow(ctx, `
-				SELECT COALESCE(SUM(total_pagar), 0)::float8
-				FROM fin_compres
-				WHERE estat_pagament = 'pendent' AND TO_CHAR(data_venciment, 'YYYY-MM') = $1
-			`, mKey).Scan(&col.Compres)
-
-			col.Despeses = roundCurrency(totalDespesesRecurrents)
+	// Consultes agrupades en bloc per evitar N+1 per mes
+	var pastVendes, pastCompres, pastDespeses map[string]float64
+	if pastMonths > 0 {
+		var err error
+		pastVendes, err = s.queryMonthlySums(ctx, `
+			SELECT TO_CHAR(data_emissio, 'YYYY-MM') AS ym, COALESCE(SUM(import_cobrat), 0)::float8
+			FROM fin_factures_venda
+			WHERE estat_document = 'emesa' AND data_emissio >= $1::date AND data_emissio < $2::date
+			GROUP BY ym
+		`, pastStart, currentStart)
+		if err != nil {
+			return nil, err
 		}
-
-		col.Net = roundCurrency((col.QuotesAtletes + col.VendesFites) - (col.Compres + col.Despeses))
-		col.SaldoFinal = roundCurrency(col.SaldoInicial + col.Net)
-		runningBalance = col.SaldoFinal
+		pastCompres, err = s.queryMonthlySums(ctx, `
+			SELECT TO_CHAR(data_emissio, 'YYYY-MM') AS ym, COALESCE(SUM(total_pagar), 0)::float8
+			FROM fin_compres
+			WHERE estat_pagament = 'pagada' AND data_emissio >= $1::date AND data_emissio < $2::date
+			GROUP BY ym
+		`, pastStart, currentStart)
+		if err != nil {
+			return nil, err
+		}
+		pastDespeses, err = s.queryMonthlySums(ctx, `
+			SELECT TO_CHAR(data_devengo, 'YYYY-MM') AS ym, COALESCE(SUM(import_total), 0)::float8
+			FROM fin_despeses
+			WHERE estat_pagament = 'pagada' AND data_devengo >= $1::date AND data_devengo < $2::date
+			GROUP BY ym
+		`, pastStart, currentStart)
+		if err != nil {
+			return nil, err
+		}
 	}
+
+	futureFites, err := s.queryMonthlySums(ctx, `
+		SELECT TO_CHAR(f.data_prevista, 'YYYY-MM') AS ym, COALESCE(SUM(f.base_imposable * (1 + f.iva_percentatge / 100.0)), 0)::float8
+		FROM fin_plans_camp_fites f
+		WHERE f.data_prevista >= $1::date AND f.data_prevista < $2::date
+		GROUP BY ym
+	`, currentStart, futureEnd)
+	if err != nil {
+		return nil, err
+	}
+	futureCompres, err := s.queryMonthlySums(ctx, `
+		SELECT TO_CHAR(data_venciment, 'YYYY-MM') AS ym, COALESCE(SUM(total_pagar), 0)::float8
+		FROM fin_compres
+		WHERE estat_pagament = 'pendent' AND data_venciment >= $1::date AND data_venciment < $2::date
+		GROUP BY ym
+	`, currentStart, futureEnd)
+	if err != nil {
+		return nil, err
+	}
+
+	populateCashflowColumns(columns, saldoActual, totalQuotesRecurrents, totalDespesesRecurrents, pastVendes, pastCompres, pastDespeses, futureFites, futureCompres)
 
 	return &models.DynamicCashflowForecast{
 		PastMonths:   pastMonths,
@@ -757,6 +789,92 @@ func (s *PostgresStore) GetDynamicCashflowForecast(ctx context.Context, pastMont
 }
 
 // Helpers
+func monthRangeBounds(ym string) (string, string, error) {
+	t, err := time.Parse("2006-01", strings.TrimSpace(ym))
+	if err != nil {
+		return "", "", fmt.Errorf("mes invàlid (format esperat YYYY-MM): %w", err)
+	}
+	return t.Format("2006-01-02"), t.AddDate(0, 1, 0).Format("2006-01-02"), nil
+}
+
+func buildCashflowColumns(now time.Time, pastMonths, futureMonths int) (cols []models.CashflowMonthColumn, pastStart, currentStart, futureEnd string) {
+	firstOfMonth := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location())
+	cols = make([]models.CashflowMonthColumn, 0, pastMonths+1+futureMonths)
+
+	for i := pastMonths; i >= 1; i-- {
+		t := firstOfMonth.AddDate(0, -i, 0)
+		cols = append(cols, models.CashflowMonthColumn{
+			MonthKey: t.Format("2006-01"),
+			Label:    formatMonthShort(t),
+			Tipus:    "past",
+		})
+	}
+	cols = append(cols, models.CashflowMonthColumn{
+		MonthKey: firstOfMonth.Format("2006-01"),
+		Label:    formatMonthShort(firstOfMonth) + " (Actual)",
+		Tipus:    "current",
+	})
+	for i := 1; i <= futureMonths; i++ {
+		t := firstOfMonth.AddDate(0, i, 0)
+		cols = append(cols, models.CashflowMonthColumn{
+			MonthKey: t.Format("2006-01"),
+			Label:    formatMonthShort(t),
+			Tipus:    "future",
+		})
+	}
+
+	pastStart = firstOfMonth.AddDate(0, -pastMonths, 0).Format("2006-01-02")
+	currentStart = firstOfMonth.Format("2006-01-02")
+	futureEnd = firstOfMonth.AddDate(0, futureMonths+1, 0).Format("2006-01-02")
+	return cols, pastStart, currentStart, futureEnd
+}
+
+func populateCashflowColumns(
+	columns []models.CashflowMonthColumn,
+	saldoActual, totalQuotesRecurrents, totalDespesesRecurrents float64,
+	pastVendes, pastCompres, pastDespeses, futureFites, futureCompres map[string]float64,
+) {
+	runningBalance := saldoActual
+	for idx := range columns {
+		col := &columns[idx]
+		mKey := col.MonthKey
+		col.SaldoInicial = runningBalance
+
+		if col.Tipus == "past" {
+			col.QuotesAtletes = pastVendes[mKey]
+			col.Compres = pastCompres[mKey]
+			col.Despeses = pastDespeses[mKey]
+		} else {
+			col.QuotesAtletes = roundCurrency(totalQuotesRecurrents)
+			col.VendesFites = futureFites[mKey]
+			col.Compres = futureCompres[mKey]
+			col.Despeses = roundCurrency(totalDespesesRecurrents)
+		}
+
+		col.Net = roundCurrency((col.QuotesAtletes + col.VendesFites) - (col.Compres + col.Despeses))
+		col.SaldoFinal = roundCurrency(col.SaldoInicial + col.Net)
+		runningBalance = col.SaldoFinal
+	}
+}
+
+func (s *PostgresStore) queryMonthlySums(ctx context.Context, query string, startDate, endDate string) (map[string]float64, error) {
+	rows, err := s.pool.Query(ctx, query, startDate, endDate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	sums := map[string]float64{}
+	for rows.Next() {
+		var ym string
+		var total float64
+		if err := rows.Scan(&ym, &total); err != nil {
+			return nil, err
+		}
+		sums[ym] = total
+	}
+	return sums, rows.Err()
+}
 func formatMonthCatalan(ym string) string {
 	parts := strings.Split(ym, "-")
 	if len(parts) != 2 {

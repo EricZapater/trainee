@@ -10,10 +10,10 @@ import (
 )
 
 type StatisticsHandler struct {
-	Store store.Store
+	Store store.SystemStore
 }
 
-func NewStatisticsHandler(s store.Store) *StatisticsHandler {
+func NewStatisticsHandler(s store.SystemStore) *StatisticsHandler {
 	return &StatisticsHandler{Store: s}
 }
 
@@ -31,7 +31,7 @@ func (h *StatisticsHandler) GetDashboard(c *gin.Context) {
 
 	data, err := h.Store.GetStatisticsDashboard(c.Request.Context(), months)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "error calculant estadístiques: " + err.Error()})
+		respondInternalError(c, "error calculant estadístiques", err)
 		return
 	}
 	c.JSON(http.StatusOK, data)

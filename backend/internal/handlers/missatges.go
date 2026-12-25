@@ -21,6 +21,7 @@ type MissatgesHandler struct {
 	Mailer      mailer.Mailer
 	Push        *webpush.Service
 	FrontendURL string
+	WorkerPool  AsyncRunner
 }
 
 func NewMissatgesHandler(s store.Store, m mailer.Mailer, p *webpush.Service, frontendURL string) *MissatgesHandler {
@@ -30,6 +31,14 @@ func NewMissatgesHandler(s store.Store, m mailer.Mailer, p *webpush.Service, fro
 		Push:        p,
 		FrontendURL: strings.TrimSuffix(strings.TrimSpace(frontendURL), "/"),
 	}
+}
+
+func (h *MissatgesHandler) SetWorkerPool(p AsyncRunner) {
+	h.WorkerPool = p
+}
+
+func (h *MissatgesHandler) runAsync(name string, fn func()) {
+	submitAsync(h.WorkerPool, name, fn)
 }
 
 func truncateRunes(s string, max int) string {
@@ -59,7 +68,7 @@ func (h *MissatgesHandler) SendAndNotifyMessage(
 		actionURL = h.FrontendURL + relURL
 	}
 
-	go func() {
+	h.runAsync("missatges.send_notify", func() {
 		bgCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
 
@@ -100,7 +109,7 @@ func (h *MissatgesHandler) SendAndNotifyMessage(
 				Tag:   "msg-" + msg.ConversaID,
 			})
 		}
-	}()
+	})
 
 	return msg, nil
 }
@@ -156,7 +165,8 @@ func (h *MissatgesHandler) NotifyAcademiaLessonCompleted(ctx context.Context, ll
 		return
 	}
 
-	go func(lessonID, uid string) {
+	lessonID, uid := llicoID, athleteUserID
+	h.runAsync("missatges.academia_notify", func() {
 		bgCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
 
@@ -261,7 +271,7 @@ func (h *MissatgesHandler) NotifyAcademiaLessonCompleted(ctx context.Context, ll
 			return
 		}
 		log.Printf("[ACADEMIA NOTIFY] Notificació enviada a l'entrenador %s (%s) per l'atleta %s a la lliçó %s", coach.ID, coach.Email, uid, lessonID)
-	}(llicoID, athleteUserID)
+	})
 }
 
 func (h *MissatgesHandler) NotifyOnboardingMilestone(ctx context.Context, athleteUserID, milestone string) {
@@ -269,7 +279,8 @@ func (h *MissatgesHandler) NotifyOnboardingMilestone(ctx context.Context, athlet
 		return
 	}
 
-	go func(uid, step string) {
+	uid, step := athleteUserID, milestone
+	h.runAsync("missatges.onboarding_notify", func() {
 		bgCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
 
@@ -338,7 +349,7 @@ func (h *MissatgesHandler) NotifyOnboardingMilestone(ctx context.Context, athlet
 			return
 		}
 		log.Printf("[ONBOARDING NOTIFY] Fita '%s' notificada a l'entrenador %s per l'atleta %s", step, coach.ID, uid)
-	}(athleteUserID, milestone)
+	})
 }
 
 func (h *MissatgesHandler) SearchUsers(c *gin.Context) {

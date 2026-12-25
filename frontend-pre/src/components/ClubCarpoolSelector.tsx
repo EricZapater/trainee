@@ -1,4 +1,5 @@
 import React from 'react'
+import { useTranslation } from 'react-i18next'
 import { Car, UserCheck, Clock, MapPin } from 'lucide-react'
 
 interface ClubCarpoolOption {
@@ -32,7 +33,7 @@ interface ClubCarpoolSelectorProps {
 export const ClubCarpoolSelector: React.FC<ClubCarpoolSelectorProps> = ({
   cotxes,
   myInscripcioId,
-  eventLabel = 'sortida',
+  eventLabel,
   transportTipus,
   onChangeTransportTipus,
   cotxeOrigen,
@@ -46,6 +47,8 @@ export const ClubCarpoolSelector: React.FC<ClubCarpoolSelectorProps> = ({
   cotxeInscripcioId,
   onChangeCotxeInscripcioId
 }) => {
+  const { t } = useTranslation()
+  const resolvedEventLabel = eventLabel ?? t('clubCarpoolSelector.defaultEventLabel')
   const buscoMode = transportTipus === 'passatger' || transportTipus === 'pendent_cotxe'
   const otherCars = cotxes.filter(c => c.inscripcio_id !== myInscripcioId)
 
@@ -62,7 +65,7 @@ export const ClubCarpoolSelector: React.FC<ClubCarpoolSelectorProps> = ({
 
   return (
     <div className="space-y-2.5">
-      <label className="block text-xs font-extrabold text-text-secondary">Vols compartir cotxe?</label>
+      <label className="block text-xs font-extrabold text-text-secondary">{t('clubCarpoolSelector.question')}</label>
 
       <div className="grid grid-cols-3 gap-1.5 text-[11px] font-extrabold">
         <button
@@ -75,7 +78,7 @@ export const ClubCarpoolSelector: React.FC<ClubCarpoolSelectorProps> = ({
           }`}
         >
           <UserCheck className="w-3.5 h-3.5 shrink-0" />
-          <span>Pel meu compte</span>
+          <span>{t('clubCarpoolSelector.modeOwn')}</span>
         </button>
 
         <button
@@ -88,7 +91,7 @@ export const ClubCarpoolSelector: React.FC<ClubCarpoolSelectorProps> = ({
           }`}
         >
           <Car className="w-3.5 h-3.5 shrink-0" />
-          <span>Poso cotxe</span>
+          <span>{t('clubCarpoolSelector.modeOffer')}</span>
         </button>
 
         <button
@@ -101,7 +104,7 @@ export const ClubCarpoolSelector: React.FC<ClubCarpoolSelectorProps> = ({
           }`}
         >
           <Clock className="w-3.5 h-3.5 shrink-0" />
-          <span>Busco plaça</span>
+          <span>{t('clubCarpoolSelector.modeSeek')}</span>
         </button>
       </div>
 
@@ -110,7 +113,7 @@ export const ClubCarpoolSelector: React.FC<ClubCarpoolSelectorProps> = ({
         <div className="p-3.5 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-2.5 text-xs">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <div className="sm:col-span-2">
-              <label className="block text-[11px] font-bold text-emerald-950 mb-1">D'on surts? *</label>
+              <label className="block text-[11px] font-bold text-emerald-950 mb-1">{t('clubCarpoolSelector.originLabel')}</label>
               <div className="relative">
                 <MapPin className="w-3.5 h-3.5 text-emerald-600 absolute left-2.5 top-1/2 -translate-y-1/2" />
                 <input
@@ -118,13 +121,13 @@ export const ClubCarpoolSelector: React.FC<ClubCarpoolSelectorProps> = ({
                   required
                   value={cotxeOrigen}
                   onChange={e => onChangeCotxeOrigen(e.target.value)}
-                  placeholder="Ex: Girona (Decathlon)"
+                  placeholder={t('clubCarpoolSelector.originPlaceholder')}
                   className="w-full bg-white border border-emerald-300 rounded-xl pl-8 pr-3 py-1.5 font-semibold text-slate-900"
                 />
               </div>
             </div>
             <div>
-              <label className="block text-[11px] font-bold text-emerald-950 mb-1">Places lliures</label>
+              <label className="block text-[11px] font-bold text-emerald-950 mb-1">{t('clubCarpoolSelector.seatsLabel')}</label>
               <select
                 value={cotxePlacesTotals}
                 onChange={e => onChangeCotxePlacesTotals(Number(e.target.value))}
@@ -132,7 +135,7 @@ export const ClubCarpoolSelector: React.FC<ClubCarpoolSelectorProps> = ({
               >
                 {[1, 2, 3, 4, 5, 6].map(n => (
                   <option key={n} value={n}>
-                    {n} {n === 1 ? 'plaça' : 'places'}
+                    {n} {n === 1 ? t('clubCarpoolSelector.seatOne') : t('clubCarpoolSelector.seatMany')}
                   </option>
                 ))}
               </select>
@@ -141,22 +144,22 @@ export const ClubCarpoolSelector: React.FC<ClubCarpoolSelectorProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <div>
-              <label className="block text-[11px] font-bold text-emerald-950 mb-1">Hora sortida (opcional)</label>
+              <label className="block text-[11px] font-bold text-emerald-950 mb-1">{t('clubCarpoolSelector.departureTimeLabel')}</label>
               <input
                 type="text"
                 value={cotxeHora}
                 onChange={e => onChangeCotxeHora(e.target.value)}
-                placeholder="Ex: 07:15h"
+                placeholder={t('clubCarpoolSelector.departureTimePlaceholder')}
                 className="w-full bg-white border border-emerald-300 rounded-xl px-2.5 py-1.5 text-slate-900"
               />
             </div>
             <div className="sm:col-span-2">
-              <label className="block text-[11px] font-bold text-emerald-950 mb-1">Nota opcional</label>
+              <label className="block text-[11px] font-bold text-emerald-950 mb-1">{t('clubCarpoolSelector.noteLabel')}</label>
               <input
                 type="text"
                 value={cotxeNotes}
                 onChange={e => onChangeCotxeNotes(e.target.value)}
-                placeholder="Ex: Porto portabicis / punt exacte..."
+                placeholder={t('clubCarpoolSelector.offerNotePlaceholder')}
                 className="w-full bg-white border border-emerald-300 rounded-xl px-2.5 py-1.5 text-slate-900"
               />
             </div>
@@ -168,12 +171,12 @@ export const ClubCarpoolSelector: React.FC<ClubCarpoolSelectorProps> = ({
       {buscoMode && (
         <div className="p-3.5 rounded-2xl bg-indigo-50/70 border border-indigo-200 space-y-2.5 text-xs">
           <p className="text-[11px] font-bold text-indigo-950">
-            Cotxes oferts a la {eventLabel} (o indica des d’on busques cotxe perquè algú t’hi pugui encabir):
+            {t('clubCarpoolSelector.availableCarsIntro', { event: resolvedEventLabel })}
           </p>
 
           {otherCars.length === 0 ? (
             <p className="text-[11px] text-indigo-700 italic">
-              Encara no hi ha cap cotxe ofert. Indica des d’on busques cotxe i quedaràs visible per a futurs conductors!
+              {t('clubCarpoolSelector.noCarsYet')}
             </p>
           ) : (
             <div className="space-y-1.5">
@@ -205,11 +208,11 @@ export const ClubCarpoolSelector: React.FC<ClubCarpoolSelectorProps> = ({
                       />
                       <div className="min-w-0">
                         <p className="font-extrabold text-slate-900 truncate">
-                          🚗 Cotxe de {car.nom_curt} · {car.cotxe_origen}
+                          {t('clubCarpoolSelector.carTitle', { name: car.nom_curt, origin: car.cotxe_origen })}
                         </p>
                         {(car.cotxe_hora || car.cotxe_notes) && (
                           <p className="text-[11px] text-slate-500 truncate">
-                            {[car.cotxe_hora ? `Surt ${car.cotxe_hora}` : '', car.cotxe_notes]
+                            {[car.cotxe_hora ? t('clubCarpoolSelector.departsAt', { time: car.cotxe_hora }) : '', car.cotxe_notes]
                               .filter(Boolean)
                               .join(' · ')}
                           </p>
@@ -221,7 +224,9 @@ export const ClubCarpoolSelector: React.FC<ClubCarpoolSelectorProps> = ({
                         disabled ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-800'
                       }`}
                     >
-                      {disabled ? 'Complet' : `${car.places_lliures}/${car.cotxe_places_totals} lliures`}
+                      {disabled
+                        ? t('clubCarpoolSelector.full')
+                        : t('clubCarpoolSelector.freeSeats', { free: car.places_lliures, total: car.cotxe_places_totals })}
                     </span>
                   </label>
                 )
@@ -248,9 +253,9 @@ export const ClubCarpoolSelector: React.FC<ClubCarpoolSelectorProps> = ({
                 className="accent-amber-600 shrink-0"
               />
               <div>
-                <span className="font-extrabold text-amber-950 block">🔍 Busco cotxe des de... (pendent d'assignar)</span>
+                <span className="font-extrabold text-amber-950 block">{t('clubCarpoolSelector.pendingTitle')}</span>
                 <span className="text-[11px] text-amber-800">
-                  Indica el teu punt de sortida perquè conductors i organització et vegin a la bossa de transport.
+                  {t('clubCarpoolSelector.pendingDesc')}
                 </span>
               </div>
             </label>
@@ -259,7 +264,7 @@ export const ClubCarpoolSelector: React.FC<ClubCarpoolSelectorProps> = ({
               <div className="px-3 pb-3 pt-1 grid grid-cols-1 sm:grid-cols-2 gap-2 border-t border-amber-200/70">
                 <div>
                   <label className="block text-[11px] font-bold text-amber-950 mb-1">
-                    Des d'on busques cotxe? *
+                    {t('clubCarpoolSelector.pendingOriginLabel')}
                   </label>
                   <div className="relative">
                     <MapPin className="w-3.5 h-3.5 text-amber-700 absolute left-2.5 top-1/2 -translate-y-1/2" />
@@ -268,18 +273,18 @@ export const ClubCarpoolSelector: React.FC<ClubCarpoolSelectorProps> = ({
                       required
                       value={cotxeOrigen}
                       onChange={e => onChangeCotxeOrigen(e.target.value)}
-                      placeholder="Ex: Girona, Olot, Vic..."
+                      placeholder={t('clubCarpoolSelector.pendingOriginPlaceholder')}
                       className="w-full bg-white border border-amber-300 rounded-xl pl-8 pr-3 py-1.5 font-semibold text-slate-900"
                     />
                   </div>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-amber-950 mb-1">Nota opcional</label>
+                  <label className="block text-[11px] font-bold text-amber-950 mb-1">{t('clubCarpoolSelector.noteLabel')}</label>
                   <input
                     type="text"
                     value={cotxeNotes}
                     onChange={e => onChangeCotxeNotes(e.target.value)}
-                    placeholder="Ex: Surto a partir de les 6:30h..."
+                    placeholder={t('clubCarpoolSelector.pendingNotePlaceholder')}
                     className="w-full bg-white border border-amber-300 rounded-xl px-2.5 py-1.5 text-slate-900"
                   />
                 </div>

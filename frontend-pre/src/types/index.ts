@@ -189,7 +189,7 @@ export interface EsdevenimentEquip {
     es_privada?: boolean
     privacitat?: string
   }[]
-  participants?: any[]
+  participants?: NonNullable<EsdevenimentEquip['atletes']>
 }
 
 export interface UserStatusHistory {

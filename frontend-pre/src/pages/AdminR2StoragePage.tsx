@@ -1,5 +1,7 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useCallback } from 'react'
 import { Navigate } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
+import { useDialog } from '../context/DialogContext'
 import {
   HardDrive,
   RefreshCw,
@@ -14,6 +16,8 @@ import {
 } from 'lucide-react'
 import { getR2StorageStats, deleteR2StorageObject, type R2StorageStats } from '../api/admin'
 import { useAuth } from '../context/AuthContext'
+import { getDateLocale } from '../i18n'
+import { getApiErrorMessage } from '../utils/errors'
 
 function formatBytes(bytes: number): string {
   if (!bytes || bytes <= 0) return '0 B'
@@ -28,7 +32,10 @@ function formatBytes(bytes: number): string {
 }
 
 export const AdminR2StoragePage: React.FC = () => {
+  const { t, i18n } = useTranslation()
+  const { confirm, alert: showAlert } = useDialog()
   const { isAdmin } = useAuth()
+  const dateLocale = getDateLocale(i18n.language)
 
   const [stats, setStats] = useState<R2StorageStats | null>(null)
   const [loading, setLoading] = useState(true)
@@ -36,41 +43,44 @@ export const AdminR2StoragePage: React.FC = () => {
   const [errorMsg, setErrorMsg] = useState('')
   const [deletingKey, setDeletingKey] = useState<string | null>(null)
 
-  const loadStats = async (forceRefresh = false) => {
+  const loadStats = useCallback(async (forceRefresh = false) => {
     if (forceRefresh) setRefreshing(true)
     else setLoading(true)
     setErrorMsg('')
     try {
       const data = await getR2StorageStats(forceRefresh)
       setStats(data)
-    } catch (err: any) {
-      setErrorMsg(err.response?.data?.error || 'Error consultant l’emmagatzematge.')
+    } catch (err: unknown) {
+      setErrorMsg(getApiErrorMessage(err, t('adminStorage.loadError')))
     } finally {
       setLoading(false)
       setRefreshing(false)
     }
-  }
+  }, [t])
 
   useEffect(() => {
-    if (isAdmin) void loadStats(false)
-  }, [isAdmin])
+    if (!isAdmin) return
+    let cancelled = false
+    void Promise.resolve().then(() => {
+      if (!cancelled) return loadStats(false)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [isAdmin, loadStats])
 
   if (!isAdmin) return <Navigate to="/" replace />
 
   const handleDeleteObject = async (key: string) => {
-    if (
-      !window.confirm(
-        `ATENCIÓ: Aquesta acció esborrarà físicament el fitxer "${key}" de forma permanent. Si pertany a alguna lliçó o àlbum en ús deixarà de carregar-se. Segur?`
-      )
-    ) {
+    if (!(await confirm({ message: t('adminStorage.deleteConfirm', { key }), variant: 'danger' }))) {
       return
     }
     setDeletingKey(key)
     try {
       await deleteR2StorageObject(key)
       await loadStats(true)
-    } catch (err: any) {
-      alert(err.response?.data?.error || 'Error esborrant el fitxer.')
+    } catch (err: unknown) {
+      await showAlert(getApiErrorMessage(err, t('adminStorage.deleteError')))
     } finally {
       setDeletingKey(null)
     }
@@ -88,7 +98,7 @@ export const AdminR2StoragePage: React.FC = () => {
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-purple-50 text-purple-800 border border-purple-200 text-[11px] font-black uppercase tracking-wider">
-              <HardDrive className="w-3.5 h-3.5" /> Monitor Emmagatzematge
+              <HardDrive className="w-3.5 h-3.5" /> {t('adminStorage.badge')}
             </span>
             {stats && (
               <span
@@ -99,15 +109,17 @@ export const AdminR2StoragePage: React.FC = () => {
                 }`}
               >
                 {stats.use_r2 ? <Cloud className="w-3.5 h-3.5" /> : <Server className="w-3.5 h-3.5" />}
-                {stats.use_r2 ? `Emmagatzematge al Núvol · ${stats.bucket_name}` : 'Emmagatzematge Local (./uploads)'}
+                {stats.use_r2
+                  ? t('adminStorage.cloudStorage', { bucket: stats.bucket_name })
+                  : t('adminStorage.localStorage')}
               </span>
             )}
           </div>
           <h1 className="text-xl sm:text-2xl font-black text-text-primary">
-            Consum d’Espai d’Emmagatzematge
+            {t('adminStorage.title')}
           </h1>
           <p className="text-xs sm:text-sm text-text-secondary">
-            Control de quota respecte als 10 GB inclosos, desglossament per mòdul i fitxers més pesats.
+            {t('adminStorage.subtitle')}
           </p>
         </div>
 
@@ -119,12 +131,12 @@ export const AdminR2StoragePage: React.FC = () => {
             className="btn-primary px-4 py-2.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-2 shadow-sm disabled:opacity-50"
           >
             <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
-            <span>{refreshing ? 'Recalculant...' : 'Actualitzar ara'}</span>
+            <span>{refreshing ? t('adminStorage.recalculating') : t('adminStorage.refreshNow')}</span>
           </button>
           {stats?.cached_at && (
             <span className="text-[11px] text-text-muted">
-              {stats.from_cache ? 'Caché (màx 5 min)' : 'Actualitzat en viu'} ·{' '}
-              {new Date(stats.cached_at).toLocaleTimeString('ca-ES', {
+              {stats.from_cache ? t('adminStorage.cachedLabel') : t('adminStorage.liveUpdated')} ·{' '}
+              {new Date(stats.cached_at).toLocaleTimeString(dateLocale, {
                 hour: '2-digit',
                 minute: '2-digit',
                 second: '2-digit'
@@ -137,7 +149,7 @@ export const AdminR2StoragePage: React.FC = () => {
       {loading ? (
         <div className="glass-card p-12 flex flex-col items-center justify-center gap-3 text-text-muted">
           <Loader2 className="w-8 h-8 animate-spin text-purple-600" />
-          <p className="text-xs sm:text-sm font-semibold">Escanejant fitxers emmagatzemats...</p>
+          <p className="text-xs sm:text-sm font-semibold">{t('adminStorage.loading')}</p>
         </div>
       ) : errorMsg ? (
         <div className="glass-card p-6 border-rose-200 bg-rose-50 text-rose-700 text-sm font-bold flex items-center gap-2">
@@ -150,19 +162,19 @@ export const AdminR2StoragePage: React.FC = () => {
           <div className="glass-card p-5 sm:p-7 space-y-5">
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
               <div className="p-4 rounded-2xl bg-slate-50 border border-border">
-                <p className="text-xs font-bold text-text-muted">Espai Ocupat</p>
+                <p className="text-xs font-bold text-text-muted">{t('adminStorage.usedSpace')}</p>
                 <p className="text-2xl font-black text-text-primary mt-1">{formatBytes(stats.total_bytes)}</p>
               </div>
               <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200">
-                <p className="text-xs font-bold text-emerald-800">Disponible (Tier Gratuït 10 GB)</p>
+                <p className="text-xs font-bold text-emerald-800">{t('adminStorage.availableFreeTier')}</p>
                 <p className="text-2xl font-black text-emerald-900 mt-1">{formatBytes(remainingBytes)}</p>
               </div>
               <div className="p-4 rounded-2xl bg-indigo-50 border border-indigo-200">
-                <p className="text-xs font-bold text-indigo-800">Total Fitxers</p>
+                <p className="text-xs font-bold text-indigo-800">{t('adminStorage.totalFiles')}</p>
                 <p className="text-2xl font-black text-indigo-950 mt-1">{stats.total_files}</p>
               </div>
               <div className="p-4 rounded-2xl bg-purple-50 border border-purple-200">
-                <p className="text-xs font-bold text-purple-800">% Ocupació vs 10 GB</p>
+                <p className="text-xs font-bold text-purple-800">{t('adminStorage.occupancyPct')}</p>
                 <p className="text-2xl font-black text-purple-950 mt-1">{stats.usage_percent.toFixed(2)}%</p>
               </div>
             </div>
@@ -170,7 +182,7 @@ export const AdminR2StoragePage: React.FC = () => {
             <div className="space-y-2">
               <div className="flex items-center justify-between text-xs font-extrabold">
                 <span className="text-text-secondary">
-                  Ús d’emmagatzematge ({formatBytes(stats.total_bytes)} / 10 GB)
+                  {t('adminStorage.usageProgress', { used: formatBytes(stats.total_bytes) })}
                 </span>
                 <span className={pct >= 85 ? 'text-rose-600' : pct >= 65 ? 'text-amber-700' : 'text-emerald-700'}>
                   {stats.usage_percent.toFixed(2)}%
@@ -189,11 +201,11 @@ export const AdminR2StoragePage: React.FC = () => {
           <div className="glass-card p-5 sm:p-6 space-y-4">
             <h2 className="text-sm sm:text-base font-black text-text-primary flex items-center gap-2">
               <FolderOpen className="w-5 h-5 text-brand-500" />
-              Desglossament per Mòdul / Carpeta
+              {t('adminStorage.folderBreakdownTitle')}
             </h2>
 
             {stats.folders.length === 0 ? (
-              <p className="text-xs text-text-muted italic">El bucket és completament buit.</p>
+              <p className="text-xs text-text-muted italic">{t('adminStorage.bucketEmpty')}</p>
             ) : (
               <div className="space-y-3">
                 {stats.folders.map(f => (
@@ -201,7 +213,9 @@ export const AdminR2StoragePage: React.FC = () => {
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                       <span className="font-extrabold text-text-primary">
                         {f.label}{' '}
-                        <span className="text-text-muted font-mono font-normal">({f.prefix}/ · {f.files_count} fitxers)</span>
+                        <span className="text-text-muted font-mono font-normal">
+                          ({f.prefix}/ · {t('adminStorage.filesCount', { count: f.files_count })})
+                        </span>
                       </span>
                       <span className="font-black text-text-primary">
                         {formatBytes(f.total_bytes)}{' '}
@@ -225,23 +239,23 @@ export const AdminR2StoragePage: React.FC = () => {
             <div className="px-5 py-4 border-b border-border flex items-center justify-between">
               <h2 className="text-sm sm:text-base font-black text-text-primary flex items-center gap-2">
                 <FileIcon className="w-5 h-5 text-indigo-600" />
-                Top 15 Fitxers més pesats
+                {t('adminStorage.topFilesTitle')}
               </h2>
-              <span className="text-xs font-bold text-text-muted">Ordenats de més a menys MB</span>
+              <span className="text-xs font-bold text-text-muted">{t('adminStorage.sortedDesc')}</span>
             </div>
 
             {stats.top_files.length === 0 ? (
-              <p className="p-6 text-xs text-text-muted text-center">Cap fitxer per mostrar.</p>
+              <p className="p-6 text-xs text-text-muted text-center">{t('adminStorage.noFiles')}</p>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead className="bg-slate-50 border-b border-border text-text-secondary font-black uppercase text-[11px]">
                     <tr>
-                      <th className="px-4 py-3">Carpeta</th>
-                      <th className="px-4 py-3">Clau / Ruta del fitxer</th>
-                      <th className="px-4 py-3">Mida</th>
-                      <th className="px-4 py-3">Última modificació</th>
-                      <th className="px-4 py-3 text-right">Accions</th>
+                      <th className="px-4 py-3">{t('adminStorage.colFolder')}</th>
+                      <th className="px-4 py-3">{t('adminStorage.colKeyPath')}</th>
+                      <th className="px-4 py-3">{t('adminStorage.colSize')}</th>
+                      <th className="px-4 py-3">{t('adminStorage.colLastModified')}</th>
+                      <th className="px-4 py-3 text-right">{t('adminStorage.colActions')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
@@ -260,7 +274,7 @@ export const AdminR2StoragePage: React.FC = () => {
                         </td>
                         <td className="px-4 py-3 text-text-muted whitespace-nowrap">
                           {file.last_modified
-                            ? new Date(file.last_modified).toLocaleDateString('ca-ES', {
+                            ? new Date(file.last_modified).toLocaleDateString(dateLocale, {
                                 day: '2-digit',
                                 month: '2-digit',
                                 year: 'numeric',
@@ -277,7 +291,7 @@ export const AdminR2StoragePage: React.FC = () => {
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="p-1.5 rounded-lg border border-border hover:bg-bg-hover text-text-secondary"
-                                title="Obrir fitxer"
+                                title={t('adminStorage.openFileTitle')}
                               >
                                 <ExternalLink className="w-3.5 h-3.5" />
                               </a>
@@ -287,7 +301,7 @@ export const AdminR2StoragePage: React.FC = () => {
                               disabled={deletingKey === file.key}
                               onClick={() => handleDeleteObject(file.key)}
                               className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200"
-                              title="Eliminar fitxer"
+                              title={t('adminStorage.deleteFileTitle')}
                             >
                               {deletingKey === file.key ? (
                                 <Loader2 className="w-3.5 h-3.5 animate-spin" />

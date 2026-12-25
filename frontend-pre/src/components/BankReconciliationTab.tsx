@@ -1,4 +1,7 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react'
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
+import { useTranslation } from 'react-i18next'
+import { getDateLocale } from '../i18n'
+import { getApiErrorMessage } from '../utils/errors'
 import { RowActionsMenu, type RowActionItem } from './RowActionsMenu'
 import {
   Upload,
@@ -61,9 +64,6 @@ interface BankReconciliationTabProps {
   onRefreshMasters: () => Promise<void> | void
 }
 
-const fmtEur = (n: number) =>
-  new Intl.NumberFormat('ca-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(n) || 0) + ' €'
-
 function guessCleanPersonName(observacions: string): { nom: string; cognoms: string } {
   const noise = new Set([
     'tc', 'camp', 'training', 'zegama', 'chamonix', 'kenia', 'pirineus',
@@ -73,8 +73,8 @@ function guessCleanPersonName(observacions: string): { nom: string; cognoms: str
   const tokens = (observacions || '')
     .replace(/[^a-zA-ZÀ-ÿ\s'-]/g, ' ')
     .split(/\s+/)
-    .map(t => t.trim())
-    .filter(t => t.length >= 2 && !noise.has(t.toLowerCase()))
+    .map(tok => tok.trim())
+    .filter(tok => tok.length >= 2 && !noise.has(tok.toLowerCase()))
 
   if (tokens.length === 0) return { nom: '', cognoms: '' }
   const cap = (w: string) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()
@@ -95,6 +95,10 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
   onNotify,
   onRefreshMasters
 }) => {
+  const { t, i18n } = useTranslation()
+  const dateLocale = getDateLocale(i18n.language)
+  const fmtEur = (n: number) =>
+    new Intl.NumberFormat(dateLocale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(n) || 0) + ' €'
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const [data, setData] = useState<FinConciliacioListResponse | null>(null)
   const [loading, setLoading] = useState(false)
@@ -179,7 +183,7 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
   const [patroAlies, setPatroAlies] = useState('')
   const [conciliacioNotes, setConciliacioNotes] = useState('')
 
-  const loadAll = async (silent = false) => {
+  const loadAll = useCallback(async (silent = false) => {
     try {
       if (!silent) setLoading(true)
       const [movRes, aliesRes] = await Promise.all([
@@ -188,16 +192,22 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
       ])
       setData(movRes)
       setAliesList(aliesRes || [])
-    } catch (err: any) {
-      onNotify('error', err.response?.data?.error || 'Error carregant els moviments bancaris')
+    } catch (err: unknown) {
+      onNotify('error', getApiErrorMessage(err, t('bankReconciliation.errorLoading')))
     } finally {
       if (!silent) setLoading(false)
     }
-  }
+  }, [onNotify, t])
 
   useEffect(() => {
-    loadAll()
-  }, [])
+    let cancelled = false
+    void Promise.resolve().then(() => {
+      if (!cancelled) return loadAll()
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [loadAll])
 
   const handleUploadFile = async (file?: File | null) => {
     if (!file) return
@@ -207,12 +217,15 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
       setImportBanner(res)
       onNotify(
         'success',
-        `CSV BBVA processat: ${res.nous_inserits} moviments nous importats (${res.duplicats_omesos} duplicats omesos)`
+        t('bankReconciliation.toastCsvProcessed', {
+          inserted: res.nous_inserits,
+          duplicates: res.duplicats_omesos
+        })
       )
       setEstatFilter('pendent')
       await loadAll(true)
-    } catch (err: any) {
-      onNotify('error', err.response?.data?.error || 'Error important el fitxer CSV de BBVA')
+    } catch (err: unknown) {
+      onNotify('error', getApiErrorMessage(err, t('bankReconciliation.errorCsvImport')))
     } finally {
       setImporting(false)
       if (fileInputRef.current) fileInputRef.current.value = ''
@@ -226,12 +239,15 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
       const res = await conciliarMovimentsVerdsBatch()
       onNotify(
         'success',
-        `⚡ ${res.conciliats} moviments verds conciliats automàticament${res.omesos > 0 ? ` (${res.omesos} omesos)` : ''}!`
+        t('bankReconciliation.toastBatchDone', {
+          count: res.conciliats,
+          skippedPart: res.omesos > 0 ? t('bankReconciliation.toastBatchSkipped', { count: res.omesos }) : ''
+        })
       )
       await loadAll(true)
       await onRefreshMasters()
-    } catch (err: any) {
-      onNotify('error', err.response?.data?.error || 'Error executant la conciliació automàtica')
+    } catch (err: unknown) {
+      onNotify('error', getApiErrorMessage(err, t('bankReconciliation.errorBatch')))
     } finally {
       setBatchProcessing(false)
     }
@@ -240,7 +256,7 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
   const handleQuickConfirmTopCandidate = async (m: FinMovimentBancari) => {
     if (!m.candidats || m.candidats.length === 0) return
     const top = m.candidats[0]
-    let payload: ConciliarMovimentBancariPayload | null = null
+    let payload: ConciliarMovimentBancariPayload
 
     if (top.tipus === 'factura_venda' || top.tipus === 'factures_multiples') {
       payload = {
@@ -265,11 +281,11 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
 
     try {
       await conciliarMovimentBancari(m.id, payload)
-      onNotify('success', `Moviment de ${fmtEur(m.import)} conciliat amb ${top.tercer_nom}!`)
+      onNotify('success', t('bankReconciliation.toastQuickConfirmed', { amount: fmtEur(m.import), name: top.tercer_nom }))
       await loadAll(true)
       await onRefreshMasters()
-    } catch (err: any) {
-      onNotify('error', err.response?.data?.error || 'Error conciliant el moviment')
+    } catch (err: unknown) {
+      onNotify('error', getApiErrorMessage(err, t('bankReconciliation.errorConfirm')))
     }
   }
 
@@ -277,21 +293,21 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
     try {
       const nextIgnorar = m.estat !== 'ignorat'
       await toggleIgnorarMovimentBancari(m.id, nextIgnorar)
-      onNotify('success', nextIgnorar ? 'Moviment marcat com a ignorat' : 'Moviment reactivat com a pendent')
+      onNotify('success', nextIgnorar ? t('bankReconciliation.toastIgnored') : t('bankReconciliation.toastReactivated'))
       await loadAll(true)
-    } catch (err: any) {
-      onNotify('error', err.response?.data?.error || 'Error canviant estat del moviment')
+    } catch (err: unknown) {
+      onNotify('error', getApiErrorMessage(err, t('bankReconciliation.errorToggleIgnore')))
     }
   }
 
   const handleDesfer = async (m: FinMovimentBancari) => {
     try {
       await desferConciliacioMovimentBancari(m.id)
-      onNotify('success', 'Conciliació desfeta; moviment i saldos restaurats a pendent')
+      onNotify('success', t('bankReconciliation.toastUndone'))
       await loadAll(true)
       await onRefreshMasters()
-    } catch (err: any) {
-      onNotify('error', err.response?.data?.error || 'Error desfent la conciliació')
+    } catch (err: unknown) {
+      onNotify('error', getApiErrorMessage(err, t('bankReconciliation.errorUndo')))
     }
   }
 
@@ -299,10 +315,10 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
     try {
       await deleteConciliacioAlies(id)
       setAliesList(prev => prev.filter(a => a.id !== id))
-      onNotify('success', 'Regla d’àlies eliminada')
+      onNotify('success', t('bankReconciliation.toastAliasDeleted'))
       await loadAll(true)
-    } catch (err: any) {
-      onNotify('error', err.response?.data?.error || 'Error eliminant àlies')
+    } catch (err: unknown) {
+      onNotify('error', getApiErrorMessage(err, t('bankReconciliation.errorDeleteAlias')))
     }
   }
 
@@ -339,7 +355,7 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
       setVendaArticleId(initArtId)
       setVendaUnitatId(top?.unitat_negoci_id || matchedArt?.unitat_negoci_id || unitats[0]?.id || '')
       setVendaEntrenadorId(top?.entrenador_id || entrenadors[0]?.id || '')
-      setVendaConcepte(matchedArt ? `${matchedArt.nom}${m.observacions ? ` — ${m.observacions}` : ''}` : m.observacions || 'Servei esportiu')
+      setVendaConcepte(matchedArt ? `${matchedArt.nom}${m.observacions ? ` — ${m.observacions}` : ''}` : m.observacions || t('bankReconciliation.defaultSportsService'))
 
       if (matchedArt && matchedArt.preu_final > m.import + 0.05 && matchedArt.categoria === 'training_camp') {
         setModalitatImportVenda('pvp_article_parcial')
@@ -399,7 +415,7 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
       setNouProveidorNom(m.observacions || '')
       setNouProveidorNif('')
       setCompraNumFactura('BBVA-' + m.data_valor.replace(/-/g, ''))
-      setCompraConcepte(m.observacions || m.concepte || 'Compra conciliada BBVA')
+      setCompraConcepte(m.observacions || m.concepte || t('bankReconciliation.defaultPurchaseConcept'))
       setCompraUnitatId(top?.unitat_negoci_id || unitats[0]?.id || '')
       setCompraEntrenadorId(top?.entrenador_id || '')
       setCompraIvaPct(21)
@@ -407,7 +423,7 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
 
       setDespesaCategoria(top?.categoria || 'banc')
       setDespesaBeneficiari(top?.tercer_nom || m.observacions || 'BBVA')
-      setDespesaConcepte(m.observacions || m.concepte || 'Despesa operativa')
+      setDespesaConcepte(m.observacions || m.concepte || t('bankReconciliation.defaultExpenseConcept'))
       setDespesaUnitatId(top?.unitat_negoci_id || unitats[0]?.id || '')
       setDespesaEntrenadorId(top?.entrenador_id || '')
 
@@ -529,7 +545,7 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
     if (activeMov.import > 0) {
       if (inflowTab === 'vincular') {
         if (selectedFacturaIds.length === 0) {
-          onNotify('error', 'Selecciona almenys una factura pendent per aplicar el cobrament')
+          onNotify('error', t('bankReconciliation.errSelectInvoice'))
           return
         }
         payload = {
@@ -541,24 +557,24 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
         }
       } else {
         if (!vendaArticleId) {
-          onNotify('error', 'Selecciona un Article per a la nova factura')
+          onNotify('error', t('bankReconciliation.errSelectArticle'))
           return
         }
         if (crearNouAtleta) {
           if (!nouAtletaNom.trim()) {
-            onNotify('error', "El nom del nou atleta és obligatori")
+            onNotify('error', t('bankReconciliation.errNewAthleteName'))
             return
           }
           if (!nouAtletaEmail.trim() || !nouAtletaEmail.includes('@')) {
-            onNotify('error', "L'email és obligatori per crear de cop l'usuari, atleta i client")
+            onNotify('error', t('bankReconciliation.errNewAthleteEmail'))
             return
           }
           if (!vendaEntrenadorId) {
-            onNotify('error', "Selecciona l'entrenador assignat per al nou atleta")
+            onNotify('error', t('bankReconciliation.errNewAthleteCoach'))
             return
           }
         } else if (!vendaClientId) {
-          onNotify('error', 'Selecciona un client/atleta o marca "Donar d’alta nou atleta"')
+          onNotify('error', t('bankReconciliation.errSelectClient'))
           return
         }
 
@@ -588,7 +604,7 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
       if (outflowTab === 'vincular') {
         if (vincularOutflowType === 'compra') {
           if (!selectedCompraId) {
-            onNotify('error', 'Selecciona una factura de compra pendent')
+            onNotify('error', t('bankReconciliation.errSelectPurchase'))
             return
           }
           payload = {
@@ -600,7 +616,7 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
           }
         } else {
           if (!selectedDespesaId) {
-            onNotify('error', 'Selecciona una despesa operativa pendent')
+            onNotify('error', t('bankReconciliation.errSelectExpense'))
             return
           }
           payload = {
@@ -613,11 +629,11 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
         }
       } else if (outflowTab === 'crear_compra') {
         if (crearNouProveidor && !nouProveidorNom.trim()) {
-          onNotify('error', 'Indica el nom fiscal del nou proveïdor')
+          onNotify('error', t('bankReconciliation.errNewSupplierName'))
           return
         }
         if (!crearNouProveidor && !compraProveidorId) {
-          onNotify('error', 'Selecciona un proveïdor o activa "Nou Proveïdor"')
+          onNotify('error', t('bankReconciliation.errSelectSupplier'))
           return
         }
         payload = {
@@ -655,12 +671,12 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
     try {
       setModalSaving(true)
       await conciliarMovimentBancari(activeMov.id, payload)
-      onNotify('success', 'Moviment conciliat i registrat correctament!')
+      onNotify('success', t('bankReconciliation.toastReconciled'))
       setActiveMov(null)
       await onRefreshMasters()
       await loadAll(true)
-    } catch (err: any) {
-      onNotify('error', err.response?.data?.error || 'Error executant la conciliació')
+    } catch (err: unknown) {
+      onNotify('error', getApiErrorMessage(err, t('bankReconciliation.errorExecuteReconciliation')))
     } finally {
       setModalSaving(false)
     }
@@ -689,14 +705,14 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
           <div className="space-y-1">
             <div className="flex items-center gap-2">
               <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black uppercase tracking-wider bg-blue-100 text-blue-800 border border-blue-200">
-                BBVA CSV · Remesa Anti-Duplicats
+                {t('bankReconciliation.badge')}
               </span>
             </div>
             <h2 className="text-lg sm:text-xl font-black text-text-primary">
-              Safata Intel·ligent de Conciliació Bancària (360º)
+              {t('bankReconciliation.title')}
             </h2>
             <p className="text-xs text-text-muted max-w-2xl">
-              Puja o arrossega el fitxer <strong>BBVA Histórico movimientos.csv</strong>. Les línies amb <code>Remesa</code> ja importada s'ometen automàticament, i la resta es puntuen creuant atletes, camps, compres, despeses i la memòria d'àlies.
+              {t('bankReconciliation.subtitlePrefix')} <strong>BBVA Histórico movimientos.csv</strong>. {t('bankReconciliation.subtitleMiddle')} <code>Remesa</code> {t('bankReconciliation.subtitleSuffix')}
             </p>
           </div>
 
@@ -715,7 +731,7 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
               className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-xl text-xs font-bold shadow-sm transition-all flex items-center gap-2"
             >
               {importing ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
-              <span>{importing ? 'Important CSV...' : 'Pujar CSV BBVA'}</span>
+              <span>{importing ? t('bankReconciliation.importingCsv') : t('bankReconciliation.uploadCsvBtn')}</span>
             </button>
 
             <button
@@ -724,7 +740,7 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
               className="px-3.5 py-2.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5"
             >
               <BookmarkCheck className="w-4 h-4 text-indigo-600" />
-              <span>Memòria d'Àlies ({aliesList.length})</span>
+              <span>{t('bankReconciliation.aliasMemoryBtn', { count: aliesList.length })}</span>
             </button>
 
             <button
@@ -732,7 +748,7 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
               onClick={() => loadAll()}
               disabled={loading}
               className="p-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl transition-colors"
-              title="Recalcular puntuacions i refrescar"
+              title={t('bankReconciliation.refreshTitle')}
             >
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-emerald-600' : ''}`} />
             </button>
@@ -744,11 +760,11 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
             <div className="flex items-center gap-2 flex-wrap">
               <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
               <span>
-                <strong>Última càrrega:</strong> {importBanner.files_llegides} moviments llegits ·{' '}
-                <strong>{importBanner.nous_inserits} nous afegits</strong> · {importBanner.duplicats_omesos} duplicats ignorats per Remesa.
+                <strong>{t('bankReconciliation.lastLoadLabel')}</strong> {t('bankReconciliation.lastLoadSummary', { read: importBanner.files_llegides })}{' '}
+                <strong>{t('bankReconciliation.lastLoadAdded', { count: importBanner.nous_inserits })}</strong> · {t('bankReconciliation.lastLoadDuplicates', { count: importBanner.duplicats_omesos })}
               </span>
             </div>
-            <button onClick={() => setImportBanner(null)} className="text-emerald-700 hover:text-emerald-950 p-1">
+            <button onClick={() => setImportBanner(null)} aria-label={t('common.close')} className="text-emerald-700 hover:text-emerald-950 p-1">
               <X className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -763,9 +779,9 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
             estatFilter === 'pendent' ? 'border-slate-800 ring-2 ring-slate-900/10' : 'border-border hover:border-slate-300'
           }`}
         >
-          <p className="text-[11px] font-bold uppercase tracking-wider text-text-muted">Pendents Totals</p>
+          <p className="text-[11px] font-bold uppercase tracking-wider text-text-muted">{t('bankReconciliation.kpiPendingTitle')}</p>
           <p className="text-2xl font-black text-slate-900 mt-1">{data?.pendents ?? 0}</p>
-          <p className="text-[11px] text-text-muted mt-0.5">de {data?.total_moviments ?? 0} importats</p>
+          <p className="text-[11px] text-text-muted mt-0.5">{t('bankReconciliation.kpiPendingSub', { total: data?.total_moviments ?? 0 })}</p>
         </div>
 
         <div
@@ -775,11 +791,11 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
           }`}
         >
           <div className="flex items-center justify-between">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-800">🟢 Verds (Unívocs)</p>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-800">{t('bankReconciliation.kpiGreenTitle')}</p>
             <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
           </div>
           <p className="text-2xl font-black text-emerald-700 mt-1">{data?.verds ?? 0}</p>
-          <p className="text-[11px] text-emerald-700/80 mt-0.5">Llestos per 1 sol clic</p>
+          <p className="text-[11px] text-emerald-700/80 mt-0.5">{t('bankReconciliation.kpiGreenSub')}</p>
         </div>
 
         <div
@@ -788,9 +804,9 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
             estatFilter === 'ambar' ? 'border-amber-500 bg-amber-50/40 ring-2 ring-amber-500/20' : 'border-amber-200/70 hover:border-amber-400'
           }`}
         >
-          <p className="text-[11px] font-bold uppercase tracking-wider text-amber-800">🟡 Dubtosos / Candidats</p>
+          <p className="text-[11px] font-bold uppercase tracking-wider text-amber-800">{t('bankReconciliation.kpiAmberTitle')}</p>
           <p className="text-2xl font-black text-amber-700 mt-1">{data?.ambars ?? 0}</p>
-          <p className="text-[11px] text-amber-700/80 mt-0.5">Proposen atleta o factures</p>
+          <p className="text-[11px] text-amber-700/80 mt-0.5">{t('bankReconciliation.kpiAmberSub')}</p>
         </div>
 
         <div
@@ -799,9 +815,9 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
             estatFilter === 'gris' ? 'border-slate-500 bg-slate-50 ring-2 ring-slate-400/20' : 'border-slate-200 hover:border-slate-400'
           }`}
         >
-          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-600">⚪ Sense Match</p>
+          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-600">{t('bankReconciliation.kpiGreyTitle')}</p>
           <p className="text-2xl font-black text-slate-700 mt-1">{data?.grisos ?? 0}</p>
-          <p className="text-[11px] text-slate-500 mt-0.5">Vincular o Crear al vol</p>
+          <p className="text-[11px] text-slate-500 mt-0.5">{t('bankReconciliation.kpiGreySub')}</p>
         </div>
 
         <div
@@ -810,9 +826,11 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
             estatFilter === 'conciliat' ? 'border-teal-600 bg-teal-50/40 ring-2 ring-teal-500/20' : 'border-border hover:border-teal-300'
           }`}
         >
-          <p className="text-[11px] font-bold uppercase tracking-wider text-teal-800">✓ Ja Conciliats</p>
+          <p className="text-[11px] font-bold uppercase tracking-wider text-teal-800">{t('bankReconciliation.kpiReconciledTitle')}</p>
           <p className="text-2xl font-black text-teal-700 mt-1">{data?.conciliats ?? 0}</p>
-          <p className="text-[11px] text-text-muted mt-0.5">{data?.ignorats ? `${data.ignorats} ignorats` : 'Quadrat amb caixa'}</p>
+          <p className="text-[11px] text-text-muted mt-0.5">
+            {data?.ignorats ? t('bankReconciliation.kpiIgnoredSub', { count: data.ignorats }) : t('bankReconciliation.kpiMatchedSub')}
+          </p>
         </div>
       </div>
 
@@ -821,13 +839,13 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
         <div className="flex items-center gap-1.5 flex-wrap">
           {(
             [
-              { id: 'pendent', label: `Pendents (${data?.pendents ?? 0})` },
-              { id: 'verd', label: `🟢 Verds (${data?.verds ?? 0})` },
-              { id: 'ambar', label: `🟡 Dubtosos (${data?.ambars ?? 0})` },
-              { id: 'gris', label: `⚪ Sense match (${data?.grisos ?? 0})` },
-              { id: 'conciliat', label: `✓ Conciliats (${data?.conciliats ?? 0})` },
-              { id: 'ignorat', label: `Ignorats (${data?.ignorats ?? 0})` },
-              { id: 'tots', label: 'Tots' }
+              { id: 'pendent', label: t('bankReconciliation.filterPending', { count: data?.pendents ?? 0 }) },
+              { id: 'verd', label: t('bankReconciliation.filterGreen', { count: data?.verds ?? 0 }) },
+              { id: 'ambar', label: t('bankReconciliation.filterAmber', { count: data?.ambars ?? 0 }) },
+              { id: 'gris', label: t('bankReconciliation.filterGrey', { count: data?.grisos ?? 0 }) },
+              { id: 'conciliat', label: t('bankReconciliation.filterReconciled', { count: data?.conciliats ?? 0 }) },
+              { id: 'ignorat', label: t('bankReconciliation.filterIgnored', { count: data?.ignorats ?? 0 }) },
+              { id: 'tots', label: t('bankReconciliation.filterAll') }
             ] as const
           ).map(tab => (
             <button
@@ -852,21 +870,21 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
               onClick={() => setTipusFilter('tots')}
               className={`px-2.5 py-1 rounded-lg transition-colors ${tipusFilter === 'tots' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'}`}
             >
-              Tots
+              {t('bankReconciliation.typeAll')}
             </button>
             <button
               type="button"
               onClick={() => setTipusFilter('entrades')}
               className={`px-2.5 py-1 rounded-lg transition-colors ${tipusFilter === 'entrades' ? 'bg-white text-emerald-700 shadow-2xs' : 'text-slate-600'}`}
             >
-              Entrades (+)
+              {t('bankReconciliation.typeInflows')}
             </button>
             <button
               type="button"
               onClick={() => setTipusFilter('sortides')}
               className={`px-2.5 py-1 rounded-lg transition-colors ${tipusFilter === 'sortides' ? 'bg-white text-rose-700 shadow-2xs' : 'text-slate-600'}`}
             >
-              Sortides (-)
+              {t('bankReconciliation.typeOutflows')}
             </button>
           </div>
 
@@ -876,7 +894,7 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
               type="text"
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
-              placeholder="Cerca concepte, nom, import..."
+              placeholder={t('bankReconciliation.searchPlaceholder')}
               className="w-full pl-8 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs outline-none focus:border-emerald-500"
             />
           </div>
@@ -889,7 +907,7 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
               className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-xl text-xs font-black shadow-sm transition-all flex items-center gap-1.5"
             >
               {batchProcessing ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Zap className="w-4 h-4" />}
-              <span>Conciliar {data?.verds} Verds Automàticament</span>
+              <span>{t('bankReconciliation.batchConfirmBtn', { count: data?.verds ?? 0 })}</span>
             </button>
           )}
         </div>
@@ -901,13 +919,13 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
           <div className="p-12 text-center space-y-2">
             <p className="text-sm font-bold text-slate-700">
               {(data?.total_moviments ?? 0) === 0
-                ? "Encara no s'ha importat cap fitxer CSV de BBVA."
-                : 'Cap moviment bancari en aquest filtre.'}
+                ? t('bankReconciliation.emptyNoCsvTitle')
+                : t('bankReconciliation.emptyFilterTitle')}
             </p>
             <p className="text-xs text-text-muted">
               {(data?.total_moviments ?? 0) === 0
-                ? 'Fes clic a "Pujar CSV BBVA" o arrossega el fitxer BBVA Histórico movimientos.csv a la caixa superior.'
-                : 'Canvia les pestanyes del semàfor (Pendents, Conciliats, Tots) per veure la resta de moviments.'}
+                ? t('bankReconciliation.emptyNoCsvSub')
+                : t('bankReconciliation.emptyFilterSub')}
             </p>
           </div>
         ) : (
@@ -915,11 +933,11 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="bg-slate-50/90 border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500 font-bold">
-                  <th className="py-3 px-4">Data Valor</th>
-                  <th className="py-3 px-4">Observacions BBVA / Remesa</th>
-                  <th className="py-3 px-4 text-right">Import</th>
-                  <th className="py-3 px-4">Semàfor & Proposta Intel·ligent</th>
-                  <th className="py-3 px-4 text-right">Accions</th>
+                  <th className="py-3 px-4">{t('bankReconciliation.thValueDate')}</th>
+                  <th className="py-3 px-4">{t('bankReconciliation.thNotesRemesa')}</th>
+                  <th className="py-3 px-4 text-right">{t('bankReconciliation.thAmount')}</th>
+                  <th className="py-3 px-4">{t('bankReconciliation.thProposal')}</th>
+                  <th className="py-3 px-4 text-right">{t('bankReconciliation.thActions')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -946,13 +964,13 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
                       <td className="py-3 px-4 whitespace-nowrap align-top">
                         <div className="font-bold text-slate-900">{m.data_valor}</div>
                         {m.data_proces !== m.data_valor && (
-                          <div className="text-[10px] text-slate-400">Procés: {m.data_proces}</div>
+                          <div className="text-[10px] text-slate-400">{t('bankReconciliation.processDate', { date: m.data_proces })}</div>
                         )}
                       </td>
 
                       <td className="py-3 px-4 align-top max-w-xs">
                         <div className="font-bold text-slate-900 break-words">
-                          {m.observacions || <span className="italic text-slate-400">{m.concepte || 'Sense observacions'}</span>}
+                          {m.observacions || <span className="italic text-slate-400">{m.concepte || t('bankReconciliation.noNotes')}</span>}
                         </div>
                         <div className="text-[10px] text-slate-400 font-mono mt-0.5">
                           <span>{m.remesa}</span>
@@ -978,13 +996,13 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
                         {m.estat === 'conciliat' ? (
                           <div className="space-y-0.5">
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-100 text-teal-800">
-                              <CheckCircle2 className="w-3 h-3" /> Conciliat
+                              <CheckCircle2 className="w-3 h-3" /> {t('bankReconciliation.statusReconciled')}
                             </span>
                             <p className="text-xs font-semibold text-slate-700 mt-1">{m.resum_conciliacio}</p>
                           </div>
                         ) : m.estat === 'ignorat' ? (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 text-slate-700">
-                            ⏭️ Moviment ignorat
+                            {t('bankReconciliation.statusIgnored')}
                           </span>
                         ) : top ? (
                           <div className="space-y-1">
@@ -998,7 +1016,9 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
                                     : 'bg-slate-100 text-slate-600 border border-slate-200'
                                 }`}
                               >
-                                {m.semafor === 'verd' ? `🟢 ${top.score}% Unívoc` : `🟡 ${top.score}% Proposta`}
+                                {m.semafor === 'verd'
+                                  ? t('bankReconciliation.scoreUnique', { score: top.score })
+                                  : t('bankReconciliation.scoreProposal', { score: top.score })}
                               </span>
                               <span className="font-bold text-slate-900">{top.tercer_nom}</span>
                               {top.numero_document && (
@@ -1008,7 +1028,7 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
                               )}
                               {top.es_parcial && (
                                 <span className="px-1.5 py-0.5 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded text-[10px] font-bold">
-                                  Cobrament Parcial (Pendent: {fmtEur(top.import_pendent)})
+                                  {t('bankReconciliation.partialPaymentBadge', { amount: fmtEur(top.import_pendent) })}
                                 </span>
                               )}
                             </div>
@@ -1016,16 +1036,16 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
                             <p className="text-[10px] text-slate-400">{top.motiu_match}</p>
                             {m.candidats.length > 1 && (
                               <p className="text-[10px] font-semibold text-amber-700">
-                                + {m.candidats.length - 1} altre(s) candidat(s) disponible(s) a «Resoldre»
+                                {t('bankReconciliation.moreCandidates', { count: m.candidats.length - 1 })}
                               </p>
                             )}
                           </div>
                         ) : (
                           <div className="flex items-center gap-2 text-slate-500">
                             <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
-                              ⚪ Sense coincidència prèvia
+                              {t('bankReconciliation.noPriorMatch')}
                             </span>
-                            <span className="text-[11px]"> Pots vincular manualment o crear de cop atleta/proveïdor + factura</span>
+                            <span className="text-[11px]"> {t('bankReconciliation.noPriorMatchHint')}</span>
                           </div>
                         )}
                       </td>
@@ -1036,10 +1056,10 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
                             type="button"
                             onClick={() => handleDesfer(m)}
                             className="px-2.5 py-1.5 bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-700 border border-slate-200 rounded-lg text-[11px] font-bold transition-colors inline-flex items-center gap-1"
-                            title="Desfer la conciliació i reobrir saldo pendent"
+                            title={t('bankReconciliation.undoTitle')}
                           >
                             <RotateCcw className="w-3.5 h-3.5" />
-                            <span>Desfer</span>
+                            <span>{t('bankReconciliation.undoBtn')}</span>
                           </button>
                         ) : m.estat === 'ignorat' ? (
                           <button
@@ -1047,7 +1067,7 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
                             onClick={() => handleToggleIgnorar(m)}
                             className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-[11px] font-bold"
                           >
-                            Reactivar
+                            {t('bankReconciliation.reactivateBtn')}
                           </button>
                         ) : (
                           <div className="inline-flex items-center gap-1.5 justify-end">
@@ -1060,10 +1080,10 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
                                     ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
                                     : 'bg-amber-500 hover:bg-amber-600 text-white'
                                 }`}
-                                title="Confirmar directament la proposta principal"
+                                title={t('bankReconciliation.confirmTitle')}
                               >
                                 <CheckCircle2 className="w-3.5 h-3.5" />
-                                <span>Confirmar</span>
+                                <span>{t('bankReconciliation.confirmBtn')}</span>
                               </button>
                             ) : (
                               <button
@@ -1072,18 +1092,18 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
                                 className="px-2.5 py-1.5 bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 rounded-lg text-[11px] font-bold transition-colors inline-flex items-center gap-1"
                               >
                                 <Plus className="w-3.5 h-3.5 text-emerald-600" />
-                                <span>{top ? 'Crear i Conciliar' : 'Resoldre / Crear'}</span>
+                                <span>{top ? t('bankReconciliation.createAndReconcile') : t('bankReconciliation.resolveOrCreate')}</span>
                               </button>
                             )}
 
                             <RowActionsMenu
-                              ariaLabel="Accions apunt bancari"
+                              ariaLabel={t('bankReconciliation.rowActionsAria')}
                               items={[
                                 ...(isDirectConfirmable
                                   ? [
                                       {
                                         key: 'resolve',
-                                        label: 'Resoldre / Crear manualment',
+                                        label: t('bankReconciliation.actionResolveManual'),
                                         icon: <Plus className="w-3.5 h-3.5 text-emerald-600" />,
                                         onClick: () => openResolutionModal(m)
                                       }
@@ -1091,7 +1111,7 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
                                   : []),
                                 {
                                   key: 'ignore',
-                                  label: 'Ignorar apunt bancari',
+                                  label: t('bankReconciliation.actionIgnore'),
                                   icon: <EyeOff className="w-3.5 h-3.5" />,
                                   tone: 'amber',
                                   dividerBefore: isDirectConfirmable,
@@ -1126,18 +1146,21 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
                       activeMov.import >= 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'
                     }`}
                   >
-                    {activeMov.import >= 0 ? `+${fmtEur(activeMov.import)} (Entrada)` : `${fmtEur(activeMov.import)} (Sortida)`}
+                    {activeMov.import >= 0
+                      ? t('bankReconciliation.modalInflowTag', { amount: fmtEur(activeMov.import) })
+                      : t('bankReconciliation.modalOutflowTag', { amount: fmtEur(activeMov.import) })}
                   </span>
-                  <span className="text-xs font-semibold text-slate-500">Data Valor: {activeMov.data_valor}</span>
+                  <span className="text-xs font-semibold text-slate-500">{t('bankReconciliation.modalValueDate', { date: activeMov.data_valor })}</span>
                 </div>
                 <h3 className="text-base sm:text-lg font-black text-slate-900 mt-1">
-                  {activeMov.observacions || activeMov.concepte || 'Moviment BBVA'}
+                  {activeMov.observacions || activeMov.concepte || t('bankReconciliation.modalMovFallback')}
                 </h3>
-                <p className="text-[11px] text-slate-400 font-mono">Remesa: {activeMov.remesa}</p>
+                <p className="text-[11px] text-slate-400 font-mono">{t('bankReconciliation.modalRemesa', { remesa: activeMov.remesa })}</p>
               </div>
               <button
                 type="button"
                 onClick={() => setActiveMov(null)}
+                aria-label={t('common.close')}
                 className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg"
               >
                 <X className="w-5 h-5" />
@@ -1157,7 +1180,7 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
                       }`}
                     >
                       <FileCheck2 className="w-4 h-4" />
-                      <span>Vincular a Factures Pendents (1 o N)</span>
+                      <span>{t('bankReconciliation.inflowTabLink')}</span>
                     </button>
                     <button
                       type="button"
@@ -1167,7 +1190,7 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
                       }`}
                     >
                       <UserPlus className="w-4 h-4" />
-                      <span>➕ Crear Factura (+ Nou Atleta si cal)</span>
+                      <span>{t('bankReconciliation.inflowTabCreate')}</span>
                     </button>
                   </div>
 
@@ -1176,13 +1199,13 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
                       {/* Filtres de client i cerca ràpida */}
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
-                          <label className="block text-[11px] font-bold text-slate-600 mb-1">Filtrar per Client / Atleta</label>
+                          <label className="block text-[11px] font-bold text-slate-600 mb-1">{t('bankReconciliation.filterByClient')}</label>
                           <select
                             value={selectedClientFilter}
                             onChange={e => setSelectedClientFilter(e.target.value)}
                             className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold"
                           >
-                            <option value="">— Tots els clients amb factures pendents —</option>
+                            <option value="">{t('bankReconciliation.allClientsOption')}</option>
                             {clients.map(c => (
                               <option key={c.id} value={c.id}>
                                 {c.nom_fiscal} {c.email ? `(${c.email})` : ''}
@@ -1192,12 +1215,12 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
                         </div>
 
                         <div>
-                          <label className="block text-[11px] font-bold text-slate-600 mb-1">Cercar factura o concepte</label>
+                          <label className="block text-[11px] font-bold text-slate-600 mb-1">{t('bankReconciliation.searchInvoiceLabel')}</label>
                           <input
                             type="text"
                             value={invoiceSearch}
                             onChange={e => setInvoiceSearch(e.target.value)}
-                            placeholder="Ex: Zegama, FAC-2026, 75..."
+                            placeholder={t('bankReconciliation.searchInvoicePlaceholder')}
                             className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs"
                           />
                         </div>
@@ -1206,14 +1229,14 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
                       {selectedClientFilter && filteredModalFactures.length > 0 && (
                         <div className="flex items-center justify-between bg-indigo-50/70 border border-indigo-200 px-3 py-2 rounded-xl text-xs">
                           <span className="font-semibold text-indigo-900">
-                            Aquest atleta té <strong>{filteredModalFactures.length}</strong> factura/es pendent(s).
+                            {t('bankReconciliation.clientHasPending', { count: filteredModalFactures.length })}
                           </span>
                           <button
                             type="button"
                             onClick={handleSelectAllClientPending}
                             className="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-bold text-[11px]"
                           >
-                            Vincular a tot el pendent de l'atleta
+                            {t('bankReconciliation.linkAllPendingBtn')}
                           </button>
                         </div>
                       )}
@@ -1222,13 +1245,13 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
                       <div className="border border-slate-200 rounded-xl max-h-60 overflow-y-auto divide-y divide-slate-100">
                         {filteredModalFactures.length === 0 ? (
                           <div className="p-6 text-center text-xs text-slate-500">
-                            No hi ha factures emeses pendents per a aquest filtre. Pots anar a la pestanya{' '}
+                            {t('bankReconciliation.noPendingInvoices')}{' '}
                             <button
                               type="button"
                               onClick={() => setInflowTab('crear_venda')}
                               className="text-emerald-700 font-bold underline"
                             >
-                              ➕ Crear Factura (+ Nou Atleta)
+                              {t('bankReconciliation.noPendingInvoicesLink')}
                             </button>
                             .
                           </div>
@@ -1264,10 +1287,12 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
                                 </div>
 
                                 <div className="text-right whitespace-nowrap">
-                                  <div className="font-bold text-slate-800">Pendent: {fmtEur(inv.import_pendent)}</div>
+                                  <div className="font-bold text-slate-800">{t('bankReconciliation.pendingAmount', { amount: fmtEur(inv.import_pendent) })}</div>
                                   {checked && assigned > 0 && (
                                     <div className={`text-[10px] font-black ${willComplete ? 'text-emerald-700' : 'text-indigo-700'}`}>
-                                      S'imputen {fmtEur(assigned)} ({willComplete ? 'Queda Pagada' : 'Queda Parcial'})
+                                      {willComplete
+                                        ? t('bankReconciliation.allocatedPaid', { amount: fmtEur(assigned) })
+                                        : t('bankReconciliation.allocatedPartial', { amount: fmtEur(assigned) })}
                                     </div>
                                   )}
                                 </div>
@@ -1280,12 +1305,12 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
                       {/* Resum de quadratura */}
                       <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between text-xs">
                         <span>
-                          Import moviment: <strong>{fmtEur(activeMov.import)}</strong> · Aplicat a factures:{' '}
+                          {t('bankReconciliation.movAmountLabel')} <strong>{fmtEur(activeMov.import)}</strong> · {t('bankReconciliation.appliedInvoicesLabel')}{' '}
                           <strong className="text-emerald-700">{fmtEur(allocationSimulation.totalApplied)}</strong>
                         </span>
                         {allocationSimulation.leftover > 0.05 && (
                           <span className="text-rose-600 font-bold">
-                            Sobren {fmtEur(allocationSimulation.leftover)} sense assignar!
+                            {t('bankReconciliation.leftoverWarning', { amount: fmtEur(allocationSimulation.leftover) })}
                           </span>
                         )}
                       </div>
@@ -1295,9 +1320,9 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
                     <div className="space-y-4">
                       <div className="flex items-center justify-between bg-emerald-50/70 border border-emerald-200 p-3 rounded-xl">
                         <div>
-                          <p className="text-xs font-bold text-emerald-950">Destinatari de la Factura</p>
+                          <p className="text-xs font-bold text-emerald-950">{t('bankReconciliation.invoiceRecipientTitle')}</p>
                           <p className="text-[11px] text-emerald-800">
-                            Pots triar un atleta/client existent o crear de cop <strong>Usuari + Atleta + Client Fiscal</strong>.
+                            {t('bankReconciliation.invoiceRecipientDesc')}
                           </p>
                         </div>
                         <button
@@ -1310,20 +1335,20 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
                           }`}
                         >
                           <UserPlus className="w-3.5 h-3.5" />
-                          <span>{crearNouAtleta ? '✓ Creant Nou Atleta de cop' : '+ Nou Atleta (Crear tot de cop)'}</span>
+                          <span>{crearNouAtleta ? t('bankReconciliation.creatingNewAthleteBtn') : t('bankReconciliation.newAthleteBtn')}</span>
                         </button>
                       </div>
 
                       {!crearNouAtleta ? (
                         <div>
-                          <label className="block text-[11px] font-bold text-slate-700 mb-1">Client / Atleta Existent *</label>
+                          <label className="block text-[11px] font-bold text-slate-700 mb-1">{t('bankReconciliation.existingClientLabel')}</label>
                           <select
                             value={vendaClientId}
                             onChange={e => setVendaClientId(e.target.value)}
                             className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold"
                             required={!crearNouAtleta}
                           >
-                            <option value="">Selecciona un client / atleta...</option>
+                            <option value="">{t('bankReconciliation.selectClientPlaceholder')}</option>
                             {clients.map(c => (
                               <option key={c.id} value={c.id}>
                                 {c.nom_fiscal} {c.email ? `— ${c.email}` : ''}
@@ -1335,43 +1360,43 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
                         <div className="p-4 rounded-xl bg-slate-50 border border-emerald-300 space-y-3">
                           <div className="flex items-center gap-1.5 text-xs font-black text-emerald-900">
                             <UserPlus className="w-4 h-4 text-emerald-600" />
-                            <span>Alta Completa de Nou Atleta (Usuari App + Fitxa Atleta + Client Fiscal)</span>
+                            <span>{t('bankReconciliation.newAthleteHeader')}</span>
                           </div>
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div>
-                              <label className="block text-[11px] font-bold text-slate-700 mb-1">Nom *</label>
+                              <label className="block text-[11px] font-bold text-slate-700 mb-1">{t('bankReconciliation.fieldFirstName')}</label>
                               <input
                                 type="text"
                                 value={nouAtletaNom}
                                 onChange={e => setNouAtletaNom(e.target.value)}
-                                placeholder="Ex: Alfonso"
+                                placeholder={t('bankReconciliation.fieldFirstNamePlaceholder')}
                                 className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs"
                                 required
                               />
                             </div>
                             <div>
-                              <label className="block text-[11px] font-bold text-slate-700 mb-1">Cognoms</label>
+                              <label className="block text-[11px] font-bold text-slate-700 mb-1">{t('bankReconciliation.fieldLastName')}</label>
                               <input
                                 type="text"
                                 value={nouAtletaCognoms}
                                 onChange={e => setNouAtletaCognoms(e.target.value)}
-                                placeholder="Ex: Canals"
+                                placeholder={t('bankReconciliation.fieldLastNamePlaceholder')}
                                 className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs"
                               />
                             </div>
                             <div>
-                              <label className="block text-[11px] font-bold text-emerald-800 mb-1">Email de l'Atleta (Obligatori) *</label>
+                              <label className="block text-[11px] font-bold text-emerald-800 mb-1">{t('bankReconciliation.fieldAthleteEmail')}</label>
                               <input
                                 type="email"
                                 value={nouAtletaEmail}
                                 onChange={e => setNouAtletaEmail(e.target.value)}
-                                placeholder="atleta@exemple.com"
+                                placeholder={t('bankReconciliation.fieldAthleteEmailPlaceholder')}
                                 className="w-full px-3 py-2 bg-white border border-emerald-400 rounded-xl text-xs font-semibold"
                                 required
                               />
                             </div>
                             <div>
-                              <label className="block text-[11px] font-bold text-slate-700 mb-1">NIF / DNI (Opcional)</label>
+                              <label className="block text-[11px] font-bold text-slate-700 mb-1">{t('bankReconciliation.fieldOptionalNif')}</label>
                               <input
                                 type="text"
                                 value={nouAtletaNif}
@@ -1388,7 +1413,7 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
                               onChange={e => setEnviarEmailBenvinguda(e.target.checked)}
                               className="rounded text-emerald-600"
                             />
-                            <span>Enviar ara per email la contrasenya inicial d'accés a l'app a l'atleta</span>
+                            <span>{t('bankReconciliation.sendWelcomeEmailLabel')}</span>
                           </label>
                         </div>
                       )}
@@ -1396,14 +1421,14 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
                       {/* Dades de l'Article, Entrenador i Import */}
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <div>
-                          <label className="block text-[11px] font-bold text-slate-700 mb-1">Article Facturat *</label>
+                          <label className="block text-[11px] font-bold text-slate-700 mb-1">{t('bankReconciliation.fieldInvoicedArticle')}</label>
                           <select
                             value={vendaArticleId}
                             onChange={e => handleArticleChangeOnVenda(e.target.value)}
                             className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold"
                             required
                           >
-                            <option value="">Selecciona article...</option>
+                            <option value="">{t('bankReconciliation.selectArticlePlaceholder')}</option>
                             {articles
                               .filter(a => a.actiu && (a.tipus === 'venda' || a.tipus === 'ambdos'))
                               .map(a => (
@@ -1416,7 +1441,7 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
 
                         <div>
                           <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                            Entrenador Assignat {crearNouAtleta ? '*' : ''}
+                            {t('bankReconciliation.fieldAssignedCoach')} {crearNouAtleta ? '*' : ''}
                           </label>
                           <select
                             value={vendaEntrenadorId}
@@ -1424,7 +1449,7 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
                             className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold"
                             required={crearNouAtleta}
                           >
-                            <option value="">{crearNouAtleta ? 'Selecciona entrenador...' : '— Automàtic segons atleta —'}</option>
+                            <option value="">{crearNouAtleta ? t('bankReconciliation.selectCoachPlaceholder') : t('bankReconciliation.autoCoachOption')}</option>
                             {entrenadors.map(en => (
                               <option key={en.id} value={en.id}>
                                 {en.nom}
@@ -1434,7 +1459,7 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
                         </div>
 
                         <div>
-                          <label className="block text-[11px] font-bold text-slate-700 mb-1">Unitat de Negoci</label>
+                          <label className="block text-[11px] font-bold text-slate-700 mb-1">{t('bankReconciliation.fieldBusinessUnit')}</label>
                           <select
                             value={vendaUnitatId}
                             onChange={e => setVendaUnitatId(e.target.value)}
@@ -1450,7 +1475,7 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
                       </div>
 
                       <div>
-                        <label className="block text-[11px] font-bold text-slate-700 mb-1">Concepte a la Factura *</label>
+                        <label className="block text-[11px] font-bold text-slate-700 mb-1">{t('bankReconciliation.fieldInvoiceConcept')}</label>
                         <input
                           type="text"
                           value={vendaConcepte}
@@ -1462,7 +1487,7 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
 
                       {/* Modalitat d'import: Pagament 100% vs Bestreta / Reserva Parcial de Camp */}
                       <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5 text-xs">
-                        <p className="font-bold text-slate-800">Com s'ha d'emetre l'import d'aquesta factura?</p>
+                        <p className="font-bold text-slate-800">{t('bankReconciliation.amountModeQuestion')}</p>
                         <label className="flex items-center gap-2 cursor-pointer">
                           <input
                             type="radio"
@@ -1471,7 +1496,7 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
                             onChange={() => setModalitatImportVenda('import_moviment')}
                           />
                           <span>
-                            Factura per <strong>{fmtEur(activeMov.import)}</strong> (IVA inclòs) → queda <strong>Pagada al 100%</strong>
+                            {t('bankReconciliation.amountModeFull', { amount: fmtEur(activeMov.import) })}
                           </span>
                         </label>
                         <div className="flex items-center gap-2 flex-wrap">
@@ -1482,7 +1507,7 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
                               checked={modalitatImportVenda === 'pvp_article_parcial'}
                               onChange={() => setModalitatImportVenda('pvp_article_parcial')}
                             />
-                            <span>Bestreta / Pagament parcial sobre una factura total de:</span>
+                            <span>{t('bankReconciliation.amountModePartial')}</span>
                           </label>
                           <input
                             type="number"
@@ -1495,7 +1520,7 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
                             }}
                             className="w-28 px-2.5 py-1 bg-white border border-slate-300 rounded-lg font-bold text-right"
                           />
-                          <span className="text-slate-500">€ (registra 1r cobrament de {fmtEur(activeMov.import)})</span>
+                          <span className="text-slate-500">{t('bankReconciliation.amountModePartialSuffix', { amount: fmtEur(activeMov.import) })}</span>
                         </div>
                       </div>
                     </div>
@@ -1514,7 +1539,7 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
                         outflowTab === 'vincular' ? 'bg-white text-rose-800 shadow-xs' : 'text-slate-600'
                       }`}
                     >
-                      Vincular Pendent
+                      {t('bankReconciliation.outflowTabLink')}
                     </button>
                     <button
                       type="button"
@@ -1523,7 +1548,7 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
                         outflowTab === 'crear_compra' ? 'bg-white text-rose-800 shadow-xs' : 'text-slate-600'
                       }`}
                     >
-                      ➕ Nova Compra (+ Proveïdor)
+                      {t('bankReconciliation.outflowTabCreatePurchase')}
                     </button>
                     <button
                       type="button"
@@ -1532,7 +1557,7 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
                         outflowTab === 'crear_despesa' ? 'bg-white text-rose-800 shadow-xs' : 'text-slate-600'
                       }`}
                     >
-                      ➕ Nova Despesa
+                      {t('bankReconciliation.outflowTabCreateExpense')}
                     </button>
                   </div>
 
@@ -1545,7 +1570,7 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
                             checked={vincularOutflowType === 'compra'}
                             onChange={() => setVincularOutflowType('compra')}
                           />
-                          <span>Factura de Compra pendent ({pendingCompres.length})</span>
+                          <span>{t('bankReconciliation.pendingPurchaseRadio', { count: pendingCompres.length })}</span>
                         </label>
                         <label className="flex items-center gap-1.5 cursor-pointer">
                           <input
@@ -1553,7 +1578,7 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
                             checked={vincularOutflowType === 'despesa'}
                             onChange={() => setVincularOutflowType('despesa')}
                           />
-                          <span>Despesa Operativa pendent ({pendingDespeses.length})</span>
+                          <span>{t('bankReconciliation.pendingExpenseRadio', { count: pendingDespeses.length })}</span>
                         </label>
                       </div>
 
@@ -1563,7 +1588,7 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
                           onChange={e => setSelectedCompraId(e.target.value)}
                           className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold"
                         >
-                          <option value="">Selecciona la factura de compra pendent...</option>
+                          <option value="">{t('bankReconciliation.selectPendingPurchase')}</option>
                           {pendingCompres.map(c => (
                             <option key={c.id} value={c.id}>
                               {c.proveidor_nom} · {c.num_factura_proveidor} · {c.concepte} ({fmtEur(c.total_pagar)})
@@ -1576,7 +1601,7 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
                           onChange={e => setSelectedDespesaId(e.target.value)}
                           className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold"
                         >
-                          <option value="">Selecciona la despesa operativa pendent...</option>
+                          <option value="">{t('bankReconciliation.selectPendingExpense')}</option>
                           {pendingDespeses.map(d => (
                             <option key={d.id} value={d.id}>
                               [{d.categoria.toUpperCase()}] {d.beneficiari_nom} · {d.concepte} ({fmtEur(d.import_total)})
@@ -1590,7 +1615,7 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
                   {outflowTab === 'crear_compra' && (
                     <div className="space-y-4">
                       <div className="flex items-center justify-between bg-rose-50/60 border border-rose-200 p-3 rounded-xl">
-                        <span className="text-xs font-bold text-rose-950">Proveïdor de la Factura de Compra</span>
+                        <span className="text-xs font-bold text-rose-950">{t('bankReconciliation.purchaseSupplierTitle')}</span>
                         <button
                           type="button"
                           onClick={() => setCrearNouProveidor(v => !v)}
@@ -1599,19 +1624,19 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
                           }`}
                         >
                           <Building2 className="w-3.5 h-3.5" />
-                          <span>{crearNouProveidor ? '✓ Creant Nou Proveïdor' : '+ Nou Proveïdor'}</span>
+                          <span>{crearNouProveidor ? t('bankReconciliation.creatingNewSupplierBtn') : t('bankReconciliation.newSupplierBtn')}</span>
                         </button>
                       </div>
 
                       {!crearNouProveidor ? (
                         <div>
-                          <label className="block text-[11px] font-bold text-slate-700 mb-1">Proveïdor Existent *</label>
+                          <label className="block text-[11px] font-bold text-slate-700 mb-1">{t('bankReconciliation.existingSupplierLabel')}</label>
                           <select
                             value={compraProveidorId}
                             onChange={e => setCompraProveidorId(e.target.value)}
                             className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold"
                           >
-                            <option value="">Selecciona proveïdor...</option>
+                            <option value="">{t('bankReconciliation.selectSupplierPlaceholder')}</option>
                             {proveidors.map(p => (
                               <option key={p.id} value={p.id}>
                                 {p.nom_fiscal} {p.nif_cif ? `(${p.nif_cif})` : ''}
@@ -1622,7 +1647,7 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
                       ) : (
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 bg-slate-50 border border-rose-200 rounded-xl">
                           <div>
-                            <label className="block text-[11px] font-bold text-slate-700 mb-1">Nom Fiscal del Nou Proveïdor *</label>
+                            <label className="block text-[11px] font-bold text-slate-700 mb-1">{t('bankReconciliation.newSupplierFiscalName')}</label>
                             <input
                               type="text"
                               value={nouProveidorNom}
@@ -1632,7 +1657,7 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
                             />
                           </div>
                           <div>
-                            <label className="block text-[11px] font-bold text-slate-700 mb-1">NIF / CIF (Opcional)</label>
+                            <label className="block text-[11px] font-bold text-slate-700 mb-1">{t('bankReconciliation.newSupplierNif')}</label>
                             <input
                               type="text"
                               value={nouProveidorNif}
@@ -1645,7 +1670,7 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
 
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <div>
-                          <label className="block text-[11px] font-bold text-slate-700 mb-1">Núm. Factura / Expedient *</label>
+                          <label className="block text-[11px] font-bold text-slate-700 mb-1">{t('bankReconciliation.purchaseInvNum')}</label>
                           <input
                             type="text"
                             value={compraNumFactura}
@@ -1655,7 +1680,7 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
                           />
                         </div>
                         <div>
-                          <label className="block text-[11px] font-bold text-slate-700 mb-1">% IVA inclòs en l'import</label>
+                          <label className="block text-[11px] font-bold text-slate-700 mb-1">{t('bankReconciliation.purchaseVatIncluded')}</label>
                           <input
                             type="number"
                             step="0.01"
@@ -1665,7 +1690,7 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
                           />
                         </div>
                         <div>
-                          <label className="block text-[11px] font-bold text-slate-700 mb-1">% IRPF</label>
+                          <label className="block text-[11px] font-bold text-slate-700 mb-1">{t('bankReconciliation.purchaseIrpf')}</label>
                           <input
                             type="number"
                             step="0.01"
@@ -1678,7 +1703,7 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
-                          <label className="block text-[11px] font-bold text-slate-700 mb-1">Unitat de Negoci</label>
+                          <label className="block text-[11px] font-bold text-slate-700 mb-1">{t('bankReconciliation.fieldBusinessUnit')}</label>
                           <select
                             value={compraUnitatId}
                             onChange={e => setCompraUnitatId(e.target.value)}
@@ -1692,13 +1717,13 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
                           </select>
                         </div>
                         <div>
-                          <label className="block text-[11px] font-bold text-slate-700 mb-1">Imputar a Entrenador (Opcional)</label>
+                          <label className="block text-[11px] font-bold text-slate-700 mb-1">{t('bankReconciliation.assignCoachOptional')}</label>
                           <select
                             value={compraEntrenadorId}
                             onChange={e => setCompraEntrenadorId(e.target.value)}
                             className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold"
                           >
-                            <option value="">— Estructura general —</option>
+                            <option value="">{t('bankReconciliation.generalStructureOption')}</option>
                             {entrenadors.map(en => (
                               <option key={en.id} value={en.id}>
                                 {en.nom}
@@ -1709,7 +1734,7 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
                       </div>
 
                       <div>
-                        <label className="block text-[11px] font-bold text-slate-700 mb-1">Concepte de Compra *</label>
+                        <label className="block text-[11px] font-bold text-slate-700 mb-1">{t('bankReconciliation.purchaseConcept')}</label>
                         <input
                           type="text"
                           value={compraConcepte}
@@ -1725,23 +1750,23 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
                     <div className="space-y-4">
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
-                          <label className="block text-[11px] font-bold text-slate-700 mb-1">Categoria de Despesa *</label>
+                          <label className="block text-[11px] font-bold text-slate-700 mb-1">{t('bankReconciliation.expenseCategory')}</label>
                           <select
                             value={despesaCategoria}
                             onChange={e => setDespesaCategoria(e.target.value)}
                             className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold"
                           >
-                            <option value="banc">Comissions Bancàries / Targetes</option>
-                            <option value="autonoms">Quota d'Autònoms / RETA</option>
-                            <option value="impostos">Impostos (IVA / IRPF / Taxa)</option>
-                            <option value="nomina">Nòmines / Col·laboradors</option>
-                            <option value="seguretat_social">Seguretat Social</option>
-                            <option value="dietes">Dietes / Desplaçaments</option>
-                            <option value="altres">Altres Despeses Operatives</option>
+                            <option value="banc">{t('bankReconciliation.expenseCat.banc')}</option>
+                            <option value="autonoms">{t('bankReconciliation.expenseCat.autonoms')}</option>
+                            <option value="impostos">{t('bankReconciliation.expenseCat.impostos')}</option>
+                            <option value="nomina">{t('bankReconciliation.expenseCat.nomina')}</option>
+                            <option value="seguretat_social">{t('bankReconciliation.expenseCat.seguretat_social')}</option>
+                            <option value="dietes">{t('bankReconciliation.expenseCat.dietes')}</option>
+                            <option value="altres">{t('bankReconciliation.expenseCat.altres')}</option>
                           </select>
                         </div>
                         <div>
-                          <label className="block text-[11px] font-bold text-slate-700 mb-1">Beneficiari *</label>
+                          <label className="block text-[11px] font-bold text-slate-700 mb-1">{t('bankReconciliation.expenseBeneficiary')}</label>
                           <input
                             type="text"
                             value={despesaBeneficiari}
@@ -1751,7 +1776,7 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
                           />
                         </div>
                         <div>
-                          <label className="block text-[11px] font-bold text-slate-700 mb-1">Unitat de Negoci</label>
+                          <label className="block text-[11px] font-bold text-slate-700 mb-1">{t('bankReconciliation.fieldBusinessUnit')}</label>
                           <select
                             value={despesaUnitatId}
                             onChange={e => setDespesaUnitatId(e.target.value)}
@@ -1765,13 +1790,13 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
                           </select>
                         </div>
                         <div>
-                          <label className="block text-[11px] font-bold text-slate-700 mb-1">Imputar a Entrenador (Opcional)</label>
+                          <label className="block text-[11px] font-bold text-slate-700 mb-1">{t('bankReconciliation.assignCoachOptional')}</label>
                           <select
                             value={despesaEntrenadorId}
                             onChange={e => setDespesaEntrenadorId(e.target.value)}
                             className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold"
                           >
-                            <option value="">— Estructura general —</option>
+                            <option value="">{t('bankReconciliation.generalStructureOption')}</option>
                             {entrenadors.map(en => (
                               <option key={en.id} value={en.id}>
                                 {en.nom}
@@ -1781,7 +1806,7 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
                         </div>
                       </div>
                       <div>
-                        <label className="block text-[11px] font-bold text-slate-700 mb-1">Concepte *</label>
+                        <label className="block text-[11px] font-bold text-slate-700 mb-1">{t('bankReconciliation.expenseConcept')}</label>
                         <input
                           type="text"
                           value={despesaConcepte}
@@ -1805,12 +1830,12 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
                     className="rounded text-indigo-600"
                   />
                   <BookmarkCheck className="w-4 h-4 text-indigo-600" />
-                  <span>Recordar aquest text a la Memòria d'Àlies per a futures conciliacions automàtiques</span>
+                  <span>{t('bankReconciliation.rememberAliasLabel')}</span>
                 </label>
                 {guardarAlies && (
                   <div>
                     <label className="block text-[10px] font-bold text-indigo-800 mb-1">
-                      Paraula o patró a reconèixer dins d'Observacions (ex: "Takenos", "EXPEDIENTE BY-108")
+                      {t('bankReconciliation.aliasPatternLabel')}
                     </label>
                     <input
                       type="text"
@@ -1828,7 +1853,7 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
                   onClick={() => setActiveMov(null)}
                   className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl"
                 >
-                  Cancel·lar
+                  {t('common.cancel')}
                 </button>
                 <button
                   type="submit"
@@ -1836,7 +1861,7 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
                   className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-xl text-xs font-black shadow-sm flex items-center gap-1.5"
                 >
                   {modalSaving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
-                  <span>Confirmar i Conciliar Moviment</span>
+                  <span>{t('bankReconciliation.confirmAndReconcileBtn')}</span>
                 </button>
               </div>
             </form>
@@ -1854,13 +1879,13 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
               <div className="flex items-center gap-2">
                 <BookmarkCheck className="w-5 h-5 text-indigo-600" />
                 <div>
-                  <h3 className="text-base font-black text-indigo-950">Memòria d'Àlies Apresos</h3>
+                  <h3 className="text-base font-black text-indigo-950">{t('bankReconciliation.aliasModalTitle')}</h3>
                   <p className="text-[11px] text-indigo-700">
-                    Regles que identifiquen automàticament ordenants, familiars o expedients opacs al proper CSV.
+                    {t('bankReconciliation.aliasModalSubtitle')}
                   </p>
                 </div>
               </div>
-              <button onClick={() => setShowAliesModal(false)} className="p-1 text-slate-500 hover:text-slate-800">
+              <button onClick={() => setShowAliesModal(false)} aria-label={t('common.close')} className="p-1 text-slate-500 hover:text-slate-800">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -1868,7 +1893,7 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
             <div className="p-5 overflow-y-auto flex-1">
               {aliesList.length === 0 ? (
                 <div className="py-10 text-center text-xs text-slate-500">
-                  Encara no hi ha cap regla d'àlies desada. Quan resolguis un moviment amb un nom opac (ex. «Takenos»), marca la casella «Recordar a la Memòria d'Àlies».
+                  {t('bankReconciliation.aliasEmpty')}
                 </div>
               ) : (
                 <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl">
@@ -1882,19 +1907,19 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
                           <span className="text-slate-400">→</span>
                           <span className="font-bold text-slate-900">
                             {a.tipus_desti === 'client'
-                              ? `Atleta/Client: ${a.client_nom || ''}`
+                              ? t('bankReconciliation.aliasClientDest', { name: a.client_nom || '' })
                               : a.tipus_desti === 'proveidor'
-                              ? `Proveïdor: ${a.proveidor_nom || ''}`
-                              : `Despesa [${a.categoria_despesa}]: ${a.beneficiari_nom}`}
+                              ? t('bankReconciliation.aliasSupplierDest', { name: a.proveidor_nom || '' })
+                              : t('bankReconciliation.aliasExpenseDest', { cat: a.categoria_despesa, name: a.beneficiari_nom })}
                           </span>
                         </div>
-                        {a.article_nom && <p className="text-[11px] text-slate-500 mt-0.5">Article habitual: {a.article_nom}</p>}
+                        {a.article_nom && <p className="text-[11px] text-slate-500 mt-0.5">{t('bankReconciliation.aliasUsualArticle', { name: a.article_nom })}</p>}
                       </div>
                       <button
                         type="button"
                         onClick={() => handleDeleteAlies(a.id)}
                         className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg"
-                        title="Eliminar regla d'àlies"
+                        title={t('bankReconciliation.deleteAliasTitle')}
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>

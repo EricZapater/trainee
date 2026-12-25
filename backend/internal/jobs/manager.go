@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/robfig/cron/v3"
@@ -14,11 +15,28 @@ import (
 	"trainee-backend/internal/store"
 )
 
+type advisoryLocker interface {
+	TryAdvisoryLockWork(ctx context.Context, lockKey string, fn func(ctx context.Context) error) (bool, error)
+}
+
+func (jm *JobManager) runWithCronLock(lockKey string, fn func() error) (bool, error) {
+	if locker, ok := jm.store.(advisoryLocker); ok {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+		defer cancel()
+		return locker.TryAdvisoryLockWork(ctx, lockKey, func(_ context.Context) error {
+			return fn()
+		})
+	}
+	return true, fn()
+}
+
 type JobManager struct {
-	c          *cron.Cron
-	store      store.Store
-	mail       mailer.Mailer
-	jwtSecret  string
+	mu        sync.Mutex
+	started   bool
+	c         *cron.Cron
+	store     store.Store
+	mail      mailer.Mailer
+	jwtSecret string
 
 	weekEntryID     cron.EntryID
 	reminderEntryID cron.EntryID
@@ -32,7 +50,13 @@ func NewJobManager(s store.Store, mail mailer.Mailer, jwtSecret string) *JobMana
 		loc = time.Local
 	}
 	return &JobManager{
-		c:         cron.New(cron.WithLocation(loc)),
+		c: cron.New(
+			cron.WithLocation(loc),
+			cron.WithChain(
+				cron.Recover(cron.DefaultLogger),
+				cron.SkipIfStillRunning(cron.DefaultLogger),
+			),
+		),
 		store:     s,
 		mail:      mail,
 		jwtSecret: jwtSecret,
@@ -44,7 +68,14 @@ func (jm *JobManager) RunWeekGeneratorNow() (string, error) {
 }
 
 func (jm *JobManager) Start() error {
+	jm.mu.Lock()
+	if jm.started {
+		jm.mu.Unlock()
+		return nil
+	}
 	jm.c.Start()
+	jm.started = true
+	jm.mu.Unlock()
 
 	if err := jm.ReloadWeekGenerator(); err != nil {
 		log.Printf("[JobManager] Error carregant WeekGenerator: %v", err)
@@ -55,9 +86,17 @@ func (jm *JobManager) Start() error {
 	}
 
 	// Programar revisió diària d'avisos de cobrament a les 09:00h
+	jm.mu.Lock()
 	billingID, err := jm.c.AddFunc("0 9 * * *", func() {
 		log.Println("[CRON-BILLING] Verificant dia límit de pagament...")
-		if err := RunDailyBillingReminders(jm.store, jm.mail); err != nil {
+		ran, err := jm.runWithCronLock("cron_billing_reminders", func() error {
+			return RunDailyBillingReminders(jm.store, jm.mail)
+		})
+		if !ran {
+			log.Println("[CRON-BILLING] Una altra instància ja està executant la tasca; ometent.")
+			return
+		}
+		if err != nil {
 			log.Printf("[CRON-BILLING] Error executant avisos de cobrament: %v", err)
 		}
 	})
@@ -67,16 +106,32 @@ func (jm *JobManager) Start() error {
 		jm.billingEntryID = billingID
 		log.Println("[JobManager] BillingRemindersCron programat diàriament a les 09:00h.")
 	}
+	jm.mu.Unlock()
 
 	return nil
 }
 
 func (jm *JobManager) Stop() {
-	jm.c.Stop()
+	jm.mu.Lock()
+	if !jm.started {
+		jm.mu.Unlock()
+		return
+	}
+	jm.started = false
+	ctx := jm.c.Stop()
+	jm.mu.Unlock()
+	<-ctx.Done()
 }
 
 // ReloadWeekGenerator llegeix la configuració i reprograma el cron
 func (jm *JobManager) ReloadWeekGenerator() error {
+	jm.mu.Lock()
+	defer jm.mu.Unlock()
+
+	if !jm.started {
+		return nil
+	}
+
 	// 1. Eliminar la tasca existent si n'hi ha
 	if jm.weekEntryID != 0 {
 		jm.c.Remove(jm.weekEntryID)
@@ -110,10 +165,16 @@ func (jm *JobManager) ReloadWeekGenerator() error {
 
 	id, err := jm.c.AddFunc(cronExpr, func() {
 		log.Println("[CRON] Executant generador de setmanes...")
-		err := GenerateUpcomingWeeks(jm.store)
+		ran, err := jm.runWithCronLock("cron_week_generator", func() error {
+			return GenerateUpcomingWeeks(jm.store)
+		})
+		if !ran {
+			log.Println("[CRON] WeekGenerator ja en execució en una altra instància; ometent.")
+			return
+		}
 		if err != nil {
 			errStr := err.Error()
-			jm.store.AddSystemLog(context.Background(), "cron_week_generator", "ERROR", "Error generant setmanes", &errStr)
+			_ = jm.store.AddSystemLog(context.Background(), "cron_week_generator", "ERROR", "Error generant setmanes", &errStr)
 			log.Printf("[CRON] Error generant setmanes: %v", err)
 		} else {
 			log.Println("[CRON] Generació de setmanes completada.")
@@ -130,6 +191,13 @@ func (jm *JobManager) ReloadWeekGenerator() error {
 
 // ReloadReminderCron llegeix la configuració i reprograma el cron
 func (jm *JobManager) ReloadReminderCron() error {
+	jm.mu.Lock()
+	defer jm.mu.Unlock()
+
+	if !jm.started {
+		return nil
+	}
+
 	if jm.reminderEntryID != 0 {
 		jm.c.Remove(jm.reminderEntryID)
 		jm.reminderEntryID = 0
@@ -161,11 +229,17 @@ func (jm *JobManager) ReloadReminderCron() error {
 
 	id, err := jm.c.AddFunc(cronExpr, func() {
 		log.Println("[CRON] Executant enviament de recordatoris de planificació setmanal...")
-		jm.store.AddSystemLog(context.Background(), "cron_reminder", "INFO", "Iniciant enviament de recordatoris", nil)
-		err := GenerateReminders(jm.store, jm.mail, jm.jwtSecret)
+		ran, err := jm.runWithCronLock("cron_reminder_generator", func() error {
+			_ = jm.store.AddSystemLog(context.Background(), "cron_reminder", "INFO", "Iniciant enviament de recordatoris", nil)
+			return GenerateReminders(jm.store, jm.mail, jm.jwtSecret)
+		})
+		if !ran {
+			log.Println("[CRON] ReminderCron ja en execució en una altra instància; ometent.")
+			return
+		}
 		if err != nil {
 			errStr := err.Error()
-			jm.store.AddSystemLog(context.Background(), "cron_reminder", "ERROR", "Error enviant recordatoris", &errStr)
+			_ = jm.store.AddSystemLog(context.Background(), "cron_reminder", "ERROR", "Error enviant recordatoris", &errStr)
 			log.Printf("[CRON] Error enviant recordatoris: %v", err)
 		} else {
 			log.Println("[CRON] Enviament de recordatoris completat.")

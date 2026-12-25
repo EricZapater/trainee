@@ -1,0 +1,95 @@
+name: Continuous Integration (CI)
+
+on:
+  pull_request:
+    branches:
+      - main
+      - pre
+  push:
+    branches:
+      - main
+      - pre
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend-test:
+    name: Backend Vet, Test & Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      - name: Run go vet
+        run: go vet ./...
+
+      - name: Run go test with race detector
+        run: go test -race -count=1 ./...
+
+      - name: Verify server binary builds
+        run: CGO_ENABLED=0 go build -o /tmp/trainee-server ./cmd/server
+
+  frontend-pre-build:
+    name: Frontend PRE (React) Lint, Test & Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend-pre
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: frontend-pre/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Run ESLint
+        run: npm run lint -- --max-warnings=0
+
+      - name: Run unit tests
+        run: npm run test
+
+      - name: Typecheck & build
+        run: npm run build
+
+  frontend-pro-build:
+    name: Frontend PRO (Vue) Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install dependencies (public registry fallback)
+        # Note: frontend/package-lock.json contains private registry URLs until regenerated against npmjs.
+        run: rm -f package-lock.json && npm install --registry=https://registry.npmjs.org/ --no-audit --no-fund
+
+      - name: Build
+        run: npm run build

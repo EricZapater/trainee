@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/csv"
 	"fmt"
-	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -24,6 +23,7 @@ type ClubSortidesHandler struct {
 	Mailer      mailer.Mailer
 	FrontendURL string
 	Notifier    *MissatgesHandler
+	WorkerPool  AsyncRunner
 }
 
 func NewClubSortidesHandler(s store.Store, u *uploader.Uploader, m mailer.Mailer, frontendURL string) *ClubSortidesHandler {
@@ -33,6 +33,14 @@ func NewClubSortidesHandler(s store.Store, u *uploader.Uploader, m mailer.Mailer
 		Mailer:      m,
 		FrontendURL: strings.TrimSuffix(strings.TrimSpace(frontendURL), "/"),
 	}
+}
+
+func (h *ClubSortidesHandler) SetWorkerPool(p AsyncRunner) {
+	h.WorkerPool = p
+}
+
+func (h *ClubSortidesHandler) runAsync(name string, fn func()) {
+	submitAsync(h.WorkerPool, name, fn)
 }
 
 func isClubCoachOrAdmin(c *gin.Context) bool {
@@ -70,7 +78,8 @@ func (h *ClubSortidesHandler) deleteR2KeysAsync(keys []string) {
 	if h.Uploader == nil || len(keys) == 0 {
 		return
 	}
-	go func(toDelete []string) {
+	toDelete := append([]string(nil), keys...)
+	h.runAsync("club_sortides.delete_r2", func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		for _, k := range toDelete {
@@ -79,7 +88,7 @@ func (h *ClubSortidesHandler) deleteR2KeysAsync(keys []string) {
 			}
 			_ = h.Uploader.DeleteR2Object(ctx, k, "")
 		}
-	}(append([]string(nil), keys...))
+	})
 }
 
 // ============================================================
@@ -94,7 +103,7 @@ func (h *ClubSortidesHandler) ListSortides(c *gin.Context) {
 	}
 	list, err := h.Store.ListClubSortides(c.Request.Context(), isClubCoachOrAdmin(c), uidPtr)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error carregant sortides", err)
 		return
 	}
 	c.JSON(http.StatusOK, list)
@@ -131,20 +140,11 @@ func (h *ClubSortidesHandler) serveGPXData(c *gin.Context, sortidaID, publicToke
 		}
 	}
 
-	// Fallback HTTP fetch si fos una URL externa o antiga sense clau R2
-	if strings.HasPrefix(gpxURL, "http://") || strings.HasPrefix(gpxURL, "https://") {
-		resp, errHTTP := http.Get(gpxURL)
-		if errHTTP == nil {
-			defer resp.Body.Close()
-			if resp.StatusCode >= 200 && resp.StatusCode < 300 {
-				body, errB := io.ReadAll(io.LimitReader(resp.Body, 25*1024*1024))
-				if errB == nil {
-					c.Header("Content-Disposition", fmt.Sprintf("inline; filename=%q", filename))
-					c.Data(http.StatusOK, "application/gpx+xml; charset=utf-8", body)
-					return
-				}
-			}
-		}
+	// Fallback HTTP fetch només si apunta al host públic configurat a R2 (evita SSRF)
+	if body, ok := fetchAllowedGPX(gpxURL, h.Uploader); ok {
+		c.Header("Content-Disposition", fmt.Sprintf("inline; filename=%q", filename))
+		c.Data(http.StatusOK, "application/gpx+xml; charset=utf-8", body)
+		return
 	}
 	c.JSON(http.StatusNotFound, gin.H{"error": "fitxer GPX no disponible"})
 }
@@ -209,7 +209,7 @@ func (h *ClubSortidesHandler) PresignFotoIntern(c *gin.Context) {
 	folder := fmt.Sprintf("club/sortides/%s/album", c.Param("id"))
 	uploadURL, r2Key, pubURL, err := h.Uploader.GeneratePresignedPutURL(c.Request.Context(), folder, req.Filename, ct, 20*time.Minute)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error generant URL de pujada", err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{
@@ -238,7 +238,7 @@ func (h *ClubSortidesHandler) UploadFotoDirectIntern(c *gin.Context) {
 	folder := fmt.Sprintf("club/sortides/%s/album", sortidaID)
 	r2Key, finalURL, err := h.Uploader.UploadAssetR2(c.Request.Context(), fileHeader, folder)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondUploadError(c, "error pujant la fotografia", err)
 		return
 	}
 
@@ -275,6 +275,10 @@ func (h *ClubSortidesHandler) AddFotoIntern(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+	if !uploader.ValidateStorageKeyPrefix(req.R2Key, req.URL, "club/sortides/"+sortidaID+"/", "club/sortides/") {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "clau o URL de fitxer no vàlida"})
+		return
+	}
 	foto, err := h.Store.AddClubSortidaFoto(c.Request.Context(), sortidaID, &uid, formatNomCurt(u.Nom, u.Cognoms), u.Email, req)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
@@ -292,7 +296,7 @@ func (h *ClubSortidesHandler) DeleteFotoIntern(c *gin.Context) {
 		c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
 		return
 	}
-	if h.Uploader != nil {
+	if h.Uploader != nil && uploader.ValidateStorageKeyPrefix(r2Key, url, "club/sortides/") {
 		_ = h.Uploader.DeleteR2Object(c.Request.Context(), r2Key, url)
 	}
 	c.JSON(http.StatusOK, gin.H{"status": "eliminada"})
@@ -367,13 +371,10 @@ func (h *ClubSortidesHandler) UploadGestioAssetR2(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "cal adjuntar el fitxer al camp 'file'"})
 		return
 	}
-	folder := c.DefaultPostForm("folder", "club/assets")
-	if !strings.HasPrefix(folder, "club") {
-		folder = "club/assets"
-	}
+	folder := uploader.SanitizeSubfolder(c.DefaultPostForm("folder", "club/assets"), "club", "club/assets")
 	r2Key, finalURL, err := h.Uploader.UploadAssetR2(c.Request.Context(), fileHeader, folder)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondUploadError(c, "error pujant el fitxer", err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{
@@ -419,7 +420,7 @@ func (h *ClubSortidesHandler) ListExterns(c *gin.Context) {
 	}
 	list, err := h.Store.ListClubExterns(c.Request.Context(), onlyOptIn, captatPtr, c.Query("q"))
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error carregant contactes externs", err)
 		return
 	}
 	c.JSON(http.StatusOK, list)
@@ -451,7 +452,7 @@ func (h *ClubSortidesHandler) ExportExternsCSV(c *gin.Context) {
 	}
 	list, err := h.Store.ListClubExterns(c.Request.Context(), onlyOptIn, captatPtr, c.Query("q"))
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error exportant contactes externs", err)
 		return
 	}
 
@@ -556,9 +557,10 @@ func (h *ClubSortidesHandler) PublicInscriureExtern(c *gin.Context) {
 		if toName == "" {
 			toName = "Company/a"
 		}
-		go func(email, nom, sTitol, dLabel, pTrobada, gMaps, modNom, tResum, mURL string) {
+		email, nom, sTitol, dLabel, pTrobada, gMaps, modNom, tResum, mURL := inscripcio.Email, toName, sortida.Titol, dataLabel, sortida.PuntTrobada, sortida.GoogleMapsURL, inscripcio.ModalitatNom, transportSummary, manageURL
+		h.runAsync("club_sortides.confirm_mail", func() {
 			_ = h.Mailer.SendClubSortidaConfirmation(email, nom, sTitol, dLabel, pTrobada, gMaps, modNom, tResum, mURL)
-		}(inscripcio.Email, toName, sortida.Titol, dataLabel, sortida.PuntTrobada, sortida.GoogleMapsURL, inscripcio.ModalitatNom, transportSummary, manageURL)
+		})
 	}
 
 	c.JSON(http.StatusOK, inscripcio)
@@ -603,7 +605,7 @@ func (h *ClubSortidesHandler) PublicPresignFoto(c *gin.Context) {
 	folder := fmt.Sprintf("club/sortides/%s/album", sortidaID)
 	uploadURL, r2Key, pubURL, err := h.Uploader.GeneratePresignedPutURL(c.Request.Context(), folder, req.Filename, ct, 20*time.Minute)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error generant URL de pujada", err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{
@@ -634,7 +636,7 @@ func (h *ClubSortidesHandler) PublicUploadFotoDirect(c *gin.Context) {
 	folder := fmt.Sprintf("club/sortides/%s/album", sortidaID)
 	r2Key, finalURL, err := h.Uploader.UploadAssetR2(c.Request.Context(), fileHeader, folder)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondUploadError(c, "error pujant la fotografia", err)
 		return
 	}
 
@@ -670,6 +672,10 @@ func (h *ClubSortidesHandler) PublicAddFoto(c *gin.Context) {
 		c.JSON(http.StatusForbidden, gin.H{"error": errAuth.Error()})
 		return
 	}
+	if !uploader.ValidateStorageKeyPrefix(req.R2Key, req.URL, "club/sortides/"+sortidaID+"/", "club/sortides/") {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "clau o URL de fitxer no vàlida"})
+		return
+	}
 	foto, err := h.Store.AddClubSortidaFoto(c.Request.Context(), sortidaID, nil, upNom, upEmail, req)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
@@ -681,10 +687,13 @@ func (h *ClubSortidesHandler) PublicAddFoto(c *gin.Context) {
 func (h *ClubSortidesHandler) PublicDeleteFoto(c *gin.Context) {
 	token := c.Param("token")
 	fotoID := c.Param("fotoId")
-	email := c.Query("email")
-	manageToken := c.Query("m")
+	manageToken := strings.TrimSpace(c.Query("m"))
+	if manageToken == "" {
+		c.JSON(http.StatusForbidden, gin.H{"error": "cal un enllaç de gestió vàlid per eliminar fotografies"})
+		return
+	}
 
-	sortidaID, _, verifiedEmail, errAuth := h.Store.VerifyClubExternUploadAuth(c.Request.Context(), token, email, manageToken)
+	sortidaID, _, verifiedEmail, errAuth := h.Store.VerifyClubExternUploadAuth(c.Request.Context(), token, "", manageToken)
 	if errAuth != nil {
 		c.JSON(http.StatusForbidden, gin.H{"error": errAuth.Error()})
 		return
@@ -694,7 +703,7 @@ func (h *ClubSortidesHandler) PublicDeleteFoto(c *gin.Context) {
 		c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
 		return
 	}
-	if h.Uploader != nil {
+	if h.Uploader != nil && uploader.ValidateStorageKeyPrefix(r2Key, url, "club/sortides/") {
 		_ = h.Uploader.DeleteR2Object(c.Request.Context(), r2Key, url)
 	}
 	c.JSON(http.StatusOK, gin.H{"status": "eliminada"})

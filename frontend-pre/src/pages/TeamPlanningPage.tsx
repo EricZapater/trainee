@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
+import { safeExternalUrl } from '../utils/url'
 import { 
   Layers, 
   Calendar as CalendarIcon, 
@@ -30,10 +32,6 @@ import { getAtletaTestsByEntrenador } from '../api/tests'
 import { getNutricioPlans, type NutricioPlanWithDetails } from '../api/nutricio'
 import type { Competicio, Test } from '../types'
 
-const DIES_SETMANA = [
-  'Dilluns', 'Dimarts', 'Dimecres', 'Dijous', 'Divendres', 'Dissabte', 'Diumenge'
-]
-
 interface NutricioTimelineEvent {
   id: string
   type: 'revision_created' | 'revision_scheduled'
@@ -47,7 +45,10 @@ interface NutricioTimelineEvent {
 }
 
 export const TeamPlanningPage: React.FC = () => {
+  const { t } = useTranslation()
   const navigate = useNavigate()
+  const days = [0, 1, 2, 3, 4, 5, 6].map(i => t(`teamPlanning.days.${i}`))
+  const daysShort = [0, 1, 2, 3, 4, 5, 6].map(i => t(`teamPlanning.daysShort.${i}`))
 
   // Mode de vista: 'timeline' (per setmanes: curses, tests, nutrició) o 'agregat' (panoràmica d'equip setmanal)
   const [activeTab, setActiveTab] = useState<'timeline' | 'agregat'>('timeline')
@@ -88,12 +89,6 @@ export const TeamPlanningPage: React.FC = () => {
   const [loadingAgregat, setLoadingAgregat] = useState(false)
   const [activeDayMobile, setActiveDayMobile] = useState<number>(0)
 
-  // Carrega inicial d'atletes i setmanes
-  useEffect(() => {
-    loadAtletesData()
-    loadWeeksData()
-  }, [])
-
   const loadAtletesData = async () => {
     try {
       const data = await getAtletes()
@@ -125,12 +120,32 @@ export const TeamPlanningPage: React.FC = () => {
     }
   }
 
-  // Carregar dades de l'atleta seleccionat (Timeline)
+  // Carrega inicial d'atletes i setmanes
   useEffect(() => {
+    let cancelled = false
+    void Promise.resolve().then(() => {
+      if (cancelled) return
+      void loadAtletesData()
+      void loadWeeksData()
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const [prevSelectedAtletaId, setPrevSelectedAtletaId] = useState(selectedAtletaId)
+  if (selectedAtletaId !== prevSelectedAtletaId) {
+    setPrevSelectedAtletaId(selectedAtletaId)
     if (!selectedAtletaId) {
       setCompeticions([])
       setTests([])
       setNutricioPlans([])
+    }
+  }
+
+  // Carregar dades de l'atleta seleccionat (Timeline)
+  useEffect(() => {
+    if (!selectedAtletaId) {
       return
     }
 
@@ -237,7 +252,7 @@ export const TeamPlanningPage: React.FC = () => {
     const now = new Date()
     now.setHours(0, 0, 0, 0)
 
-    let current = new Date(start)
+    const current = new Date(start)
     let weekNum = 1
 
     while (current < end) {
@@ -277,8 +292,8 @@ export const TeamPlanningPage: React.FC = () => {
 
   // Filtrar tests per rang de setmana
   const getTestsForWeek = (weekStart: Date, weekEnd: Date) => {
-    return tests.filter(t => {
-      const tDate = new Date(t.data_test + 'T00:00:00')
+    return tests.filter(testItem => {
+      const tDate = new Date(testItem.data_test + 'T00:00:00')
       return tDate >= weekStart && tDate <= weekEnd
     })
   }
@@ -369,7 +384,7 @@ export const TeamPlanningPage: React.FC = () => {
   }
 
   const getDayPlan = (diaIdx: number) => {
-    const list: { athlete: AtletaSubmissionSummary; slot: any }[] = []
+    const list: { athlete: AtletaSubmissionSummary; slot: NonNullable<AtletaSubmissionSummary['slots']>[number] }[] = []
     let totalHores = 0
     const activityCounts: { [nom: string]: { count: number; color: string } } = {}
 
@@ -378,7 +393,7 @@ export const TeamPlanningPage: React.FC = () => {
         ath.slots.filter(s => s.dia === diaIdx).forEach(s => {
           list.push({ athlete: ath, slot: s })
           totalHores += (s.durada_hores || 0)
-          const nom = s.activitat_nom || 'Activitat'
+          const nom = s.activitat_nom || t('teamPlanning.activityFallback')
           if (!activityCounts[nom]) {
             activityCounts[nom] = { count: 0, color: s.activitat_color || '#e3001b' }
           }
@@ -399,15 +414,15 @@ export const TeamPlanningPage: React.FC = () => {
         <div>
           <div className="flex items-center gap-2">
             <span className="text-xs font-bold uppercase tracking-wider text-indigo-700 bg-indigo-50 px-2.5 py-0.5 rounded-full border border-indigo-200 flex items-center gap-1">
-              <CalendarCheck className="w-3.5 h-3.5" /> Planificació Tècnica
+              <CalendarCheck className="w-3.5 h-3.5" /> {t('teamPlanning.badge')}
             </span>
           </div>
           <h2 className="text-xl sm:text-2xl font-bold text-text-primary flex items-center gap-2.5 mt-1">
             <Layers className="w-6 h-6 text-brand-500" />
-            Planning & Macrocicles
+            {t('teamPlanning.title')}
           </h2>
           <p className="text-xs sm:text-sm text-text-muted mt-0.5">
-            Organitza la temporada a llarg termini per setmanes (curses, tests i nutrició) o consulta la panoràmica setmanal d'hores del grup.
+            {t('teamPlanning.subtitle')}
           </p>
         </div>
 
@@ -422,7 +437,7 @@ export const TeamPlanningPage: React.FC = () => {
             }`}
           >
             <CalendarIcon className="w-4 h-4" />
-            Timeline per Setmanes
+            {t('teamPlanning.tabTimeline')}
           </button>
           <button
             onClick={() => setActiveTab('agregat')}
@@ -433,7 +448,7 @@ export const TeamPlanningPage: React.FC = () => {
             }`}
           >
             <Activity className="w-4 h-4" />
-            Panoràmica Setmanal Grup
+            {t('teamPlanning.tabAggregate')}
           </button>
         </div>
       </div>
@@ -445,31 +460,31 @@ export const TeamPlanningPage: React.FC = () => {
         <div className="space-y-6 animate-fade-in">
           {/* Llegenda explicativa */}
           <div className="glass-card p-3 sm:p-4 flex items-center justify-between flex-wrap gap-2 text-xs font-semibold">
-            <span className="text-text-muted font-medium mr-1 hidden sm:inline">Llegenda:</span>
+            <span className="text-text-muted font-medium mr-1 hidden sm:inline">{t('teamPlanning.legend')}</span>
             <div className="flex items-center gap-3 flex-wrap">
               <span className="flex items-center gap-1.5">
                 <span className="w-3 h-3 rounded-full bg-rose-600 inline-block shadow-sm"></span>
-                <span>Tipus A (Principal)</span>
+                <span>{t('teamPlanning.legendTypeA')}</span>
               </span>
               <span className="flex items-center gap-1.5">
                 <span className="w-3 h-3 rounded-full bg-amber-500 inline-block shadow-sm"></span>
-                <span>Tipus B (Secundària)</span>
+                <span>{t('teamPlanning.legendTypeB')}</span>
               </span>
               <span className="flex items-center gap-1.5">
                 <span className="w-3 h-3 rounded-full bg-emerald-600 inline-block shadow-sm"></span>
-                <span>Tipus C (Preparació)</span>
+                <span>{t('teamPlanning.legendTypeC')}</span>
               </span>
               <span className="flex items-center gap-1.5">
                 <span className="w-3 h-3 rounded-full bg-indigo-600 inline-block shadow-sm"></span>
-                <span>Test Físic</span>
+                <span>{t('teamPlanning.legendTest')}</span>
               </span>
               <span className="flex items-center gap-1.5">
                 <span className="w-3 h-3 rounded-full bg-teal-600 inline-block shadow-sm"></span>
-                <span>Revisió Nutrició</span>
+                <span>{t('teamPlanning.legendNutriRev')}</span>
               </span>
               <span className="flex items-center gap-1.5">
                 <span className="w-3 h-3 rounded-full bg-sky-500 inline-block shadow-sm"></span>
-                <span>Propera Revisió</span>
+                <span>{t('teamPlanning.legendNextRev')}</span>
               </span>
             </div>
           </div>
@@ -479,7 +494,7 @@ export const TeamPlanningPage: React.FC = () => {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
               {/* Filtre Estat Atletes */}
               <div>
-                <label className="block text-xs font-bold text-text-muted mb-1.5">Estat Atletes</label>
+                <label className="block text-xs font-bold text-text-muted mb-1.5">{t('teamPlanning.filterAthleteStatus')}</label>
                 <div className="flex p-0.5 bg-black/5 dark:bg-white/5 rounded-xl border border-border">
                   <button
                     type="button"
@@ -488,7 +503,7 @@ export const TeamPlanningPage: React.FC = () => {
                       atletaStatusFilter === 'actius' ? 'bg-white shadow-sm text-text-primary' : 'text-text-muted hover:text-text-primary'
                     }`}
                   >
-                    Actius
+                    {t('teamPlanning.filterActive')}
                   </button>
                   <button
                     type="button"
@@ -497,7 +512,7 @@ export const TeamPlanningPage: React.FC = () => {
                       atletaStatusFilter === 'inactius' ? 'bg-white shadow-sm text-text-primary' : 'text-text-muted hover:text-text-primary'
                     }`}
                   >
-                    Inactius
+                    {t('teamPlanning.filterInactive')}
                   </button>
                   <button
                     type="button"
@@ -506,7 +521,7 @@ export const TeamPlanningPage: React.FC = () => {
                       atletaStatusFilter === 'tots' ? 'bg-white shadow-sm text-text-primary' : 'text-text-muted hover:text-text-primary'
                     }`}
                   >
-                    Tots
+                    {t('teamPlanning.filterAll')}
                   </button>
                 </div>
               </div>
@@ -515,14 +530,14 @@ export const TeamPlanningPage: React.FC = () => {
               <div>
                 <div className="flex items-center justify-between mb-1.5">
                   <label className="block text-xs font-bold text-text-muted">
-                    Atleta ({filteredAtletes.length})
+                    {t('teamPlanning.athleteCount', { count: filteredAtletes.length })}
                   </label>
                   {atletaSearchQuery && (
                     <button 
                       onClick={() => setAtletaSearchQuery('')}
                       className="text-[10px] text-text-muted hover:text-text-primary"
                     >
-                      Netejar
+                      {t('teamPlanning.clearBtn')}
                     </button>
                   )}
                 </div>
@@ -531,7 +546,7 @@ export const TeamPlanningPage: React.FC = () => {
                     <Search className="w-3.5 h-3.5 text-text-muted absolute left-2.5 top-1/2 -translate-y-1/2" />
                     <input
                       type="text"
-                      placeholder="Cercar atleta..."
+                      placeholder={t('teamPlanning.searchAthletePlaceholder')}
                       value={atletaSearchQuery}
                       onChange={(e) => setAtletaSearchQuery(e.target.value)}
                       className="w-full pl-8 pr-2.5 py-1 text-xs rounded-lg bg-white border border-border shadow-xs text-text-primary focus:outline-none focus:ring-1 focus:ring-brand-500"
@@ -542,10 +557,10 @@ export const TeamPlanningPage: React.FC = () => {
                     onChange={(e) => setSelectedAtletaId(e.target.value)}
                     className="w-full px-3 py-1.5 text-xs sm:text-sm font-semibold rounded-xl bg-white border border-border shadow-sm text-text-primary focus:outline-none focus:ring-2 focus:ring-brand-500"
                   >
-                    <option value="" disabled>Selecciona un atleta...</option>
+                    <option value="" disabled>{t('teamPlanning.selectAthletePlaceholder')}</option>
                     {filteredAtletes.map(a => (
                       <option key={a.id} value={a.id}>
-                        {a.nom} {a.cognoms || ''} {!a.actiu ? '(Inactiu)' : ''}
+                        {a.nom} {a.cognoms || ''} {!a.actiu ? t('teamPlanning.inactiveTag') : ''}
                       </option>
                     ))}
                   </select>
@@ -554,7 +569,7 @@ export const TeamPlanningPage: React.FC = () => {
 
               {/* Data d'Inici */}
               <div>
-                <label className="block text-xs font-bold text-text-muted mb-1.5">Data d'Inici</label>
+                <label className="block text-xs font-bold text-text-muted mb-1.5">{t('teamPlanning.startDateLabel')}</label>
                 <input
                   type="date"
                   value={startDateStr}
@@ -565,7 +580,7 @@ export const TeamPlanningPage: React.FC = () => {
 
               {/* Període en Mesos & Checkbox */}
               <div>
-                <label className="block text-xs font-bold text-text-muted mb-1.5">Període</label>
+                <label className="block text-xs font-bold text-text-muted mb-1.5">{t('teamPlanning.periodLabel')}</label>
                 <div className="flex gap-1.5">
                   {[3, 6, 9, 12].map(m => (
                     <button
@@ -578,7 +593,7 @@ export const TeamPlanningPage: React.FC = () => {
                           : 'bg-white border-border text-text-secondary hover:bg-bg-hover hover:text-text-primary'
                       }`}
                     >
-                      {m}M
+                      {t('teamPlanning.periodMonths', { count: m })}
                     </button>
                   ))}
                 </div>
@@ -595,13 +610,13 @@ export const TeamPlanningPage: React.FC = () => {
                   className="rounded text-brand-500 focus:ring-brand-400 w-4 h-4 cursor-pointer"
                 />
                 <EyeOff className="w-3.5 h-3.5 text-text-muted" />
-                <span>Amagar competicions descartades</span>
+                <span>{t('teamPlanning.hideDiscarded')}</span>
               </label>
 
               {selectedAtletaObj && (
                 <div className="text-xs text-text-muted flex items-center gap-1.5">
                   <User className="w-3.5 h-3.5" />
-                  Atleta actiu: <strong className="text-text-primary">{selectedAtletaObj.nom} {selectedAtletaObj.cognoms}</strong>
+                  {t('teamPlanning.activeAthleteLabel')} <strong className="text-text-primary">{selectedAtletaObj.nom} {selectedAtletaObj.cognoms}</strong>
                 </div>
               )}
             </div>
@@ -622,11 +637,11 @@ export const TeamPlanningPage: React.FC = () => {
                           {activeNutricioPlan.titol}
                         </h4>
                         <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300">
-                          v{activeNutricioRevision.versio} ACTIVA
+                          {t('teamPlanning.versionActiveBadge', { version: activeNutricioRevision.versio })}
                         </span>
                         {activeNutricioPlan.estat !== 'actiu' && (
                           <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
-                            {activeNutricioPlan.estat}
+                            {t(`nutricio.status.${activeNutricioPlan.estat}`, { defaultValue: activeNutricioPlan.estat })}
                           </span>
                         )}
                       </div>
@@ -636,19 +651,19 @@ export const TeamPlanningPage: React.FC = () => {
                         {activeNutricioRevision.objectiu_ch_g_h !== undefined && (
                           <span className="text-amber-700 font-bold flex items-center gap-1 bg-amber-50 px-2 py-0.5 rounded-lg border border-amber-200">
                             <Flame className="w-3.5 h-3.5 text-amber-500" />
-                            {activeNutricioRevision.objectiu_ch_g_h} g/h CH
+                            {t('teamPlanning.carbsUnit', { val: activeNutricioRevision.objectiu_ch_g_h })}
                           </span>
                         )}
                         {activeNutricioRevision.objectiu_sodi_mg_h !== undefined && (
                           <span className="text-purple-700 font-bold flex items-center gap-1 bg-purple-50 px-2 py-0.5 rounded-lg border border-purple-200">
                             <Zap className="w-3.5 h-3.5 text-purple-500" />
-                            {activeNutricioRevision.objectiu_sodi_mg_h} mg/h Sodi
+                            {t('teamPlanning.sodiumUnit', { val: activeNutricioRevision.objectiu_sodi_mg_h })}
                           </span>
                         )}
                         {activeNutricioRevision.objectiu_fluid_ml_h !== undefined && (
                           <span className="text-blue-700 font-bold flex items-center gap-1 bg-blue-50 px-2 py-0.5 rounded-lg border border-blue-200">
                             <Droplet className="w-3.5 h-3.5 text-blue-500" />
-                            {activeNutricioRevision.objectiu_fluid_ml_h} ml/h Líquids
+                            {t('teamPlanning.fluidsUnit', { val: activeNutricioRevision.objectiu_fluid_ml_h })}
                           </span>
                         )}
                         {activeNutricioRevision.data_revisio && (
@@ -658,8 +673,8 @@ export const TeamPlanningPage: React.FC = () => {
                               : 'text-text-secondary'
                           }`}>
                             <CalendarIcon className="w-3.5 h-3.5" />
-                            Propera revisió: {formatDisplayDate(activeNutricioRevision.data_revisio)}
-                            {isRevisionOverdue(activeNutricioRevision.data_revisio) && ' (Vencuda!)'}
+                            {t('teamPlanning.nextRevision', { date: formatDisplayDate(activeNutricioRevision.data_revisio) })}
+                            {isRevisionOverdue(activeNutricioRevision.data_revisio) && ` ${t('teamPlanning.overdueTag')}`}
                           </span>
                         )}
                       </div>
@@ -670,7 +685,7 @@ export const TeamPlanningPage: React.FC = () => {
                     onClick={() => navigate(`/nutricio?plan_id=${activeNutricioPlan.id}`)}
                     className="self-start md:self-center px-4 py-2 rounded-xl text-xs font-bold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 transition-colors flex items-center gap-1.5 shadow-sm"
                   >
-                    <span>Veure Detall Nutricional</span>
+                    <span>{t('teamPlanning.viewNutritionDetail')}</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </button>
                 </div>
@@ -680,10 +695,10 @@ export const TeamPlanningPage: React.FC = () => {
                     <Apple className="w-6 h-6 text-text-muted" />
                     <div>
                       <p className="font-semibold text-xs sm:text-sm text-text-primary">
-                        Aquest atleta no té cap estratègia nutricional registrada.
+                        {t('teamPlanning.noNutritionTitle')}
                       </p>
                       <p className="text-[11px] text-text-muted">
-                        Pots crear un pla d'avituallament per a les properes competicions i programar revisions periòdiques.
+                        {t('teamPlanning.noNutritionSubtitle')}
                       </p>
                     </div>
                   </div>
@@ -692,7 +707,7 @@ export const TeamPlanningPage: React.FC = () => {
                     className="self-start sm:self-center px-3.5 py-1.5 rounded-xl text-xs font-bold text-brand-600 bg-brand-50 hover:bg-brand-100 border border-brand-200 transition-colors flex items-center gap-1.5"
                   >
                     <Apple className="w-3.5 h-3.5 text-brand-500" />
-                    Crear Pla Nutricional
+                    {t('teamPlanning.createNutritionPlanBtn')}
                   </button>
                 </div>
               )}
@@ -706,10 +721,10 @@ export const TeamPlanningPage: React.FC = () => {
               <div>
                 <h3 className="text-sm sm:text-base font-bold text-text-primary flex items-center gap-2">
                   <Layers className="w-4 h-4 text-brand-500" />
-                  Matriu de Temporada ({generatedWeeks.length} setmanes • {selectedPeriod} mesos)
+                  {t('teamPlanning.matrixTitle', { weeks: generatedWeeks.length, months: selectedPeriod })}
                 </h3>
                 <p className="text-[11px] text-text-muted">
-                  Estructura per files: Nutrició (a dalt) • Tests • Curses • Data d'inici de la setmana (a baix). Clic a qualsevol event per obrir el detall.
+                  {t('teamPlanning.matrixSubtitle')}
                 </p>
               </div>
 
@@ -723,17 +738,17 @@ export const TeamPlanningPage: React.FC = () => {
                       ? 'bg-brand-50 text-brand-700 border-brand-200 shadow-xs'
                       : 'bg-white border-border text-text-secondary hover:text-text-primary'
                   }`}
-                  title={fitToScreen ? "Mode Ajustat: totes les setmanes caben en pantalla" : "Mode Scroll: columnes amples amb desplaçament horitzontal"}
+                  title={fitToScreen ? t('teamPlanning.fitModeTooltip') : t('teamPlanning.scrollModeTooltip')}
                 >
                   {fitToScreen ? (
                     <>
                       <Minimize2 className="w-3.5 h-3.5 text-brand-500" />
-                      <span>Ajustat a pantalla</span>
+                      <span>{t('teamPlanning.fitToScreenBtn')}</span>
                     </>
                   ) : (
                     <>
                       <Maximize2 className="w-3.5 h-3.5 text-text-muted" />
-                      <span>Scroll lliure</span>
+                      <span>{t('teamPlanning.freeScrollBtn')}</span>
                     </>
                   )}
                 </button>
@@ -743,13 +758,13 @@ export const TeamPlanningPage: React.FC = () => {
             {loadingTimeline ? (
               <div className="py-16 text-center text-text-muted space-y-2">
                 <Clock className="w-8 h-8 text-brand-500 animate-spin mx-auto" />
-                <p className="text-sm font-semibold">Carregant el planning de l'atleta...</p>
+                <p className="text-sm font-semibold">{t('teamPlanning.loadingTimeline')}</p>
               </div>
             ) : !selectedAtletaId ? (
               <div className="py-16 text-center text-text-muted space-y-2">
                 <User className="w-10 h-10 text-text-muted mx-auto opacity-40" />
-                <p className="text-sm font-semibold text-text-primary">Selecciona un atleta</p>
-                <p className="text-xs">Tria un esportista del selector superior per veure la seva matriu de planificació.</p>
+                <p className="text-sm font-semibold text-text-primary">{t('teamPlanning.selectAthleteEmptyTitle')}</p>
+                <p className="text-xs">{t('teamPlanning.selectAthleteEmptySubtitle')}</p>
               </div>
             ) : (
               <div className="overflow-x-auto pb-2 custom-scrollbar">
@@ -765,7 +780,7 @@ export const TeamPlanningPage: React.FC = () => {
                       <th className="sticky left-0 z-20 w-24 sm:w-32 p-2 sm:p-2.5 text-left bg-amber-50/90 dark:bg-amber-950/80 backdrop-blur-xs border-r border-border text-[11px] sm:text-xs font-bold text-amber-900 dark:text-amber-200">
                         <div className="flex items-center gap-1.5">
                           <Apple className="w-4 h-4 text-amber-600 shrink-0" />
-                          <span>Nutrició</span>
+                          <span>{t('teamPlanning.rowNutrition')}</span>
                         </div>
                       </th>
 
@@ -792,7 +807,12 @@ export const TeamPlanningPage: React.FC = () => {
                                         ? 'bg-sky-50 text-sky-800 border-sky-300 hover:bg-sky-100 dark:bg-sky-950/60 dark:text-sky-200 dark:border-sky-700'
                                         : 'bg-teal-50 text-teal-800 border-teal-300 hover:bg-teal-100 dark:bg-teal-950/60 dark:text-teal-200 dark:border-teal-700'
                                     }`}
-                                    title={`${nutri.type === 'revision_scheduled' ? 'Propera revisió' : 'Revisió'} v${nutri.versio}: ${nutri.planTitle} (${nutri.ch || 0}g/h CH) - Clic per anar al pla`}
+                                    title={t(
+                                      nutri.type === 'revision_scheduled'
+                                        ? 'teamPlanning.nutriNextRevTooltip'
+                                        : 'teamPlanning.nutriRevTooltip',
+                                      { version: nutri.versio, title: nutri.planTitle, ch: nutri.ch || 0 }
+                                    )}
                                   >
                                     <div className="flex items-center gap-0.5 truncate leading-tight">
                                       <Apple className="w-3 h-3 text-amber-500 shrink-0" />
@@ -820,7 +840,7 @@ export const TeamPlanningPage: React.FC = () => {
                       <th className="sticky left-0 z-20 w-24 sm:w-32 p-2 sm:p-2.5 text-left bg-indigo-50/90 dark:bg-indigo-950/80 backdrop-blur-xs border-r border-border text-[11px] sm:text-xs font-bold text-indigo-900 dark:text-indigo-200">
                         <div className="flex items-center gap-1.5">
                           <Zap className="w-4 h-4 text-indigo-600 shrink-0" />
-                          <span>Tests</span>
+                          <span>{t('teamPlanning.rowTests')}</span>
                         </div>
                       </th>
 
@@ -843,11 +863,11 @@ export const TeamPlanningPage: React.FC = () => {
                                     type="button"
                                     onClick={() => setSelectedTestModal(test)}
                                     className="w-full max-w-[100px] px-1.5 py-1 rounded-lg border bg-indigo-50 text-indigo-800 border-indigo-300 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:text-indigo-200 dark:border-indigo-700 text-[10px] font-bold transition-all transform hover:scale-105 shadow-2xs flex flex-col items-center justify-center cursor-pointer"
-                                    title={`Test: ${test.titol} (${formatDisplayDate(test.data_test)}) - Clic per veure detall`}
+                                    title={t('teamPlanning.testTooltip', { title: test.titol, date: formatDisplayDate(test.data_test) })}
                                   >
                                     <div className="flex items-center gap-0.5 truncate leading-tight w-full justify-center">
                                       <Zap className="w-3 h-3 text-indigo-500 fill-indigo-500 shrink-0" />
-                                      <span className="truncate">{fitToScreen ? 'Test' : test.titol}</span>
+                                      <span className="truncate">{fitToScreen ? t('teamPlanning.testShort') : test.titol}</span>
                                     </div>
                                     {!fitToScreen && (
                                       <span className="text-[9px] text-indigo-600/80 truncate">{formatDisplayDate(test.data_test)}</span>
@@ -871,7 +891,7 @@ export const TeamPlanningPage: React.FC = () => {
                       <th className="sticky left-0 z-20 w-24 sm:w-32 p-2 sm:p-2.5 text-left bg-rose-50/90 dark:bg-rose-950/80 backdrop-blur-xs border-r border-border text-[11px] sm:text-xs font-bold text-rose-900 dark:text-rose-200">
                         <div className="flex items-center gap-1.5">
                           <Trophy className="w-4 h-4 text-rose-600 shrink-0" />
-                          <span>Curses</span>
+                          <span>{t('teamPlanning.rowRaces')}</span>
                         </div>
                       </th>
 
@@ -894,7 +914,7 @@ export const TeamPlanningPage: React.FC = () => {
                                     type="button"
                                     onClick={() => setSelectedCompModal(comp)}
                                     className={`w-full max-w-[100px] px-1.5 py-1 rounded-lg border text-[10px] font-bold transition-all transform hover:scale-105 shadow-2xs flex flex-col items-center justify-center cursor-pointer ${getCompBadgeStyle(comp)}`}
-                                    title={`Cursa: ${comp.nom} (${comp.tipus}) - ${formatDisplayDate(comp.data)} - Clic per veure detall`}
+                                    title={t('teamPlanning.raceTooltip', { name: comp.nom, type: comp.tipus, date: formatDisplayDate(comp.data) })}
                                   >
                                     <div className="flex items-center gap-1 truncate leading-tight w-full justify-center">
                                       <span className={`text-[9px] font-black px-1 rounded-sm uppercase ${getCompTypePill(comp.tipus, comp.estat)}`}>
@@ -924,7 +944,7 @@ export const TeamPlanningPage: React.FC = () => {
                       <th className="sticky left-0 z-20 w-24 sm:w-32 p-2 sm:p-2.5 text-left bg-slate-200/90 dark:bg-slate-700/90 backdrop-blur-xs border-r border-border text-[11px] sm:text-xs font-bold text-text-primary">
                         <div className="flex items-center gap-1.5">
                           <CalendarIcon className="w-4 h-4 text-slate-600 shrink-0" />
-                          <span>Setmana</span>
+                          <span>{t('teamPlanning.rowWeek')}</span>
                         </div>
                       </th>
 
@@ -937,7 +957,7 @@ export const TeamPlanningPage: React.FC = () => {
                               ? 'bg-blue-600 text-white font-black shadow-inner' 
                               : 'text-text-primary hover:bg-slate-200/60 dark:hover:bg-slate-700/60'
                           } ${fitToScreen ? 'min-w-[32px]' : 'min-w-[110px]'}`}
-                          title={`Setmana ${week.index} (${week.labelWeek}): inicia el dilluns ${week.labelDate}`}
+                          title={t('teamPlanning.weekTooltip', { num: week.index, label: week.labelWeek, date: week.labelDate })}
                         >
                           <div className="flex flex-col items-center justify-center leading-tight">
                             <span className={`text-[10px] font-black ${week.isCurrent ? 'text-blue-100' : 'text-text-muted'}`}>
@@ -968,10 +988,10 @@ export const TeamPlanningPage: React.FC = () => {
             <div>
               <h3 className="text-base sm:text-lg font-bold text-text-primary flex items-center gap-2">
                 <Layers className="w-5 h-5 text-indigo-600" />
-                Volum Setmanal d'Equip
+                {t('teamPlanning.aggregateTitle')}
               </h3>
               <p className="text-xs text-text-muted mt-0.5">
-                Navega entre setmanes per comprovar el volum per dia de tots els esportistes.
+                {t('teamPlanning.aggregateSubtitle')}
               </p>
             </div>
 
@@ -994,7 +1014,7 @@ export const TeamPlanningPage: React.FC = () => {
               >
                 {weeks.map(w => (
                   <option key={w.id} value={w.week_start}>
-                    Setmana {formatAgregatDate(w.week_start)} - {formatAgregatDate(w.week_start, 6)}
+                    {t('teamPlanning.weekOption', { start: formatAgregatDate(w.week_start), end: formatAgregatDate(w.week_start, 6) })}
                   </option>
                 ))}
               </select>
@@ -1015,20 +1035,20 @@ export const TeamPlanningPage: React.FC = () => {
           {loadingAgregat ? (
             <div className="py-16 text-center text-text-muted space-y-2 glass-card">
               <Clock className="w-8 h-8 text-indigo-600 animate-spin mx-auto" />
-              <p className="text-sm font-semibold">Carregant dades de la setmana d'equip...</p>
+              <p className="text-sm font-semibold">{t('teamPlanning.loadingAggregate')}</p>
             </div>
           ) : (
             <>
               {/* Selector de dies per a mòbil */}
               <div className="block lg:hidden overflow-x-auto pb-1">
             <div className="flex gap-1.5 w-max">
-              {DIES_SETMANA.map((nomDia, idx) => {
+              {days.map((nomDia, idx) => {
                 const plan = getDayPlan(idx)
                 const isSelected = activeDayMobile === idx
 
                 return (
                   <button
-                    key={nomDia}
+                    key={idx}
                     onClick={() => setActiveDayMobile(idx)}
                     className={`px-3 py-2 rounded-xl text-xs font-bold transition-all flex flex-col items-center min-w-[70px] border ${
                       isSelected 
@@ -1036,7 +1056,7 @@ export const TeamPlanningPage: React.FC = () => {
                         : 'bg-white border-border text-text-secondary hover:bg-bg-hover'
                     }`}
                   >
-                    <span>{nomDia.slice(0, 3)}</span>
+                    <span>{daysShort[idx] || nomDia.slice(0, 3)}</span>
                     <span className="text-[10px] mt-0.5 opacity-80">{formatAgregatDate(selectedWeek, idx)}</span>
                     <span className={`text-[10px] font-extrabold mt-1 px-1.5 py-0.2 rounded-full ${isSelected ? 'bg-white/20 text-white' : 'bg-black/5 text-text-primary'}`}>
                       {plan.totalHores}h
@@ -1049,22 +1069,22 @@ export const TeamPlanningPage: React.FC = () => {
 
           {/* Taula de 7 dies (Escriptori) */}
           <div className="hidden lg:grid grid-cols-7 gap-3">
-            {DIES_SETMANA.map((nomDia, idx) => {
+            {days.map((nomDia, idx) => {
               const plan = getDayPlan(idx)
 
               return (
-                <div key={nomDia} className="glass-card flex flex-col border border-border rounded-2xl overflow-hidden">
+                <div key={idx} className="glass-card flex flex-col border border-border rounded-2xl overflow-hidden">
                   <div className="p-3 bg-black/5 dark:bg-white/5 border-b border-border flex flex-col items-center justify-center">
                     <span className="font-bold text-xs uppercase tracking-wider text-text-primary">{nomDia}</span>
                     <span className="text-[11px] text-text-muted mt-0.5">{formatAgregatDate(selectedWeek, idx)}</span>
                     <div className="mt-2 bg-indigo-50 text-indigo-700 border border-indigo-200 px-2.5 py-0.5 rounded-full text-xs font-extrabold">
-                      {plan.totalHores.toFixed(1)}h totals
+                      {t('teamPlanning.totalHoursShort', { hours: plan.totalHores.toFixed(1) })}
                     </div>
                   </div>
 
                   <div className="p-2 space-y-2 flex-1 min-h-[300px] overflow-y-auto max-h-[550px]">
                     {plan.list.length === 0 ? (
-                      <p className="text-center py-10 text-[11px] text-text-muted">Sense activitats</p>
+                      <p className="text-center py-10 text-[11px] text-text-muted">{t('teamPlanning.noActivities')}</p>
                     ) : (
                       plan.list.map(({ athlete, slot }, i) => (
                         <div 
@@ -1082,7 +1102,7 @@ export const TeamPlanningPage: React.FC = () => {
                               className="w-2.5 h-2.5 rounded-full shrink-0" 
                               style={{ backgroundColor: slot.activitat_color || '#e3001b' }}
                             />
-                            <span className="text-text-secondary truncate">{slot.activitat_nom || 'Activitat'}</span>
+                            <span className="text-text-secondary truncate">{slot.activitat_nom || t('teamPlanning.activityFallback')}</span>
                           </div>
                           {slot.notes && (
                             <p className="text-[10px] text-text-muted italic truncate">"{slot.notes}"</p>
@@ -1105,18 +1125,18 @@ export const TeamPlanningPage: React.FC = () => {
                   <div className="flex items-center justify-between pb-3 border-b border-border">
                     <div>
                       <h4 className="font-bold text-base text-text-primary">
-                        {DIES_SETMANA[activeDayMobile]} ({formatAgregatDate(selectedWeek, activeDayMobile)})
+                        {days[activeDayMobile]} ({formatAgregatDate(selectedWeek, activeDayMobile)})
                       </h4>
-                      <p className="text-xs text-text-muted">{plan.list.length} atletes entrenant</p>
+                      <p className="text-xs text-text-muted">{t('teamPlanning.athletesTrainingCount', { count: plan.list.length })}</p>
                     </div>
                     <span className="bg-indigo-600 text-white text-xs font-black px-3 py-1 rounded-full shadow-sm">
-                      {plan.totalHores.toFixed(1)} hores totals
+                      {t('teamPlanning.totalHoursLong', { hours: plan.totalHores.toFixed(1) })}
                     </span>
                   </div>
 
                   <div className="space-y-2.5">
                     {plan.list.length === 0 ? (
-                      <p className="text-center py-8 text-xs text-text-muted">Sense activitats programades per aquest dia</p>
+                      <p className="text-center py-8 text-xs text-text-muted">{t('teamPlanning.noActivitiesDay')}</p>
                     ) : (
                       plan.list.map(({ athlete, slot }, i) => (
                         <div key={i} className="p-3 rounded-xl bg-white dark:bg-slate-800 border border-border shadow-xs flex items-center justify-between gap-3">
@@ -1124,7 +1144,7 @@ export const TeamPlanningPage: React.FC = () => {
                             <p className="font-bold text-xs text-text-primary truncate">{athlete.nom} {athlete.cognoms}</p>
                             <div className="flex items-center gap-1.5 text-xs text-text-secondary">
                               <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: slot.activitat_color || '#e3001b' }} />
-                              <span className="truncate">{slot.activitat_nom || 'Activitat'}</span>
+                              <span className="truncate">{slot.activitat_nom || t('teamPlanning.activityFallback')}</span>
                             </div>
                             {slot.notes && (
                               <p className="text-[11px] text-text-muted italic truncate">"{slot.notes}"</p>
@@ -1155,7 +1175,7 @@ export const TeamPlanningPage: React.FC = () => {
             <div className="flex items-start justify-between">
               <div>
                 <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full uppercase tracking-wider ${getCompTypePill(selectedCompModal.tipus, selectedCompModal.estat)}`}>
-                  Tipus {selectedCompModal.tipus}
+                  {t('teamPlanning.compModalTypeBadge', { type: selectedCompModal.tipus })}
                 </span>
                 <h3 className="text-lg font-bold text-text-primary mt-1">{selectedCompModal.nom}</h3>
                 <p className="text-xs text-text-muted flex items-center gap-1.5 mt-0.5">
@@ -1165,6 +1185,7 @@ export const TeamPlanningPage: React.FC = () => {
               </div>
               <button
                 onClick={() => setSelectedCompModal(null)}
+                aria-label={t('common.close')}
                 className="p-1.5 text-text-muted hover:text-text-primary rounded-xl hover:bg-bg-hover"
               >
                 <X className="w-5 h-5" />
@@ -1174,46 +1195,46 @@ export const TeamPlanningPage: React.FC = () => {
             <div className="space-y-3 py-2 border-y border-border text-xs">
               <div className="grid grid-cols-2 gap-3">
                 <div className="bg-black/5 dark:bg-white/5 p-3 rounded-2xl">
-                  <span className="text-[10px] uppercase font-bold text-text-muted block">Distància</span>
+                  <span className="text-[10px] uppercase font-bold text-text-muted block">{t('teamPlanning.distanceLabel')}</span>
                   <span className="font-extrabold text-sm text-text-primary">
-                    {selectedCompModal.kms ? `${selectedCompModal.kms} km` : 'No definit'}
+                    {selectedCompModal.kms ? `${selectedCompModal.kms} km` : t('teamPlanning.notDefined')}
                   </span>
                 </div>
                 <div className="bg-black/5 dark:bg-white/5 p-3 rounded-2xl">
-                  <span className="text-[10px] uppercase font-bold text-text-muted block">Desnivell</span>
+                  <span className="text-[10px] uppercase font-bold text-text-muted block">{t('teamPlanning.elevationLabel')}</span>
                   <span className="font-extrabold text-sm text-text-primary">
-                    {selectedCompModal.desnivell ? `+${selectedCompModal.desnivell} m` : 'No definit'}
+                    {selectedCompModal.desnivell ? `+${selectedCompModal.desnivell} m` : t('teamPlanning.notDefined')}
                   </span>
                 </div>
               </div>
 
               <div className="flex items-center justify-between p-3 rounded-2xl bg-black/5 dark:bg-white/5">
-                <span className="font-semibold text-text-muted">Estat al Calendari:</span>
+                <span className="font-semibold text-text-muted">{t('teamPlanning.calendarStatusLabel')}</span>
                 <span className={`font-bold px-2.5 py-0.5 rounded-full text-xs ${
                   selectedCompModal.registrat
                     ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
                     : 'bg-amber-100 text-amber-800 border border-amber-300'
                 }`}>
-                  {selectedCompModal.registrat ? 'Al calendari de disponibilitat' : 'Pendent de traspassar'}
+                  {selectedCompModal.registrat ? t('teamPlanning.compInCalendar') : t('teamPlanning.pendingTransfer')}
                 </span>
               </div>
 
               {selectedCompModal.comentaris && (
                 <div className="p-3 rounded-2xl bg-black/5 dark:bg-white/5">
-                  <span className="text-[10px] uppercase font-bold text-text-muted block mb-1">Comentaris de l'Atleta</span>
+                  <span className="text-[10px] uppercase font-bold text-text-muted block mb-1">{t('teamPlanning.athleteCommentsLabel')}</span>
                   <p className="text-text-primary italic">"{selectedCompModal.comentaris}"</p>
                 </div>
               )}
 
-              {selectedCompModal.enllac && (
+              {safeExternalUrl(selectedCompModal.enllac) && (
                 <a
-                  href={selectedCompModal.enllac}
+                  href={safeExternalUrl(selectedCompModal.enllac)}
                   target="_blank"
-                  rel="noreferrer"
+                  rel="noopener noreferrer"
                   className="flex items-center justify-between p-3 rounded-2xl bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 transition-colors font-bold"
                 >
                   <span className="flex items-center gap-1.5">
-                    <ExternalLink className="w-4 h-4" /> Web oficial de la cursa
+                    <ExternalLink className="w-4 h-4" /> {t('teamPlanning.officialWebLink')}
                   </span>
                   <ArrowRight className="w-4 h-4" />
                 </a>
@@ -1226,7 +1247,7 @@ export const TeamPlanningPage: React.FC = () => {
                   className="flex items-center justify-between p-3 rounded-2xl bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 transition-colors font-bold"
                 >
                   <span className="flex items-center gap-1.5">
-                    <FileDown className="w-4 h-4" /> Descarregar track GPX
+                    <FileDown className="w-4 h-4" /> {t('teamPlanning.downloadGpxLink')}
                   </span>
                   <ArrowRight className="w-4 h-4" />
                 </a>
@@ -1238,7 +1259,7 @@ export const TeamPlanningPage: React.FC = () => {
                 onClick={() => setSelectedCompModal(null)}
                 className="px-4 py-2 rounded-xl text-xs font-bold bg-black/5 hover:bg-black/10 text-text-primary transition-colors"
               >
-                Tancar
+                {t('common.close')}
               </button>
             </div>
           </div>
@@ -1254,7 +1275,7 @@ export const TeamPlanningPage: React.FC = () => {
             <div className="flex items-start justify-between">
               <div>
                 <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full uppercase tracking-wider bg-indigo-100 text-indigo-800 border border-indigo-200">
-                  Prova Física / Test
+                  {t('teamPlanning.testModalBadge')}
                 </span>
                 <h3 className="text-lg font-bold text-text-primary mt-1">{selectedTestModal.titol}</h3>
                 <p className="text-xs text-text-muted flex items-center gap-1.5 mt-0.5">
@@ -1264,6 +1285,7 @@ export const TeamPlanningPage: React.FC = () => {
               </div>
               <button
                 onClick={() => setSelectedTestModal(null)}
+                aria-label={t('common.close')}
                 className="p-1.5 text-text-muted hover:text-text-primary rounded-xl hover:bg-bg-hover"
               >
                 <X className="w-5 h-5" />
@@ -1272,30 +1294,30 @@ export const TeamPlanningPage: React.FC = () => {
 
             <div className="space-y-3 py-2 border-y border-border text-xs">
               <div className="flex items-center justify-between p-3 rounded-2xl bg-black/5 dark:bg-white/5">
-                <span className="font-semibold text-text-muted">Estat al Calendari:</span>
+                <span className="font-semibold text-text-muted">{t('teamPlanning.calendarStatusLabel')}</span>
                 <span className={`font-bold px-2.5 py-0.5 rounded-full text-xs ${
                   selectedTestModal.registrat
                     ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
                     : 'bg-amber-100 text-amber-800 border border-amber-300'
                 }`}>
-                  {selectedTestModal.registrat ? 'Al calendari de l\'atleta' : 'Pendent de traspassar'}
+                  {selectedTestModal.registrat ? t('teamPlanning.testInCalendar') : t('teamPlanning.pendingTransfer')}
                 </span>
               </div>
 
               {selectedTestModal.data_recordatori && (
                 <div className="p-3 rounded-2xl bg-black/5 dark:bg-white/5 flex items-center justify-between">
-                  <span className="font-semibold text-text-muted">Recordatori per repetir:</span>
+                  <span className="font-semibold text-text-muted">{t('teamPlanning.repeatReminderLabel')}</span>
                   <span className="font-bold text-text-primary">{formatDisplayDate(selectedTestModal.data_recordatori)}</span>
                 </div>
               )}
 
               {selectedTestModal.comentaris ? (
                 <div className="p-3 rounded-2xl bg-black/5 dark:bg-white/5">
-                  <span className="text-[10px] uppercase font-bold text-text-muted block mb-1">Observacions & Instruccions</span>
+                  <span className="text-[10px] uppercase font-bold text-text-muted block mb-1">{t('teamPlanning.observationsLabel')}</span>
                   <p className="text-text-primary">{selectedTestModal.comentaris}</p>
                 </div>
               ) : (
-                <p className="text-text-muted text-[11px] italic">Sense comentaris addicionals.</p>
+                <p className="text-text-muted text-[11px] italic">{t('teamPlanning.noAdditionalComments')}</p>
               )}
             </div>
 
@@ -1308,13 +1330,13 @@ export const TeamPlanningPage: React.FC = () => {
                 className="px-3.5 py-2 rounded-xl text-xs font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 transition-colors flex items-center gap-1.5"
               >
                 <ClipboardList className="w-3.5 h-3.5" />
-                Anar a Gestió de Tests
+                {t('teamPlanning.goToTestsBtn')}
               </button>
               <button
                 onClick={() => setSelectedTestModal(null)}
                 className="px-4 py-2 rounded-xl text-xs font-bold bg-black/5 hover:bg-black/10 text-text-primary transition-colors"
               >
-                Tancar
+                {t('common.close')}
               </button>
             </div>
           </div>

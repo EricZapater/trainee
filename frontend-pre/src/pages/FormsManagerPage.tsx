@@ -1,5 +1,7 @@
-import React, { useState, useEffect, useMemo } from 'react'
+import React, { useState, useEffect, useMemo, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
+import { useDialog } from '../context/DialogContext'
 import { 
   FileText, 
   Plus, 
@@ -26,8 +28,13 @@ import {
   type FormWithQuestions 
 } from '../api/forms'
 import { FormTagsInput } from '../components/FormTagsInput'
+import { getDateLocale } from '../i18n'
 
 export const FormsManagerPage: React.FC = () => {
+  const { t, i18n } = useTranslation()
+  const { confirm } = useDialog()
+  const lang = i18n.language
+  const dateLocale = getDateLocale(lang)
   const navigate = useNavigate()
   const [forms, setForms] = useState<FormWithQuestions[]>([])
   const [loading, setLoading] = useState(true)
@@ -56,26 +63,32 @@ export const FormsManagerPage: React.FC = () => {
   // Copy feedback state
   const [copiedId, setCopiedId] = useState<string | null>(null)
 
-  const showToast = (message: string, type: 'success' | 'error' = 'success') => {
+  const showToast = useCallback((message: string, type: 'success' | 'error' = 'success') => {
     setToast({ message, type })
     setTimeout(() => setToast(null), 3500)
-  }
+  }, [])
 
-  const loadForms = async () => {
+  const loadForms = useCallback(async () => {
     setLoading(true)
     try {
       const data = await listForms()
       setForms(data)
     } catch {
-      showToast('Error en carregar els formularis', 'error')
+      showToast(t('formsManager.loadError'), 'error')
     } finally {
       setLoading(false)
     }
-  }
+  }, [showToast, t])
 
   useEffect(() => {
-    loadForms()
-  }, [])
+    let cancelled = false
+    void Promise.resolve().then(() => {
+      if (!cancelled) return loadForms()
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [loadForms])
 
   // Aggregate unique tags across all forms with counts
   const tagStats = useMemo(() => {
@@ -97,9 +110,9 @@ export const FormsManagerPage: React.FC = () => {
         }
       }
     }
-    const sorted = Array.from(map.values()).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'ca'))
+    const sorted = Array.from(map.values()).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, lang))
     return { tags: sorted, untaggedCount, allLabels: sorted.map(s => s.label) }
-  }, [forms])
+  }, [forms, lang])
 
   const filteredForms = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
@@ -107,7 +120,7 @@ export const FormsManagerPage: React.FC = () => {
       if (statusFilter === 'active' && !f.actiu) return false
       if (statusFilter === 'draft' && f.actiu) return false
 
-      const fTagsLow = (f.tags || []).map(t => t.toLowerCase())
+      const fTagsLow = (f.tags || []).map(tag => tag.toLowerCase())
       if (onlyUntagged && fTagsLow.length > 0) return false
       if (selectedTags.length > 0) {
         const hasAll = selectedTags.every(sel => fTagsLow.includes(sel.toLowerCase()))
@@ -125,8 +138,8 @@ export const FormsManagerPage: React.FC = () => {
   const toggleFilterTag = (label: string) => {
     setOnlyUntagged(false)
     setSelectedTags(prev => {
-      const exists = prev.some(t => t.toLowerCase() === label.toLowerCase())
-      if (exists) return prev.filter(t => t.toLowerCase() !== label.toLowerCase())
+      const exists = prev.some(tag => tag.toLowerCase() === label.toLowerCase())
+      if (exists) return prev.filter(tag => tag.toLowerCase() !== label.toLowerCase())
       return [...prev, label]
     })
   }
@@ -145,14 +158,14 @@ export const FormsManagerPage: React.FC = () => {
     setCreating(true)
     try {
       const created = await createForm(newTitle.trim(), newDesc.trim() || null, newActiu, [], newNotify, newTags)
-      showToast('Formulari creat correctament! Redirigint al constructor...')
+      showToast(t('formsManager.createdSuccess'))
       setCreateModalOpen(false)
       setNewTitle('')
       setNewDesc('')
       setNewTags([])
       navigate(`/entrenador/forms/${created.id}/edit`)
     } catch {
-      showToast('No s\'ha pogut crear el formulari', 'error')
+      showToast(t('formsManager.createError'), 'error')
     } finally {
       setCreating(false)
     }
@@ -170,34 +183,34 @@ export const FormsManagerPage: React.FC = () => {
     try {
       const res = await updateFormTags(tagModalForm.id, editingTags)
       setForms(prev => prev.map(f => (f.id === tagModalForm.id ? { ...f, tags: res.tags } : f)))
-      showToast('Tags actualitzats correctament!')
+      showToast(t('formsManager.tagsUpdated'))
       setTagModalForm(null)
     } catch {
-      showToast('Error desant els tags del formulari', 'error')
+      showToast(t('formsManager.tagsError'), 'error')
     } finally {
       setSavingTags(false)
     }
   }
 
   const handleDelete = async (id: string, title: string) => {
-    if (!window.confirm(`Segur que vols eliminar el formulari "${title}"? Aquesta acció no es pot desfer.`)) return
+    if (!(await confirm({ message: t('formsManager.deleteConfirm', { title }), variant: 'danger' }))) return
     try {
       await deleteForm(id)
-      showToast('Formulari eliminat correctament')
+      showToast(t('formsManager.deletedSuccess'))
       setForms(prev => prev.filter(f => f.id !== id))
     } catch {
-      showToast('Error en eliminar el formulari', 'error')
+      showToast(t('formsManager.deleteError'), 'error')
     }
   }
 
   const handleClone = async (id: string) => {
     try {
       const res = await cloneForm(id)
-      showToast('Formulari duplicat amb èxit!')
+      showToast(t('formsManager.clonedSuccess'))
       await loadForms()
       navigate(`/entrenador/forms/${res.id}/edit`)
     } catch {
-      showToast('Error en duplicar el formulari', 'error')
+      showToast(t('formsManager.cloneError'), 'error')
     }
   }
 
@@ -205,7 +218,7 @@ export const FormsManagerPage: React.FC = () => {
     const publicUrl = `${window.location.origin}/forms/${form.id}`
     navigator.clipboard.writeText(publicUrl)
     setCopiedId(form.id)
-    showToast('Enllaç públic copiat al porta-retalls!')
+    showToast(t('formsManager.linkCopied'))
     setTimeout(() => setCopiedId(null), 2500)
   }
 
@@ -232,10 +245,10 @@ export const FormsManagerPage: React.FC = () => {
             <div className="w-9 h-9 rounded-xl bg-brand-50 flex items-center justify-center text-brand-600">
               <FileText className="w-5 h-5" />
             </div>
-            <h1 className="text-xl sm:text-2xl font-bold text-text-primary tracking-tight">Formularis Dinàmics & Captació</h1>
+            <h1 className="text-xl sm:text-2xl font-bold text-text-primary tracking-tight">{t('formsManager.title')}</h1>
           </div>
           <p className="text-xs sm:text-sm text-text-muted mt-1">
-            Crea qüestionaris d'alta, categoritza'ls per tags (ex: <em>1r contacte</em>, <em>força</em>, <em>trail</em>) i gestiona les candidatures.
+            {t('formsManager.subtitlePrefix')} <em>{t('formsManager.subtitleExamples')}</em>{t('formsManager.subtitleSuffix')}
           </p>
         </div>
 
@@ -244,7 +257,7 @@ export const FormsManagerPage: React.FC = () => {
           className="btn-primary text-sm py-2.5 px-4 w-full sm:w-auto flex items-center justify-center gap-2 shadow-sm"
         >
           <Plus className="w-4 h-4" />
-          <span>Nou Formulari</span>
+          <span>{t('formsManager.newFormBtn')}</span>
         </button>
       </div>
 
@@ -258,7 +271,7 @@ export const FormsManagerPage: React.FC = () => {
                 type="text"
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
-                placeholder="Cerca per títol, descripció o tag..."
+                placeholder={t('formsManager.searchPlaceholder')}
                 className="w-full pl-9 pr-3 py-2 bg-bg-surface border border-border rounded-xl text-xs sm:text-sm text-text-primary outline-none focus:border-brand-500"
               />
             </div>
@@ -266,9 +279,9 @@ export const FormsManagerPage: React.FC = () => {
             <div className="flex items-center gap-1.5 flex-wrap">
               {(
                 [
-                  { id: 'all', label: `Tots (${forms.length})` },
-                  { id: 'active', label: `Actius (${forms.filter(f => f.actiu).length})` },
-                  { id: 'draft', label: `Esborranys (${forms.filter(f => !f.actiu).length})` }
+                  { id: 'all', label: t('formsManager.filterAll', { count: forms.length }) },
+                  { id: 'active', label: t('formsManager.filterActive', { count: forms.filter(f => f.actiu).length }) },
+                  { id: 'draft', label: t('formsManager.filterDraft', { count: forms.filter(f => !f.actiu).length }) }
                 ] as const
               ).map(st => (
                 <button
@@ -291,7 +304,7 @@ export const FormsManagerPage: React.FC = () => {
           <div className="flex items-center gap-1.5 flex-wrap pt-2 border-t border-border/70">
             <span className="text-[11px] font-bold text-text-muted uppercase tracking-wider flex items-center gap-1 mr-1">
               <Tag className="w-3.5 h-3.5 text-indigo-500" />
-              <span>Tags:</span>
+              <span>{t('formsManager.tagsLabel')}</span>
             </span>
 
             <button
@@ -306,26 +319,26 @@ export const FormsManagerPage: React.FC = () => {
                   : 'bg-bg-surface text-text-secondary border-border hover:border-indigo-300'
               }`}
             >
-              Totes les categories
+              {t('formsManager.allCategories')}
             </button>
 
-            {tagStats.tags.map(t => {
-              const isSelected = selectedTags.some(s => s.toLowerCase() === t.label.toLowerCase())
+            {tagStats.tags.map(tagStat => {
+              const isSelected = selectedTags.some(s => s.toLowerCase() === tagStat.label.toLowerCase())
               return (
                 <button
-                  key={t.label}
+                  key={tagStat.label}
                   type="button"
-                  onClick={() => toggleFilterTag(t.label)}
+                  onClick={() => toggleFilterTag(tagStat.label)}
                   className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border transition-all ${
                     isSelected
                       ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs'
                       : 'bg-indigo-50/70 text-indigo-800 border-indigo-200 hover:bg-indigo-100'
                   }`}
-                  title="Pots combinar més d'un tag alhora (ex: 1r contacte + força)"
+                  title={t('formsManager.combineTagsTitle')}
                 >
-                  <span>{t.label}</span>
+                  <span>{tagStat.label}</span>
                   <span className={`text-[10px] px-1.5 py-0.2 rounded-full ${isSelected ? 'bg-white/20 text-white' : 'bg-white text-indigo-700'}`}>
-                    {t.count}
+                    {tagStat.count}
                   </span>
                 </button>
               )
@@ -344,7 +357,7 @@ export const FormsManagerPage: React.FC = () => {
                     : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'
                 }`}
               >
-                Sense tags ({tagStats.untaggedCount})
+                {t('formsManager.untagged', { count: tagStats.untaggedCount })}
               </button>
             )}
 
@@ -355,7 +368,7 @@ export const FormsManagerPage: React.FC = () => {
                 className="ml-auto text-xs font-bold text-rose-600 hover:underline flex items-center gap-1"
               >
                 <X className="w-3.5 h-3.5" />
-                <span>Netejar filtres</span>
+                <span>{t('formsManager.clearFilters')}</span>
               </button>
             )}
           </div>
@@ -366,32 +379,32 @@ export const FormsManagerPage: React.FC = () => {
       {loading ? (
         <div className="flex flex-col items-center justify-center py-20 gap-3">
           <Loader2 className="w-8 h-8 text-brand-500 animate-spin" />
-          <p className="text-text-muted text-sm font-medium">Carregant formularis...</p>
+          <p className="text-text-muted text-sm font-medium">{t('formsManager.loading')}</p>
         </div>
       ) : forms.length === 0 ? (
         <div className="glass-card p-12 text-center text-text-muted space-y-3">
           <FileText className="w-12 h-12 mx-auto text-slate-300" />
-          <h3 className="text-base font-bold text-text-primary">Encara no hi ha cap formulari creat</h3>
+          <h3 className="text-base font-bold text-text-primary">{t('formsManager.emptyTitle')}</h3>
           <p className="text-xs max-w-sm mx-auto">
-            Crea el teu primer qüestionari per compartir-lo amb nous atletes o recopilar dades de l'equip.
+            {t('formsManager.emptyDesc')}
           </p>
           <button
             onClick={() => setCreateModalOpen(true)}
             className="btn-primary inline-flex items-center gap-1.5 text-xs py-2 px-4 font-bold"
           >
             <Plus className="w-4 h-4" />
-            <span>Crear primer formulari</span>
+            <span>{t('formsManager.createFirstBtn')}</span>
           </button>
         </div>
       ) : filteredForms.length === 0 ? (
         <div className="glass-card p-10 text-center space-y-2">
-          <p className="text-sm font-bold text-text-primary">Cap formulari coincideix amb els tags o filtres seleccionats.</p>
+          <p className="text-sm font-bold text-text-primary">{t('formsManager.emptyFiltered')}</p>
           <button
             type="button"
             onClick={clearAllFilters}
             className="text-xs font-bold text-brand-600 hover:underline"
           >
-            Mostrar tots els formularis
+            {t('formsManager.showAllBtn')}
           </button>
         </div>
       ) : (
@@ -410,11 +423,11 @@ export const FormsManagerPage: React.FC = () => {
                         ? 'bg-emerald-100 text-emerald-800 border border-emerald-300' 
                         : 'bg-slate-100 text-slate-700 border border-slate-300'
                     }`}>
-                      {form.actiu ? 'Actiu' : 'Esborrany'}
+                      {form.actiu ? t('formsManager.statusActive') : t('formsManager.statusDraft')}
                     </span>
                     
                     <span className="text-[11px] text-text-muted font-medium">
-                      {new Date(form.created_at).toLocaleDateString('ca-ES')}
+                      {new Date(form.created_at).toLocaleDateString(dateLocale)}
                     </span>
                   </div>
 
@@ -423,7 +436,7 @@ export const FormsManagerPage: React.FC = () => {
                   </h3>
                   
                   <p className="text-xs text-text-secondary mt-1 line-clamp-2 min-h-[2rem]">
-                    {form.descripcio || 'Sense descripció.'}
+                    {form.descripcio || t('formsManager.noDescription')}
                   </p>
 
                   {/* Tags de categorització + Botó ràpid d'edició */}
@@ -440,7 +453,7 @@ export const FormsManagerPage: React.FC = () => {
                               ? 'bg-indigo-600 text-white border-indigo-600'
                               : 'bg-indigo-50 text-indigo-800 border-indigo-200 hover:bg-indigo-100'
                           }`}
-                          title={`Filtrar per «${tag}»`}
+                          title={t('formsManager.filterByTagTitle', { tag })}
                         >
                           <Tag className="w-2.5 h-2.5" />
                           <span>{tag}</span>
@@ -452,22 +465,22 @@ export const FormsManagerPage: React.FC = () => {
                       type="button"
                       onClick={() => openQuickTagsModal(form)}
                       className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-bg-surface hover:bg-indigo-50 text-text-muted hover:text-indigo-700 border border-dashed border-border hover:border-indigo-300 transition-colors"
-                      title="Afegir o editar tags d'aquest formulari"
+                      title={t('formsManager.editTagsTitle')}
                     >
                       <Tag className="w-2.5 h-2.5" />
-                      <span>{(form.tags || []).length > 0 ? 'Editar tags' : '+ Afegir tags'}</span>
+                      <span>{(form.tags || []).length > 0 ? t('formsManager.editTagsBtn') : t('formsManager.addTagsBtn')}</span>
                     </button>
                   </div>
 
                   <div className="mt-3.5 flex items-center gap-4 text-xs text-text-secondary py-2 px-3 bg-bg-hover/70 rounded-xl border border-border">
                     <div className="flex items-center gap-1.5">
                       <FileText className="w-4 h-4 text-brand-500" />
-                      <span><strong>{qCount}</strong> preguntes</span>
+                      <span><strong>{qCount}</strong> {t('formsManager.questionsCount', { count: qCount })}</span>
                     </div>
                     <div className="w-px h-3 bg-border" />
                     <div className="flex items-center gap-1.5">
                       <Users className="w-4 h-4 text-emerald-600" />
-                      <span><strong>{form.responses_count || 0}</strong> respostes</span>
+                      <span><strong>{form.responses_count || 0}</strong> {t('formsManager.responsesCount', { count: form.responses_count || 0 })}</span>
                     </div>
                   </div>
                 </div>
@@ -480,7 +493,7 @@ export const FormsManagerPage: React.FC = () => {
                       className="flex items-center justify-center gap-1.5 px-3 py-2 bg-brand-50 hover:bg-brand-100 text-brand-700 border border-brand-200 rounded-xl text-xs font-bold transition"
                     >
                       <Edit3 className="w-3.5 h-3.5" />
-                      <span>Constructor</span>
+                      <span>{t('formsManager.builderBtn')}</span>
                     </button>
 
                     <button
@@ -488,7 +501,7 @@ export const FormsManagerPage: React.FC = () => {
                       className="flex items-center justify-center gap-1.5 px-3 py-2 bg-bg-surface hover:bg-bg-hover text-text-primary border border-border rounded-xl text-xs font-bold transition shadow-sm"
                     >
                       <Users className="w-3.5 h-3.5 text-text-muted" />
-                      <span>Respostes ({form.responses_count || 0})</span>
+                      <span>{t('formsManager.responsesBtn', { count: form.responses_count || 0 })}</span>
                     </button>
                   </div>
 
@@ -496,17 +509,17 @@ export const FormsManagerPage: React.FC = () => {
                     <button
                       onClick={() => handleCopyLink(form)}
                       className="flex-1 flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-lg text-xs font-semibold text-text-secondary hover:text-text-primary hover:bg-bg-hover transition"
-                      title="Copiar enllaç públic"
+                      title={t('formsManager.copyLinkTitle')}
                     >
                       {copiedId === form.id ? (
                         <>
                           <Check className="w-3.5 h-3.5 text-emerald-600" />
-                          <span className="text-emerald-700 font-bold">Copiat!</span>
+                          <span className="text-emerald-700 font-bold">{t('formsManager.copied')}</span>
                         </>
                       ) : (
                         <>
                           <Copy className="w-3.5 h-3.5 text-text-muted" />
-                          <span>Copiar Link</span>
+                          <span>{t('formsManager.copyLink')}</span>
                         </>
                       )}
                     </button>
@@ -516,7 +529,7 @@ export const FormsManagerPage: React.FC = () => {
                       target="_blank"
                       rel="noreferrer"
                       className="p-1.5 text-text-muted hover:text-brand-600 hover:bg-bg-hover rounded-lg transition"
-                      title="Previsualitzar vista pública"
+                      title={t('formsManager.previewTitle')}
                     >
                       <ExternalLink className="w-4 h-4" />
                     </a>
@@ -524,7 +537,7 @@ export const FormsManagerPage: React.FC = () => {
                     <button
                       onClick={() => handleClone(form.id)}
                       className="p-1.5 text-text-muted hover:text-text-primary hover:bg-bg-hover rounded-lg transition"
-                      title="Duplicar formulari"
+                      title={t('formsManager.cloneTitle')}
                     >
                       <CopyCheck className="w-4 h-4" />
                     </button>
@@ -532,7 +545,7 @@ export const FormsManagerPage: React.FC = () => {
                     <button
                       onClick={() => handleDelete(form.id, form.titol)}
                       className="p-1.5 text-text-muted hover:text-rose-600 hover:bg-rose-50 rounded-lg transition"
-                      title="Eliminar formulari"
+                      title={t('formsManager.deleteTitle')}
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -552,12 +565,13 @@ export const FormsManagerPage: React.FC = () => {
               <div>
                 <h3 className="text-base font-bold text-text-primary flex items-center gap-2">
                   <Tag className="w-5 h-5 text-indigo-600" />
-                  <span>Categoritzar per Tags</span>
+                  <span>{t('formsManager.tagsModalTitle')}</span>
                 </h3>
                 <p className="text-xs text-text-muted mt-0.5 line-clamp-1">{tagModalForm.titol}</p>
               </div>
               <button
                 onClick={() => setTagModalForm(null)}
+                aria-label={t('common.close')}
                 className="text-text-muted hover:text-text-primary p-1 rounded-lg"
               >
                 <X className="w-5 h-5" />
@@ -567,7 +581,7 @@ export const FormsManagerPage: React.FC = () => {
             <form onSubmit={handleSaveQuickTags} className="space-y-4">
               <div>
                 <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1.5">
-                  Tags del Formulari
+                  {t('formsManager.tagsModalLabel')}
                 </label>
                 <FormTagsInput
                   tags={editingTags}
@@ -582,7 +596,7 @@ export const FormsManagerPage: React.FC = () => {
                   onClick={() => setTagModalForm(null)}
                   className="px-4 py-2 text-xs font-semibold text-text-secondary hover:bg-bg-hover rounded-xl border border-border transition"
                 >
-                  Cancel·lar
+                  {t('common.cancel')}
                 </button>
                 <button
                   type="submit"
@@ -590,7 +604,7 @@ export const FormsManagerPage: React.FC = () => {
                   className="btn-primary px-5 py-2 text-xs font-bold flex items-center gap-1.5 disabled:opacity-50"
                 >
                   {savingTags && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  <span>Desar Tags</span>
+                  <span>{t('formsManager.saveTagsBtn')}</span>
                 </button>
               </div>
             </form>
@@ -605,10 +619,11 @@ export const FormsManagerPage: React.FC = () => {
             <div className="flex items-center justify-between pb-3 border-b border-border">
               <h3 className="text-base font-bold text-text-primary flex items-center gap-2">
                 <FileText className="w-5 h-5 text-brand-500" />
-                <span>Crear Nou Formulari</span>
+                <span>{t('formsManager.createModalTitle')}</span>
               </h3>
               <button 
                 onClick={() => setCreateModalOpen(false)}
+                aria-label={t('common.close')}
                 className="text-text-muted hover:text-text-primary p-1 rounded-lg"
               >
                 <X className="w-5 h-5" />
@@ -618,12 +633,12 @@ export const FormsManagerPage: React.FC = () => {
             <form onSubmit={handleCreate} className="space-y-4">
               <div>
                 <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
-                  Títol del Formulari *
+                  {t('formsManager.titleLabel')}
                 </label>
                 <input
                   type="text"
                   required
-                  placeholder="Ex: Formulari d'Ingrés Temporada 2026/27"
+                  placeholder={t('formsManager.titlePlaceholder')}
                   value={newTitle}
                   onChange={e => setNewTitle(e.target.value)}
                   className="w-full bg-bg-surface border border-border rounded-xl px-3.5 py-2 text-text-primary placeholder-text-muted focus:outline-none focus:border-brand-500 text-sm font-semibold"
@@ -632,7 +647,7 @@ export const FormsManagerPage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
-                  Tags de Categoria (opcional)
+                  {t('formsManager.categoryTagsLabel')}
                 </label>
                 <FormTagsInput
                   tags={newTags}
@@ -643,11 +658,11 @@ export const FormsManagerPage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
-                  Descripció o Benvinguda (opcional)
+                  {t('formsManager.descLabel')}
                 </label>
                 <textarea
                   rows={3}
-                  placeholder="Explica als candidats el propòsit d'aquest qüestionari..."
+                  placeholder={t('formsManager.descPlaceholder')}
                   value={newDesc}
                   onChange={e => setNewDesc(e.target.value)}
                   className="w-full bg-bg-surface border border-border rounded-xl px-3.5 py-2 text-text-primary placeholder-text-muted focus:outline-none focus:border-brand-500 text-sm"
@@ -663,8 +678,8 @@ export const FormsManagerPage: React.FC = () => {
                     className="w-4 h-4 text-brand-500 rounded border-border focus:ring-0"
                   />
                   <div>
-                    <span className="text-sm font-bold text-text-primary">Publicar immediatament (Actiu)</span>
-                    <p className="text-xs text-text-muted">Si està desmarcat es desarà com a esborrany.</p>
+                    <span className="text-sm font-bold text-text-primary">{t('formsManager.publishNowLabel')}</span>
+                    <p className="text-xs text-text-muted">{t('formsManager.publishNowDesc')}</p>
                   </div>
                 </label>
 
@@ -676,8 +691,8 @@ export const FormsManagerPage: React.FC = () => {
                     className="w-4 h-4 text-brand-500 rounded border-border focus:ring-0"
                   />
                   <div>
-                    <span className="text-sm font-bold text-text-primary">Notificar entrenadors per correu</span>
-                    <p className="text-xs text-text-muted">Envia un avís a l'equip tècnic a cada nova inscripció.</p>
+                    <span className="text-sm font-bold text-text-primary">{t('formsManager.notifyCoachesLabel')}</span>
+                    <p className="text-xs text-text-muted">{t('formsManager.notifyCoachesDesc')}</p>
                   </div>
                 </label>
               </div>
@@ -688,7 +703,7 @@ export const FormsManagerPage: React.FC = () => {
                   onClick={() => setCreateModalOpen(false)}
                   className="px-4 py-2 text-xs font-semibold text-text-secondary hover:bg-bg-hover rounded-xl border border-border transition"
                 >
-                  Cancel·lar
+                  {t('common.cancel')}
                 </button>
                 <button
                   type="submit"
@@ -696,7 +711,7 @@ export const FormsManagerPage: React.FC = () => {
                   className="btn-primary px-5 py-2 text-xs font-bold flex items-center gap-1.5 disabled:opacity-50"
                 >
                   {creating && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  <span>Continuar al Constructor</span>
+                  <span>{t('formsManager.continueToBuilderBtn')}</span>
                 </button>
               </div>
             </form>

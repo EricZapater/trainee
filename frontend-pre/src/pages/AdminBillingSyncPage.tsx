@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useMemo } from 'react'
+import React, { useState, useEffect, useMemo, useCallback } from 'react'
+import { useTranslation } from 'react-i18next'
 import {
   FileSpreadsheet,
   RefreshCw,
@@ -17,6 +18,8 @@ import {
   type AdminBillingSyncRow,
   type AdminBillingSyncApplyItem
 } from '../api/admin'
+import { getDateLocale } from '../i18n'
+import { getApiErrorMessage } from '../utils/errors'
 
 interface RowEditState {
   checked: boolean
@@ -34,6 +37,8 @@ interface RowEditState {
 }
 
 export const AdminBillingSyncPage: React.FC = () => {
+  const { t, i18n } = useTranslation()
+  const dateLocale = getDateLocale(i18n.language)
   const [data, setData] = useState<AdminBillingSyncPreviewResponse | null>(null)
   const [selectedFormId, setSelectedFormId] = useState<string>('')
   const [loading, setLoading] = useState(true)
@@ -49,12 +54,12 @@ export const AdminBillingSyncPage: React.FC = () => {
   // Estat editable fila a fila
   const [rowEdits, setRowEdits] = useState<Record<string, RowEditState>>({})
 
-  const notify = (type: 'success' | 'error', text: string) => {
+  const notify = useCallback((type: 'success' | 'error', text: string) => {
     setToast({ type, text })
     setTimeout(() => setToast(null), 4500)
-  }
+  }, [])
 
-  const loadPreview = async (formId?: string) => {
+  const loadPreview = useCallback(async (formId?: string) => {
     setLoading(true)
     try {
       const res = await getAdminBillingSyncPreview(formId)
@@ -81,16 +86,22 @@ export const AdminBillingSyncPage: React.FC = () => {
         }
       }
       setRowEdits(nextEdits)
-    } catch (err: any) {
-      notify('error', err.response?.data?.error || 'Error carregant la previsualització de quadratura')
+    } catch (err: unknown) {
+      notify('error', getApiErrorMessage(err, t('adminBillingSync.loadError')))
     } finally {
       setLoading(false)
     }
-  }
+  }, [notify, t])
 
   useEffect(() => {
-    loadPreview()
-  }, [])
+    let cancelled = false
+    void Promise.resolve().then(() => {
+      if (!cancelled) return loadPreview()
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [loadPreview])
 
   // Quan l'admin modifica el mapatge global d'una activitat -> UNE, actualitzem les files pendents d'aquella activitat
   const toggleGlobalActivityUNE = (activity: string, uneId: string) => {
@@ -209,20 +220,20 @@ export const AdminBillingSyncPage: React.FC = () => {
       if (item) items.push(item)
     }
     if (items.length === 0) {
-      notify('error', 'No hi ha cap fila amb atleta assignat seleccionada')
+      notify('error', t('adminBillingSync.noRowsSelected'))
       return
     }
     try {
       setApplying(true)
       const res = await applyAdminBillingSync(items)
       if (res.errors && res.errors.length > 0) {
-        notify('error', `Aplicats ${res.aplicats}, amb avisos: ${res.errors.join(' | ')}`)
+        notify('error', t('adminBillingSync.batchPartial', { count: res.aplicats, errors: res.errors.join(' | ') }))
       } else {
-        notify('success', `✓ ${res.aplicats} fitxes d'atletes i UNEs actualitzades i sobreescrites amb èxit!`)
+        notify('success', t('adminBillingSync.batchSuccess', { count: res.aplicats }))
       }
       await loadPreview(selectedFormId)
-    } catch (err: any) {
-      notify('error', err.response?.data?.error || 'Error aplicant la quadratura massiva')
+    } catch (err: unknown) {
+      notify('error', getApiErrorMessage(err, t('adminBillingSync.batchError')))
     } finally {
       setApplying(false)
     }
@@ -231,7 +242,7 @@ export const AdminBillingSyncPage: React.FC = () => {
   const handleApplySingleRow = async (responseId: string) => {
     const item = buildItemPayload(responseId)
     if (!item) {
-      notify('error', "Selecciona primer a quin atleta correspon aquesta resposta")
+      notify('error', t('adminBillingSync.selectAthleteFirst'))
       return
     }
     try {
@@ -240,11 +251,11 @@ export const AdminBillingSyncPage: React.FC = () => {
       if (res.errors && res.errors.length > 0) {
         notify('error', res.errors.join(' | '))
       } else {
-        notify('success', "Fitxa d'atleta i UNEs actualitzades!")
+        notify('success', t('adminBillingSync.rowSuccess'))
       }
       await loadPreview(selectedFormId)
-    } catch (err: any) {
-      notify('error', err.response?.data?.error || 'Error aplicant la fila')
+    } catch (err: unknown) {
+      notify('error', getApiErrorMessage(err, t('adminBillingSync.rowError')))
     } finally {
       setApplyingRowId(null)
     }
@@ -274,15 +285,15 @@ export const AdminBillingSyncPage: React.FC = () => {
         <div>
           <div className="flex items-center gap-2">
             <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black uppercase tracking-wider bg-purple-100 text-purple-800 border border-purple-200">
-              Eina Ad-Hoc d'Administració
+              {t('adminBillingSync.badge')}
             </span>
           </div>
           <h1 className="text-xl sm:text-2xl font-black text-text-primary mt-1 flex items-center gap-2">
             <FileSpreadsheet className="w-6 h-6 text-purple-600" />
-            <span>Quadratura Formulari «Datos Facturación» → Atletes & UNEs</span>
+            <span>{t('adminBillingSync.title')}</span>
           </h1>
           <p className="text-xs text-text-muted mt-0.5 max-w-3xl">
-             Vincula les respostes del formulari amb els atletes registrats, <strong>sobreescriu</strong> les seves dades fiscals (`fin_clients`) i els assigna <strong>1 o N Unitats de Negoci</strong> (ex. <em>Entrenaments</em>, <em>Gitraining</em>).
+            {t('adminBillingSync.subtitlePrefix')} <strong>{t('adminBillingSync.subtitleOverwrite')}</strong> {t('adminBillingSync.subtitleMid')} <strong>{t('adminBillingSync.subtitleUne')}</strong> <em>{t('adminBillingSync.subtitleExamples')}</em>
           </p>
         </div>
 
@@ -298,7 +309,7 @@ export const AdminBillingSyncPage: React.FC = () => {
             >
               {data.forms.map(f => (
                 <option key={f.id} value={f.id}>
-                  {f.titol} ({f.responses_count} resp.)
+                  {f.titol} ({f.responses_count} {t('adminBillingSync.responsesShort')})
                 </option>
               ))}
             </select>
@@ -309,7 +320,7 @@ export const AdminBillingSyncPage: React.FC = () => {
             onClick={() => loadPreview(selectedFormId)}
             disabled={loading}
             className="p-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl transition-colors"
-            title="Refrescar dades"
+            title={t('adminBillingSync.refreshTitle')}
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-purple-600' : ''}`} />
           </button>
@@ -321,7 +332,7 @@ export const AdminBillingSyncPage: React.FC = () => {
         <div className="glass-card p-4 bg-purple-50/30 border border-purple-200/70 space-y-3">
           <div className="flex items-center gap-2 text-xs font-black text-purple-950">
             <Building2 className="w-4 h-4 text-purple-600" />
-            <span>Mapatge Automàtic de la Pregunta «Actividad que realizas» cap a Unitats de Negoci (1 o N):</span>
+            <span>{t('adminBillingSync.globalMappingTitle')}</span>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {data.activitats_uniques.map(act => {
@@ -362,23 +373,23 @@ export const AdminBillingSyncPage: React.FC = () => {
           <div className="flex items-center gap-1.5 flex-wrap">
             {(
               [
-                { id: 'pendents', label: `Pendents (${data.total_respostes - data.ja_sincronitzats})` },
-                { id: 'verd', label: `🟢 Exactes (${data.verds})` },
-                { id: 'ambar', label: `🟡 Per Nom (${data.ambars})` },
-                { id: 'gris', label: `⚪ Sense vincle (${data.grisos})` },
-                { id: 'sincronitzat', label: `✓ Ja aplicades (${data.ja_sincronitzats})` },
-                { id: 'tots', label: `Totes (${data.total_respostes})` }
+                { id: 'pendents', label: t('adminBillingSync.filters.pending', { count: data.total_respostes - data.ja_sincronitzats }) },
+                { id: 'verd', label: t('adminBillingSync.filters.exact', { count: data.verds }) },
+                { id: 'ambar', label: t('adminBillingSync.filters.byName', { count: data.ambars }) },
+                { id: 'gris', label: t('adminBillingSync.filters.unlinked', { count: data.grisos }) },
+                { id: 'sincronitzat', label: t('adminBillingSync.filters.applied', { count: data.ja_sincronitzats }) },
+                { id: 'tots', label: t('adminBillingSync.filters.all', { count: data.total_respostes }) }
               ] as const
-            ).map(t => (
+            ).map(tier => (
               <button
-                key={t.id}
+                key={tier.id}
                 type="button"
-                onClick={() => setFilterTier(t.id)}
+                onClick={() => setFilterTier(tier.id)}
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
-                  filterTier === t.id ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  filterTier === tier.id ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                 }`}
               >
-                {t.label}
+                {tier.label}
               </button>
             ))}
           </div>
@@ -390,7 +401,7 @@ export const AdminBillingSyncPage: React.FC = () => {
                 type="text"
                 value={search}
                 onChange={e => setSearch(e.target.value)}
-                placeholder="Cerca atleta, NIF, email..."
+                placeholder={t('adminBillingSync.searchPlaceholder')}
                 className="w-full pl-8 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs outline-none focus:border-purple-500"
               />
             </div>
@@ -402,7 +413,7 @@ export const AdminBillingSyncPage: React.FC = () => {
               className="px-4 py-2 bg-purple-600 hover:bg-purple-700 disabled:opacity-40 text-white rounded-xl text-xs font-black shadow-sm transition-all flex items-center gap-1.5"
             >
               {applying ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Zap className="w-4 h-4" />}
-              <span>Sobreescriure i Quadrar ({selectedCount}) Seleccionats</span>
+              <span>{t('adminBillingSync.applySelectedBtn', { count: selectedCount })}</span>
             </button>
           </div>
         </div>
@@ -413,17 +424,17 @@ export const AdminBillingSyncPage: React.FC = () => {
         {loading ? (
           <div className="p-14 text-center text-xs text-text-muted flex flex-col items-center gap-2">
             <RefreshCw className="w-6 h-6 animate-spin text-purple-600" />
-            <span>Analitzant respostes i creuant amb la base d'atletes...</span>
+            <span>{t('adminBillingSync.loading')}</span>
           </div>
         ) : visibleRows.length === 0 ? (
           <div className="p-12 text-center space-y-1">
             <p className="text-sm font-bold text-slate-700">
               {(data?.total_respostes ?? 0) === 0
-                ? `El formulari «${data?.selected_form_nom || 'DATOS FACTURACION'}» encara no té cap resposta en aquest entorn.`
-                : 'Cap resposta en aquest filtre.'}
+                ? t('adminBillingSync.emptyNoResponses', { form: data?.selected_form_nom || 'DATOS FACTURACION' })
+                : t('adminBillingSync.emptyFilter')}
             </p>
             <p className="text-xs text-text-muted">
-              Quan l'obris a PRO amb totes les respostes d'atletes, aquí veuràs cada fila puntejada pel semàfor llesta per aplicar d'una tacada.
+              {t('adminBillingSync.emptyProHint')}
             </p>
           </div>
         ) : (
@@ -464,24 +475,24 @@ export const AdminBillingSyncPage: React.FC = () => {
                             }`}
                           >
                             {r.semafor === 'verd'
-                              ? '🟢 Match Exacte'
+                              ? t('adminBillingSync.exactMatch')
                               : r.semafor === 'ambar'
-                              ? '🟡 Match per Nom'
+                              ? t('adminBillingSync.nameMatch')
                               : r.semafor === 'sincronitzat'
-                              ? '✓ Ja Sincronitzat'
-                              : '⚪ Sense Match'}
+                              ? t('adminBillingSync.alreadySynced')
+                              : t('adminBillingSync.noMatch')}
                           </span>
 
                           {r.es_duplicat_antic && (
                             <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800">
-                              Resposta antiga duplicada (desmarcada)
+                              {t('adminBillingSync.oldDuplicateBadge')}
                             </span>
                           )}
 
                           <span className="text-xs font-black text-slate-900">{r.nom_candidat}</span>
                           <span className="text-xs text-slate-500 font-mono">{r.email_candidat}</span>
                           <span className="text-[11px] text-slate-400">
-                            · {new Date(r.created_at).toLocaleDateString('ca-ES')}
+                            · {new Date(r.created_at).toLocaleDateString(dateLocale)}
                           </span>
                         </div>
                         <p className="text-[11px] text-slate-500 mt-0.5">{r.motiu_match}</p>
@@ -500,10 +511,10 @@ export const AdminBillingSyncPage: React.FC = () => {
                               : 'bg-amber-50 border-amber-300 text-amber-900'
                           }`}
                         >
-                          <option value="">— Selecciona Atleta de TrainEE —</option>
+                          <option value="">{t('adminBillingSync.selectAthletePlaceholder')}</option>
                           {data?.atletes.map(a => (
                             <option key={a.usuari_id} value={a.usuari_id}>
-                              {a.nom_complet} ({a.email}){!a.actiu ? ' [Inactiu]' : ''}
+                              {a.nom_complet} ({a.email}){!a.actiu ? ` ${t('adminBillingSync.inactiveTag')}` : ''}
                             </option>
                           ))}
                         </select>
@@ -516,7 +527,7 @@ export const AdminBillingSyncPage: React.FC = () => {
                         className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white rounded-xl text-xs font-bold flex items-center gap-1"
                       >
                         {isRowSaving ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
-                        <span>Aplicar</span>
+                        <span>{t('adminBillingSync.applyBtn')}</span>
                       </button>
                     </div>
                   </div>
@@ -524,7 +535,7 @@ export const AdminBillingSyncPage: React.FC = () => {
                   {/* Fila inferior: Camps Fiscals Editables + Selecció 1..N UNEs */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 pl-0 lg:pl-7 text-xs">
                     <div className="lg:col-span-2">
-                      <label className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">Nom Fiscal Complet</label>
+                      <label className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">{t('adminBillingSync.fiscalName')}</label>
                       <input
                         type="text"
                         value={edit.nom_fiscal}
@@ -535,10 +546,10 @@ export const AdminBillingSyncPage: React.FC = () => {
 
                     <div>
                       <label className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">
-                        {edit.tipus_id_fiscal} / Document
+                        {edit.tipus_id_fiscal} / {t('adminBillingSync.documentSuffix')}
                         {r.nif_actual_atleta && r.nif_actual_atleta !== edit.nif_cif && (
-                          <span className="text-amber-700 ml-1" title={`Sobreescriurà NIF antic: ${r.nif_actual_atleta}`}>
-                            (antic: {r.nif_actual_atleta})
+                          <span className="text-amber-700 ml-1" title={t('adminBillingSync.oldNifTooltip', { nif: r.nif_actual_atleta })}>
+                            {t('adminBillingSync.oldNifTag', { nif: r.nif_actual_atleta })}
                           </span>
                         )}
                       </label>
@@ -551,8 +562,8 @@ export const AdminBillingSyncPage: React.FC = () => {
                           <option value="NIF">NIF</option>
                           <option value="NIE">NIE</option>
                           <option value="CIF">CIF</option>
-                          <option value="Passaport">Pass.</option>
-                          <option value="Altre">Altre</option>
+                          <option value="Passaport">{t('adminBillingSync.docPassShort')}</option>
+                          <option value="Altre">{t('adminBillingSync.docOther')}</option>
                         </select>
                         <input
                           type="text"
@@ -564,7 +575,7 @@ export const AdminBillingSyncPage: React.FC = () => {
                     </div>
 
                     <div className="lg:col-span-2">
-                      <label className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">Domicili Fiscal</label>
+                      <label className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">{t('adminBillingSync.fiscalAddress')}</label>
                       <input
                         type="text"
                         value={edit.adreca}
@@ -575,7 +586,7 @@ export const AdminBillingSyncPage: React.FC = () => {
 
                     <div className="grid grid-cols-2 gap-1.5">
                       <div>
-                        <label className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">CP</label>
+                        <label className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">{t('adminBillingSync.postalCode')}</label>
                         <input
                           type="text"
                           value={edit.cp}
@@ -584,7 +595,7 @@ export const AdminBillingSyncPage: React.FC = () => {
                         />
                       </div>
                       <div>
-                        <label className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">País</label>
+                        <label className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">{t('adminBillingSync.country')}</label>
                         <input
                           type="text"
                           value={edit.pais}
@@ -595,7 +606,7 @@ export const AdminBillingSyncPage: React.FC = () => {
                     </div>
 
                     <div>
-                      <label className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">Població</label>
+                      <label className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">{t('adminBillingSync.city')}</label>
                       <input
                         type="text"
                         value={edit.poblacio}
@@ -605,7 +616,7 @@ export const AdminBillingSyncPage: React.FC = () => {
                     </div>
 
                     <div>
-                      <label className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">Província</label>
+                      <label className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">{t('adminBillingSync.province')}</label>
                       <input
                         type="text"
                         value={edit.provincia}
@@ -615,7 +626,7 @@ export const AdminBillingSyncPage: React.FC = () => {
                     </div>
 
                     <div>
-                      <label className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">Telèfon</label>
+                      <label className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">{t('adminBillingSync.phone')}</label>
                       <input
                         type="text"
                         value={edit.telefon}
@@ -626,7 +637,7 @@ export const AdminBillingSyncPage: React.FC = () => {
 
                     <div className="lg:col-span-3">
                       <label className="block text-[10px] font-bold text-purple-800 uppercase mb-0.5">
-                        Unitats de Negoci de l'Atleta (1 o N) {r.activitat_raw ? `· Resp: «${r.activitat_raw}»` : ''}
+                        {t('adminBillingSync.athleteUnesLabel')} {r.activitat_raw ? `· ${t('adminBillingSync.responsePrefix')} «${r.activitat_raw}»` : ''}
                       </label>
                       <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
                         {data?.unitats_negoci.map(une => {

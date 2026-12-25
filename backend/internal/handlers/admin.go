@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"golang.org/x/crypto/bcrypt"
@@ -56,21 +57,62 @@ func (h *AdminHandler) Impersonate(c *gin.Context) {
 		return
 	}
 
+	// Guardem la sessió d'admin original a una cookie HttpOnly separada si encara no està impersonant
+	if existingAdmin, errC := c.Cookie(auth.AdminSessionCookieName); errC != nil || strings.TrimSpace(existingAdmin) == "" {
+		if currentAdminTok := auth.ExtractRequestToken(c); currentAdminTok != "" {
+			auth.SetSessionCookie(c, auth.AdminSessionCookieName, currentAdminTok, 86400)
+		}
+	}
+	auth.SetSessionCookie(c, auth.SessionCookieName, token, 86400)
+
 	c.JSON(http.StatusOK, gin.H{
 		"token": token,
 		"user": gin.H{
-			"id":                 targetUser.ID,
-			"nom":                targetUser.Nom,
-			"cognoms":            targetUser.Cognoms,
-			"email":              targetUser.Email,
-			"rol":                targetUser.Rol,
+			"id":                   targetUser.ID,
+			"nom":                  targetUser.Nom,
+			"cognoms":              targetUser.Cognoms,
+			"email":                targetUser.Email,
+			"rol":                  targetUser.Rol,
 			"es_administracio":     targetUser.EsAdministracio,
 			"es_editor_academia":   targetUser.EsEditorAcademia,
 			"es_estadistiques":     targetUser.EsEstadistiques,
 			"must_change_password": targetUser.MustChangePassword,
 			"actiu":                targetUser.Actiu,
-			"idioma":             targetUser.Idioma,
+			"idioma":               targetUser.Idioma,
 		},
+	})
+}
+
+func (h *AdminHandler) RestoreAdminSession(c *gin.Context) {
+	adminTok, err := c.Cookie(auth.AdminSessionCookieName)
+	if err != nil || strings.TrimSpace(adminTok) == "" {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "no hi ha cap sessió d'administrador per restaurar"})
+		return
+	}
+	claims, err := auth.ValidateToken(strings.TrimSpace(adminTok), h.JWTSecret)
+	if err != nil || claims.Rol != "admin" {
+		auth.ClearSessionCookie(c, auth.AdminSessionCookieName)
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "sessió d'administrador invàlida o caducada"})
+		return
+	}
+	sub, _ := claims.GetSubject()
+	if claims.IssuedAt != nil && auth.IsTokenRevoked(sub, claims.IssuedAt.Time) {
+		auth.ClearSessionCookie(c, auth.AdminSessionCookieName)
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "sessió d'administrador revocada"})
+		return
+	}
+	adminUser, err := h.Store.GetUsuariByID(c.Request.Context(), sub)
+	if err != nil || adminUser == nil || !adminUser.Actiu || adminUser.Rol != "admin" {
+		auth.ClearSessionCookie(c, auth.AdminSessionCookieName)
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "usuari administrador no disponible"})
+		return
+	}
+
+	auth.SetSessionCookie(c, auth.SessionCookieName, strings.TrimSpace(adminTok), 86400)
+	auth.ClearSessionCookie(c, auth.AdminSessionCookieName)
+	c.JSON(http.StatusOK, gin.H{
+		"token": strings.TrimSpace(adminTok),
+		"user":  adminUser,
 	})
 }
 
@@ -171,12 +213,13 @@ func (h *AdminHandler) ResetPassword(c *gin.Context) {
 	}
 
 	if err := h.Store.UpdateUsuariPassword(ctx, targetID, string(hashedPassword)); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "error actualitzant la contrasenya"})
+		respondInternalError(c, "error actualitzant la contrasenya", err)
 		return
 	}
+	auth.RevokeUserTokensBefore(targetID, time.Now())
 
 	if err := h.Mailer.SendPasswordResetNotification(targetUser.Email, targetUser.Nom, newPassword, targetUser.Idioma); err != nil {
-		c.JSON(http.StatusOK, gin.H{"message": "contrasenya restablerta, però ha fallat l'enviament del correu", "email_error": err.Error()})
+		c.JSON(http.StatusOK, gin.H{"message": "contrasenya restablerta, però ha fallat l'enviament del correu"})
 		return
 	}
 
@@ -188,7 +231,7 @@ func (h *AdminHandler) ForceBrevoSync(c *gin.Context) {
 	ctx := c.Request.Context()
 
 	if err := h.Store.ForceBrevoSync(ctx, targetID); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "error iniciant sincronització"})
+		respondInternalError(c, "error iniciant sincronització", err)
 		return
 	}
 
@@ -199,7 +242,7 @@ func (h *AdminHandler) GetBillingFormSyncPreview(c *gin.Context) {
 	formID := c.Query("form_id")
 	res, err := h.Store.GetAdminBillingSyncPreview(c.Request.Context(), formID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error obtenint la previsualització de facturació", err)
 		return
 	}
 	c.JSON(http.StatusOK, res)
@@ -208,12 +251,12 @@ func (h *AdminHandler) GetBillingFormSyncPreview(c *gin.Context) {
 func (h *AdminHandler) ApplyBillingFormSync(c *gin.Context) {
 	var req models.AdminBillingSyncApplyRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "dades de sincronització invàlides"})
 		return
 	}
 	res, err := h.Store.ApplyAdminBillingSync(c.Request.Context(), req)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error aplicant la sincronització de facturació", err)
 		return
 	}
 	c.JSON(http.StatusOK, res)
@@ -227,7 +270,7 @@ func (h *AdminHandler) GetR2StorageStats(c *gin.Context) {
 	forceRefresh := c.Query("refresh") == "true"
 	stats, err := h.Uploader.GetR2StorageStats(c.Request.Context(), forceRefresh)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error obtenint estadístiques d'emmagatzematge", err)
 		return
 	}
 	c.JSON(http.StatusOK, stats)
@@ -242,7 +285,7 @@ func (h *AdminHandler) DeleteR2StorageObject(c *gin.Context) {
 		Key string `json:"key" binding:"required"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "clau de fitxer requerida"})
 		return
 	}
 	clean := strings.TrimSpace(req.Key)
@@ -255,7 +298,7 @@ func (h *AdminHandler) DeleteR2StorageObject(c *gin.Context) {
 		fallback = "/api/uploads/" + strings.TrimPrefix(clean, "/")
 	}
 	if err := h.Uploader.DeleteR2Object(c.Request.Context(), clean, fallback); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error eliminant el fitxer d'emmagatzematge", err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"status": "eliminat"})

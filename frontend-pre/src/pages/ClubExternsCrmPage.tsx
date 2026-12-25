@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useMemo } from 'react'
+import React, { useState, useEffect, useMemo, useCallback } from 'react'
 import { Link, Navigate } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import {
   Flame,
   ArrowLeft,
@@ -20,6 +21,7 @@ import {
 import { useAuth } from '../context/AuthContext'
 
 export const ClubExternsCrmPage: React.FC = () => {
+  const { t } = useTranslation()
   const { isEntrenador, isAdmin } = useAuth()
   const canManage = isEntrenador || isAdmin
 
@@ -32,7 +34,7 @@ export const ClubExternsCrmPage: React.FC = () => {
   const [editingNotesId, setEditingNotesId] = useState<string | null>(null)
   const [notesDraft, setNotesDraft] = useState('')
 
-  const reload = async () => {
+  const reload = useCallback(async () => {
     setLoading(true)
     try {
       const list = await listClubExterns()
@@ -40,11 +42,18 @@ export const ClubExternsCrmPage: React.FC = () => {
     } finally {
       setLoading(false)
     }
-  }
+  }, [])
 
   useEffect(() => {
-    if (canManage) void reload()
-  }, [canManage])
+    if (!canManage) return
+    let cancelled = false
+    void Promise.resolve().then(() => {
+      if (!cancelled) return reload()
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [canManage, reload])
 
   const filtered = useMemo(() => {
     return externs.filter(x => {
@@ -92,17 +101,17 @@ export const ClubExternsCrmPage: React.FC = () => {
         <div className="space-y-1">
           <div className="flex items-center gap-2 text-xs">
             <Link to="/club/sortides" className="font-extrabold text-brand-600 hover:underline inline-flex items-center gap-1">
-              <ArrowLeft className="w-3.5 h-3.5" /> Sortides del Club
+              <ArrowLeft className="w-3.5 h-3.5" /> {t('clubExterns.backToSortides')}
             </Link>
             <span className="text-text-muted">·</span>
-            <span className="font-black uppercase tracking-wider text-rose-600">Captació &amp; CRM Externs</span>
+            <span className="font-black uppercase tracking-wider text-rose-600">{t('clubExterns.kicker')}</span>
           </div>
           <h1 className="text-xl sm:text-2xl font-black text-text-primary flex items-center gap-2">
             <Flame className="w-6 h-6 text-rose-500" />
-            Directori d’Externs · Inscrit al Club
+            {t('clubExterns.title')}
           </h1>
           <p className="text-xs sm:text-sm text-text-secondary">
-            Tots els participants externs consolidats per email, estat de consentiment RGPD per enviar correus i control de conversió a atletes de TrainEE.
+            {t('clubExterns.subtitle')}
           </p>
         </div>
 
@@ -112,7 +121,7 @@ export const ClubExternsCrmPage: React.FC = () => {
           className="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold inline-flex items-center gap-2 shadow-sm shrink-0"
         >
           <Download className="w-4 h-4" />
-          <span>Exportar CSV {onlyOptIn ? '(Només Opt-In)' : ''}</span>
+          <span>{onlyOptIn ? t('clubExterns.exportCsvOptIn') : t('clubExterns.exportCsv')}</span>
         </button>
       </div>
 
@@ -120,19 +129,19 @@ export const ClubExternsCrmPage: React.FC = () => {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="glass-card p-4">
           <p className="text-xs font-bold text-text-muted flex items-center gap-1.5">
-            <Users className="w-4 h-4 text-slate-500" /> Externs Únics Registrats
+            <Users className="w-4 h-4 text-slate-500" /> {t('clubExterns.kpiUnique')}
           </p>
           <p className="text-2xl font-black text-text-primary mt-1">{stats.total}</p>
         </div>
         <div className="glass-card p-4">
           <p className="text-xs font-bold text-emerald-700 flex items-center gap-1.5">
-            <Mail className="w-4 h-4" /> Accepten Correus (RGPD ✓)
+            <Mail className="w-4 h-4" /> {t('clubExterns.kpiOptIn')}
           </p>
           <p className="text-2xl font-black text-emerald-800 mt-1">{stats.optin}</p>
         </div>
         <div className="glass-card p-4 bg-gradient-to-br from-orange-50 to-rose-50 border-orange-200">
           <p className="text-xs font-bold text-orange-800 flex items-center gap-1.5">
-            <Flame className="w-4 h-4 text-rose-600" /> Inscrits al Club
+            <Flame className="w-4 h-4 text-rose-600" /> {t('clubExterns.kpiConverted')}
           </p>
           <p className="text-2xl font-black text-rose-700 mt-1">
             {stats.captats} <span className="text-xs font-bold">({stats.pct}%)</span>
@@ -148,7 +157,7 @@ export const ClubExternsCrmPage: React.FC = () => {
             type="text"
             value={query}
             onChange={e => setQuery(e.target.value)}
-            placeholder="Cerca per nom, email, telèfon, població o notes..."
+            placeholder={t('clubExterns.searchPlaceholder')}
             className="w-full bg-bg-surface border border-border rounded-xl pl-10 pr-4 py-2 text-xs sm:text-sm"
           />
         </div>
@@ -162,17 +171,17 @@ export const ClubExternsCrmPage: React.FC = () => {
               : 'bg-bg-surface text-text-secondary border-border hover:bg-bg-hover'
           }`}
         >
-          ✉️ Només Accepta Emails: {onlyOptIn ? 'SÍ' : 'TOTS'}
+          {onlyOptIn ? t('clubExterns.onlyOptInYes') : t('clubExterns.onlyOptInAll')}
         </button>
 
         <select
           value={captatFilter}
-          onChange={e => setCaptatFilter(e.target.value as any)}
+          onChange={e => setCaptatFilter(e.target.value as '' | 'true' | 'false')}
           className="bg-bg-surface border border-border rounded-xl px-3.5 py-2 text-xs font-bold"
         >
-          <option value="">Tots (Inscrits i Pendents)</option>
-          <option value="true">Només Inscrits al Club</option>
-          <option value="false">⏳ Encara No Inscrits</option>
+          <option value="">{t('clubExterns.filterAll')}</option>
+          <option value="true">{t('clubExterns.filterConverted')}</option>
+          <option value="false">{t('clubExterns.filterPending')}</option>
         </select>
       </div>
 
@@ -183,7 +192,7 @@ export const ClubExternsCrmPage: React.FC = () => {
         </div>
       ) : filtered.length === 0 ? (
         <div className="glass-card p-12 text-center text-sm font-bold text-text-muted">
-          No hi ha contactes externs que coincideixin amb aquests filtres.
+          {t('clubExterns.emptyFiltered')}
         </div>
       ) : (
         <div className="glass-card overflow-hidden">
@@ -191,12 +200,12 @@ export const ClubExternsCrmPage: React.FC = () => {
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-50 border-b border-border text-text-secondary font-black uppercase text-[11px]">
                 <tr>
-                  <th className="px-5 py-3.5">Nom i Contacte</th>
-                  <th className="px-4 py-3.5">Població</th>
-                  <th className="px-4 py-3.5">Sortides</th>
-                  <th className="px-4 py-3.5">Correus Club (RGPD)</th>
-                  <th className="px-4 py-3.5">Notes</th>
-                  <th className="px-5 py-3.5 text-right">Inscrit al Club</th>
+                  <th className="px-5 py-3.5">{t('clubExterns.colNameContact')}</th>
+                  <th className="px-4 py-3.5">{t('clubExterns.colTown')}</th>
+                  <th className="px-4 py-3.5">{t('clubExterns.colOutings')}</th>
+                  <th className="px-4 py-3.5">{t('clubExterns.colRgpd')}</th>
+                  <th className="px-4 py-3.5">{t('clubExterns.colNotes')}</th>
+                  <th className="px-5 py-3.5 text-right">{t('clubExterns.colConverted')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -211,15 +220,15 @@ export const ClubExternsCrmPage: React.FC = () => {
                       </p>
                     </td>
                     <td className="px-4 py-3.5 font-semibold">{item.poblacio || '—'}</td>
-                    <td className="px-4 py-3.5 font-extrabold text-indigo-700">{item.num_sortides} sortides</td>
+                    <td className="px-4 py-3.5 font-extrabold text-indigo-700">{t('clubExterns.outingsCount', { count: item.num_sortides })}</td>
                     <td className="px-4 py-3.5">
                       {item.accepta_emails ? (
                         <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 font-extrabold">
-                          <CheckCircle2 className="w-3.5 h-3.5" /> Accepta emails
+                          <CheckCircle2 className="w-3.5 h-3.5" /> {t('clubExterns.acceptsEmails')}
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 font-bold">
-                          <XCircle className="w-3.5 h-3.5" /> No vol emails
+                          <XCircle className="w-3.5 h-3.5" /> {t('clubExterns.noEmails')}
                         </span>
                       )}
                     </td>
@@ -237,7 +246,7 @@ export const ClubExternsCrmPage: React.FC = () => {
                             onClick={() => handleSaveNotes(item)}
                             className="px-2 py-1 rounded-lg bg-slate-900 text-white font-bold"
                           >
-                            OK
+                            {t('clubExterns.saveNoteOk')}
                           </button>
                         </div>
                       ) : (
@@ -249,7 +258,7 @@ export const ClubExternsCrmPage: React.FC = () => {
                           }}
                           className="text-left text-text-muted hover:text-text-primary underline-offset-2 hover:underline truncate block w-full"
                         >
-                          {item.notes || '+ Afegir nota...'}
+                          {item.notes || t('clubExterns.addNote')}
                         </button>
                       )}
                     </td>
@@ -264,7 +273,7 @@ export const ClubExternsCrmPage: React.FC = () => {
                             : 'bg-bg-surface text-text-secondary border-border hover:border-orange-400'
                         }`}
                       >
-                        {item.captat_per_la_secta ? 'Inscrit al Club ✓' : 'Marcar com a Inscrit'}
+                        {item.captat_per_la_secta ? t('clubExterns.convertedBtn') : t('clubExterns.markConvertedBtn')}
                       </button>
                     </td>
                   </tr>

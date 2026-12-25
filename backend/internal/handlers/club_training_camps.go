@@ -2,7 +2,6 @@ package handlers
 
 import (
 	"fmt"
-	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -95,19 +94,10 @@ func (h *ClubTrainingCampsHandler) serveCampGPXData(c *gin.Context, campID, publ
 			return
 		}
 	}
-	if strings.HasPrefix(gpxURL, "http://") || strings.HasPrefix(gpxURL, "https://") {
-		resp, errHTTP := http.Get(gpxURL)
-		if errHTTP == nil {
-			defer resp.Body.Close()
-			if resp.StatusCode >= 200 && resp.StatusCode < 300 {
-				body, errB := io.ReadAll(io.LimitReader(resp.Body, 25*1024*1024))
-				if errB == nil {
-					c.Header("Content-Disposition", fmt.Sprintf("inline; filename=%q", filename))
-					c.Data(http.StatusOK, "application/gpx+xml; charset=utf-8", body)
-					return
-				}
-			}
-		}
+	if body, ok := fetchAllowedGPX(gpxURL, h.Uploader); ok {
+		c.Header("Content-Disposition", fmt.Sprintf("inline; filename=%q", filename))
+		c.Data(http.StatusOK, "application/gpx+xml; charset=utf-8", body)
+		return
 	}
 	c.JSON(http.StatusNotFound, gin.H{"error": "fitxer GPX no disponible"})
 }
@@ -163,7 +153,7 @@ func (h *ClubTrainingCampsHandler) PublicInscriureExtern(c *gin.Context) {
 	if h.Mailer != nil && res.Email != "" && camp != nil {
 		baseURL := h.FrontendURL
 		if baseURL == "" {
-			baseURL = "https://pre.trainee.ericzapater.cat"
+			baseURL = "https://trainee.entrenadortrail.es"
 		}
 		manageURL := fmt.Sprintf("%s/club/c/%s?manage_token=%s", baseURL, camp.PublicToken, res.ManageToken)
 		dataLabel := fmt.Sprintf("%s → %s", camp.DataInici, camp.DataFi)
@@ -217,7 +207,7 @@ func (h *ClubTrainingCampsHandler) PresignFotoIntern(c *gin.Context) {
 	folder := fmt.Sprintf("club/camps/%s/album", c.Param("id"))
 	uploadURL, r2Key, pubURL, err := h.Uploader.GeneratePresignedPutURL(c.Request.Context(), folder, req.Filename, ct, 20*time.Minute)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error generant URL de pujada", err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{
@@ -245,7 +235,7 @@ func (h *ClubTrainingCampsHandler) UploadFotoDirectIntern(c *gin.Context) {
 	folder := fmt.Sprintf("club/camps/%s/album", campID)
 	r2Key, finalURL, err := h.Uploader.UploadAssetR2(c.Request.Context(), fileHeader, folder)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondUploadError(c, "error pujant la fotografia", err)
 		return
 	}
 	amplada, _ := strconv.Atoi(c.PostForm("amplada"))
@@ -280,6 +270,10 @@ func (h *ClubTrainingCampsHandler) AddFotoIntern(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+	if !uploader.ValidateStorageKeyPrefix(req.R2Key, req.URL, "club/camps/"+campID+"/", "club/camps/") {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "clau o URL de fitxer no vàlida"})
+		return
+	}
 	foto, err := h.Store.AddClubCampFoto(c.Request.Context(), campID, &uid, formatNomCurt(u.Nom, u.Cognoms), u.Email, req)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
@@ -298,7 +292,7 @@ func (h *ClubTrainingCampsHandler) DeleteFotoIntern(c *gin.Context) {
 		c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
 		return
 	}
-	if h.Uploader != nil {
+	if h.Uploader != nil && uploader.ValidateStorageKeyPrefix(r2Key, url, "club/camps/") {
 		_ = h.Uploader.DeleteR2Object(c.Request.Context(), r2Key, url)
 	}
 	c.JSON(http.StatusOK, gin.H{"status": "eliminada"})

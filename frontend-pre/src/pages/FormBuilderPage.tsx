@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
+import { useDialog } from '../context/DialogContext'
 import { 
   ArrowLeft, 
   Save, 
@@ -36,6 +38,8 @@ import {
 import { FormTagsInput } from '../components/FormTagsInput'
 
 export const FormBuilderPage: React.FC = () => {
+  const { t } = useTranslation()
+  const { confirm } = useDialog()
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
 
@@ -63,10 +67,10 @@ export const FormBuilderPage: React.FC = () => {
   const [qObligatori, setQObligatori] = useState(true)
   const [savingQuestion, setSavingQuestion] = useState(false)
 
-  const showToast = (message: string, type: 'success' | 'error' = 'success') => {
+  const showToast = useCallback((message: string, type: 'success' | 'error' = 'success') => {
     setToast({ message, type })
     setTimeout(() => setToast(null), 3500)
-  }
+  }, [])
 
   const loadForm = useCallback(async () => {
     if (!id) return
@@ -85,21 +89,27 @@ export const FormBuilderPage: React.FC = () => {
 
       const pool = new Map<string, string>()
       for (const f of allForms) {
-        for (const t of f.tags || []) {
-          if (!pool.has(t.toLowerCase())) pool.set(t.toLowerCase(), t)
+        for (const tag of f.tags || []) {
+          if (!pool.has(tag.toLowerCase())) pool.set(tag.toLowerCase(), tag)
         }
       }
       setAllExistingTags(Array.from(pool.values()))
     } catch {
-      showToast('Error en carregar el formulari', 'error')
+      showToast(t('formBuilder.loadError'), 'error')
       navigate('/entrenador/forms')
     } finally {
       setLoading(false)
     }
-  }, [id, navigate])
+  }, [id, navigate, showToast, t])
 
   useEffect(() => {
-    loadForm()
+    let cancelled = false
+    void Promise.resolve().then(() => {
+      if (!cancelled) return loadForm()
+    })
+    return () => {
+      cancelled = true
+    }
   }, [loadForm])
 
   const isReadOnly = (form?.responses_count || 0) > 0
@@ -118,10 +128,10 @@ export const FormBuilderPage: React.FC = () => {
         notificar_entrenadors: notify,
         imatges: form.imatges || []
       })
-      showToast('Configuració desada correctament!')
+      showToast(t('formBuilder.settingsSaved'))
       setForm(prev => prev ? { ...prev, titol: title.trim(), descripcio: desc.trim() || null, tags, actiu, notificar_entrenadors: notify } : null)
     } catch {
-      showToast('Error en actualitzar el formulari', 'error')
+      showToast(t('formBuilder.settingsError'), 'error')
     } finally {
       setSavingForm(false)
     }
@@ -131,10 +141,10 @@ export const FormBuilderPage: React.FC = () => {
     if (!form) return
     try {
       const res = await cloneForm(form.id)
-      showToast('Nova versió creada correctament! Redirigint...')
+      showToast(t('formBuilder.clonedSuccess'))
       navigate(`/entrenador/forms/${res.id}/edit`)
     } catch {
-      showToast('Error en clonar el formulari', 'error')
+      showToast(t('formBuilder.cloneError'), 'error')
     }
   }
 
@@ -178,7 +188,7 @@ export const FormBuilderPage: React.FC = () => {
           ordre: editingQuestion.ordre,
           imatges: editingQuestion.imatges || []
         })
-        showToast('Pregunta actualitzada')
+        showToast(t('formBuilder.questionUpdated'))
       } else {
         // Add new question
         const newOrdre = (form.questions?.length || 0) + 1
@@ -191,12 +201,12 @@ export const FormBuilderPage: React.FC = () => {
           ordre: newOrdre,
           imatges: []
         })
-        showToast('Nova pregunta afegida')
+        showToast(t('formBuilder.questionAdded'))
       }
       setQuestionModalOpen(false)
       await loadForm()
     } catch {
-      showToast('Error en desar la pregunta', 'error')
+      showToast(t('formBuilder.questionSaveError'), 'error')
     } finally {
       setSavingQuestion(false)
     }
@@ -204,14 +214,14 @@ export const FormBuilderPage: React.FC = () => {
 
   const handleDeleteQuestion = async (questionId: string) => {
     if (isReadOnly || !form) return
-    if (!window.confirm('Segur que vols eliminar aquesta pregunta?')) return
+    if (!(await confirm({ message: t('formBuilder.deleteQuestionConfirm'), variant: 'danger' }))) return
 
     try {
       await deleteFormQuestion(form.id, questionId)
-      showToast('Pregunta eliminada')
+      showToast(t('formBuilder.questionDeleted'))
       await loadForm()
     } catch {
-      showToast('Error en eliminar la pregunta', 'error')
+      showToast(t('formBuilder.questionDeleteError'), 'error')
     }
   }
 
@@ -232,7 +242,7 @@ export const FormBuilderPage: React.FC = () => {
       await reorderFormQuestions(form.id, updates)
       await loadForm()
     } catch {
-      showToast('Error en reordenar les preguntes', 'error')
+      showToast(t('formBuilder.reorderError'), 'error')
     }
   }
 
@@ -241,7 +251,7 @@ export const FormBuilderPage: React.FC = () => {
     const publicUrl = `${window.location.origin}/forms/${form.id}`
     navigator.clipboard.writeText(publicUrl)
     setCopied(true)
-    showToast('Enllaç públic copiat al porta-retalls!')
+    showToast(t('formBuilder.linkCopied'))
     setTimeout(() => setCopied(false), 2500)
   }
 
@@ -249,7 +259,7 @@ export const FormBuilderPage: React.FC = () => {
     return (
       <div className="flex flex-col items-center justify-center p-24 space-y-4">
         <Loader2 className="w-8 h-8 text-brand-500 animate-spin" />
-        <p className="text-text-muted text-sm font-medium">Carregant formulari...</p>
+        <p className="text-text-muted text-sm font-medium">{t('formBuilder.loading')}</p>
       </div>
     )
   }
@@ -275,7 +285,7 @@ export const FormBuilderPage: React.FC = () => {
           className="inline-flex items-center gap-2 text-sm text-text-secondary hover:text-text-primary transition font-semibold"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>Tornar a Formularis</span>
+          <span>{t('formBuilder.backToForms')}</span>
         </Link>
 
         <div className="flex items-center gap-2.5 flex-wrap">
@@ -284,7 +294,7 @@ export const FormBuilderPage: React.FC = () => {
             className="flex items-center gap-1.5 px-3 py-2 bg-bg-surface hover:bg-bg-hover text-text-primary border border-border rounded-xl text-xs font-semibold shadow-sm transition"
           >
             {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5 text-text-muted" />}
-            <span>{copied ? 'Copiat!' : 'Copiar Link'}</span>
+            <span>{copied ? t('formBuilder.copied') : t('formBuilder.copyLink')}</span>
           </button>
 
           <a
@@ -294,7 +304,7 @@ export const FormBuilderPage: React.FC = () => {
             className="flex items-center gap-1.5 px-3 py-2 bg-bg-surface hover:bg-bg-hover text-text-primary border border-border rounded-xl text-xs font-semibold shadow-sm transition"
           >
             <ExternalLink className="w-3.5 h-3.5 text-text-muted" />
-            <span>Previsualitzar</span>
+            <span>{t('formBuilder.preview')}</span>
           </a>
 
           <Link
@@ -302,7 +312,7 @@ export const FormBuilderPage: React.FC = () => {
             className="flex items-center gap-1.5 px-3.5 py-2 bg-brand-50 hover:bg-brand-100 text-brand-700 border border-brand-200 rounded-xl text-xs font-bold transition shadow-sm"
           >
             <Users className="w-3.5 h-3.5" />
-            <span>Respostes ({form.responses_count || 0})</span>
+            <span>{t('formBuilder.responsesBtn', { count: form.responses_count || 0 })}</span>
           </Link>
         </div>
       </div>
@@ -316,10 +326,10 @@ export const FormBuilderPage: React.FC = () => {
             </div>
             <div>
               <h4 className="text-sm font-bold text-amber-900">
-                Estructura de preguntes protegida ({form.responses_count} respostes rebudes)
+                {t('formBuilder.readOnlyTitle', { count: form.responses_count || 0 })}
               </h4>
               <p className="text-xs text-amber-800/80 mt-1 max-w-xl">
-                Com que aquest formulari ja té respostes guardades, les preguntes estan bloquejades per preservar la integritat de les dades històriques. Si necessites afegir o canviar preguntes, clona el formulari per crear una nova versió.
+                {t('formBuilder.readOnlyDesc')}
               </p>
             </div>
           </div>
@@ -329,7 +339,7 @@ export const FormBuilderPage: React.FC = () => {
             className="flex items-center gap-1.5 px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white font-bold rounded-xl text-xs transition whitespace-nowrap shadow-sm active:scale-95"
           >
             <CopyCheck className="w-4 h-4" />
-            <span>Clonar i editar nova versió</span>
+            <span>{t('formBuilder.cloneAndEditBtn')}</span>
           </button>
         </div>
       )}
@@ -339,12 +349,12 @@ export const FormBuilderPage: React.FC = () => {
         <div className="flex items-center justify-between border-b border-border pb-3">
           <h2 className="text-base font-bold text-text-primary flex items-center gap-2">
             <Settings className="w-4 h-4 text-brand-500" />
-            <span>Configuració del Formulari</span>
+            <span>{t('formBuilder.settingsTitle')}</span>
           </h2>
           <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider ${
             actiu ? 'bg-emerald-100 text-emerald-800 border border-emerald-300' : 'bg-slate-100 text-slate-700 border border-slate-300'
           }`}>
-            {actiu ? 'Actiu' : 'Esborrany'}
+            {actiu ? t('formBuilder.statusActive') : t('formBuilder.statusDraft')}
           </span>
         </div>
 
@@ -352,7 +362,7 @@ export const FormBuilderPage: React.FC = () => {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="md:col-span-2">
               <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1.5">
-                Títol del Formulari *
+                {t('formBuilder.titleLabel')}
               </label>
               <input
                 type="text"
@@ -365,7 +375,7 @@ export const FormBuilderPage: React.FC = () => {
 
             <div className="md:col-span-2">
               <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1.5">
-                Tags de Categoria
+                {t('formBuilder.categoryTagsLabel')}
               </label>
               <FormTagsInput
                 tags={tags}
@@ -376,13 +386,13 @@ export const FormBuilderPage: React.FC = () => {
 
             <div className="md:col-span-2">
               <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1.5">
-                Descripció o Missatge de Benvinguda
+                {t('formBuilder.descLabel')}
               </label>
               <textarea
                 rows={3}
                 value={desc}
                 onChange={e => setDesc(e.target.value)}
-                placeholder="Explica als candidats el propòsit d'aquest qüestionari..."
+                placeholder={t('formBuilder.descPlaceholder')}
                 className="w-full bg-bg-surface border border-border rounded-xl px-4 py-2.5 text-text-primary placeholder-text-muted focus:outline-none focus:border-brand-500 text-sm"
               />
             </div>
@@ -396,8 +406,8 @@ export const FormBuilderPage: React.FC = () => {
                 className="w-4 h-4 text-brand-500 rounded border-border focus:ring-0"
               />
               <label htmlFor="actiu-check" className="text-xs cursor-pointer select-none">
-                <span className="font-bold text-text-primary block">Formulari Actiu</span>
-                <span className="text-text-muted">Accepta noves respostes públiques immediatament.</span>
+                <span className="font-bold text-text-primary block">{t('formBuilder.activeLabel')}</span>
+                <span className="text-text-muted">{t('formBuilder.activeDesc')}</span>
               </label>
             </div>
 
@@ -410,8 +420,8 @@ export const FormBuilderPage: React.FC = () => {
                 className="w-4 h-4 text-brand-500 rounded border-border focus:ring-0"
               />
               <label htmlFor="notify-check" className="text-xs cursor-pointer select-none">
-                <span className="font-bold text-text-primary block">Notificar Entrenadors</span>
-                <span className="text-text-muted">Envia un avís per correu a cada nova inscripció.</span>
+                <span className="font-bold text-text-primary block">{t('formBuilder.notifyLabel')}</span>
+                <span className="text-text-muted">{t('formBuilder.notifyDesc')}</span>
               </label>
             </div>
           </div>
@@ -423,7 +433,7 @@ export const FormBuilderPage: React.FC = () => {
               className="btn-primary flex items-center gap-2 text-xs py-2 px-5 font-bold disabled:opacity-50"
             >
               {savingForm ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-              <span>Desar Configuració</span>
+              <span>{t('formBuilder.saveSettingsBtn')}</span>
             </button>
           </div>
         </form>
@@ -435,10 +445,10 @@ export const FormBuilderPage: React.FC = () => {
           <div>
             <h2 className="text-lg font-bold text-text-primary tracking-tight flex items-center gap-2">
               <FileQuestion className="w-5 h-5 text-brand-500" />
-              <span>Preguntes del Formulari ({form.questions?.length || 0})</span>
+              <span>{t('formBuilder.questionsHeading', { count: form.questions?.length || 0 })}</span>
             </h2>
             <p className="text-xs text-text-muted">
-              Defineix els camps que han d'emplenar els atletes o aspirants.
+              {t('formBuilder.questionsSubtitle')}
             </p>
           </div>
 
@@ -448,7 +458,7 @@ export const FormBuilderPage: React.FC = () => {
             className="btn-primary flex items-center gap-1.5 text-xs py-2 px-4 font-bold disabled:opacity-40 disabled:cursor-not-allowed"
           >
             <Plus className="w-4 h-4" />
-            <span>Afegir Pregunta</span>
+            <span>{t('formBuilder.addQuestionBtn')}</span>
           </button>
         </div>
 
@@ -456,9 +466,9 @@ export const FormBuilderPage: React.FC = () => {
         {(!form.questions || form.questions.length === 0) ? (
           <div className="glass-card p-12 text-center text-text-muted space-y-3">
             <HelpCircle className="w-10 h-10 mx-auto text-slate-300" />
-            <h4 className="text-sm font-bold text-text-primary">Cap pregunta afegida</h4>
+            <h4 className="text-sm font-bold text-text-primary">{t('formBuilder.emptyQuestionsTitle')}</h4>
             <p className="text-xs max-w-sm mx-auto">
-              Afegeix la teva primera pregunta al qüestionari (text curt, paràgraf, número, desplegable o sí/no).
+              {t('formBuilder.emptyQuestionsDesc')}
             </p>
             <button
               onClick={openAddQuestion}
@@ -466,7 +476,7 @@ export const FormBuilderPage: React.FC = () => {
               className="btn-primary inline-flex items-center gap-1.5 text-xs py-1.5 px-3.5 font-bold"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>Afegir pregunta</span>
+              <span>{t('formBuilder.addQuestionSmallBtn')}</span>
             </button>
           </div>
         ) : (
@@ -486,33 +496,28 @@ export const FormBuilderPage: React.FC = () => {
                       <h4 className="text-sm font-bold text-text-primary">{q.pregunta}</h4>
                       {q.obligatori ? (
                         <span className="text-[10px] px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 font-bold">
-                          Obligatori
+                          {t('formBuilder.requiredBadge')}
                         </span>
                       ) : (
                         <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200 font-semibold">
-                          Opcional
+                          {t('formBuilder.optionalBadge')}
                         </span>
                       )}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 text-xs text-text-muted">
                       <span className="font-semibold text-brand-600">
-                        {q.tipus === 'text' && 'Text curt'}
-                        {q.tipus === 'textarea' && 'Text llarg (Paràgraf)'}
-                        {q.tipus === 'number' && 'Número'}
-                        {q.tipus === 'select' && 'Desplegable (opció única)'}
-                        {q.tipus === 'multiselect' && 'Selecció múltiple (vàries opcions)'}
-                        {q.tipus === 'boolean' && 'Sí / No (Booleà)'}
+                        {t(`formBuilder.types.${q.tipus}`)}
                       </span>
 
                       {(q.tipus === 'select' || q.tipus === 'multiselect') && q.opcions && (
                         <span className="text-text-muted truncate max-w-xs">
-                          Opcions: {q.opcions}
+                          {t('formBuilder.optionsPrefix', { options: q.opcions })}
                         </span>
                       )}
                       {(q.tipus === 'select' || q.tipus === 'multiselect') && q.permet_altres && (
                         <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-bold">
-                          + Altres (obligatori)
+                          {t('formBuilder.allowOtherBadge')}
                         </span>
                       )}
                     </div>
@@ -526,7 +531,7 @@ export const FormBuilderPage: React.FC = () => {
                       onClick={() => handleMoveQuestion(idx, 'up')}
                       disabled={idx === 0}
                       className="p-1.5 text-text-muted hover:text-text-primary hover:bg-bg-hover rounded-lg transition disabled:opacity-20"
-                      title="Pujar pregunta"
+                      title={t('formBuilder.moveUpTitle')}
                     >
                       <ArrowUp className="w-4 h-4" />
                     </button>
@@ -535,7 +540,7 @@ export const FormBuilderPage: React.FC = () => {
                       onClick={() => handleMoveQuestion(idx, 'down')}
                       disabled={idx === (form.questions?.length || 0) - 1}
                       className="p-1.5 text-text-muted hover:text-text-primary hover:bg-bg-hover rounded-lg transition disabled:opacity-20"
-                      title="Baixar pregunta"
+                      title={t('formBuilder.moveDownTitle')}
                     >
                       <ArrowDown className="w-4 h-4" />
                     </button>
@@ -544,13 +549,13 @@ export const FormBuilderPage: React.FC = () => {
                       onClick={() => openEditQuestion(q)}
                       className="px-2.5 py-1 text-xs text-brand-600 hover:bg-brand-50 rounded-lg font-bold transition"
                     >
-                      Editar
+                      {t('common.edit')}
                     </button>
 
                     <button
                       onClick={() => handleDeleteQuestion(q.id)}
                       className="p-1.5 text-text-muted hover:text-rose-600 hover:bg-rose-50 rounded-lg transition"
-                      title="Eliminar pregunta"
+                      title={t('formBuilder.deleteQuestionTitle')}
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -568,10 +573,11 @@ export const FormBuilderPage: React.FC = () => {
           <div className="bg-white border border-slate-200 p-6 rounded-2xl max-w-lg w-full shadow-2xl space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-border">
               <h3 className="text-base font-bold text-text-primary">
-                {editingQuestion ? 'Editar Pregunta' : 'Afegir Nova Pregunta'}
+                {editingQuestion ? t('formBuilder.editQuestionModalTitle') : t('formBuilder.addQuestionModalTitle')}
               </h3>
               <button 
                 onClick={() => setQuestionModalOpen(false)}
+                aria-label={t('common.close')}
                 className="text-text-muted hover:text-text-primary p-1 rounded-lg"
               >
                 <X className="w-5 h-5" />
@@ -581,12 +587,12 @@ export const FormBuilderPage: React.FC = () => {
             <form onSubmit={handleSaveQuestion} className="space-y-4">
               <div>
                 <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
-                  Enunciat de la Pregunta *
+                  {t('formBuilder.questionLabel')}
                 </label>
                 <input
                   type="text"
                   required
-                  placeholder="Ex: Quants dies pots entrenar a la setmana?"
+                  placeholder={t('formBuilder.questionPlaceholder')}
                   value={qPregunta}
                   onChange={e => setQPregunta(e.target.value)}
                   className="w-full bg-bg-surface border border-border rounded-xl px-3.5 py-2 text-text-primary placeholder-text-muted focus:outline-none focus:border-brand-500 text-sm"
@@ -595,19 +601,19 @@ export const FormBuilderPage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
-                  Tipus de Resposta *
+                  {t('formBuilder.responseTypeLabel')}
                 </label>
                 <select
                   value={qTipus}
-                  onChange={e => setQTipus(e.target.value as any)}
+                  onChange={e => setQTipus(e.target.value as 'text' | 'textarea' | 'number' | 'select' | 'multiselect' | 'boolean')}
                   className="w-full bg-bg-surface border border-border rounded-xl px-3.5 py-2 text-text-primary focus:outline-none focus:border-brand-500 text-sm font-semibold"
                 >
-                  <option value="text">Text curt (una línia)</option>
-                  <option value="textarea">Text llarg (paràgraf)</option>
-                  <option value="number">Número (enter o decimal)</option>
-                  <option value="select">Desplegable (una sola opció)</option>
-                  <option value="multiselect">Selecció múltiple (vàries opcions)</option>
-                  <option value="boolean">Sí / No (Casella de verificació)</option>
+                  <option value="text">{t('formBuilder.typeOptions.text')}</option>
+                  <option value="textarea">{t('formBuilder.typeOptions.textarea')}</option>
+                  <option value="number">{t('formBuilder.typeOptions.number')}</option>
+                  <option value="select">{t('formBuilder.typeOptions.select')}</option>
+                  <option value="multiselect">{t('formBuilder.typeOptions.multiselect')}</option>
+                  <option value="boolean">{t('formBuilder.typeOptions.boolean')}</option>
                 </select>
               </div>
 
@@ -615,18 +621,18 @@ export const FormBuilderPage: React.FC = () => {
                 <div className="space-y-3">
                   <div>
                     <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
-                      Opcions (separades per comes) *
+                      {t('formBuilder.optionsLabel')}
                     </label>
                     <textarea
                       rows={2}
                       required
-                      placeholder="Matí, Tarda, Vespre, Flexible"
+                      placeholder={t('formBuilder.optionsPlaceholder')}
                       value={qOpcions}
                       onChange={e => setQOpcions(e.target.value)}
                       className="w-full bg-bg-surface border border-border rounded-xl px-3.5 py-2 text-text-primary placeholder-text-muted focus:outline-none focus:border-brand-500 text-sm"
                     />
                     <p className="text-[11px] text-text-muted mt-1">
-                      Escriu les opcions separades per comes, ex: "Instagram, YouTube, Amic, Club".
+                      {t('formBuilder.optionsHint')}
                     </p>
                   </div>
 
@@ -638,9 +644,9 @@ export const FormBuilderPage: React.FC = () => {
                       className="w-4 h-4 mt-0.5 text-amber-600 rounded border-amber-300 focus:ring-0"
                     />
                     <div>
-                      <span className="text-xs font-bold text-amber-900">Habilitar opció «Altres» (amb text obligatori)</span>
+                      <span className="text-xs font-bold text-amber-900">{t('formBuilder.allowOtherLabel')}</span>
                       <p className="text-[11px] text-amber-800/80">
-                        Si el candidat marca «Altres», s'obrirà un camp de text obligatori per especificar la resposta.
+                        {t('formBuilder.allowOtherDesc')}
                       </p>
                     </div>
                   </label>
@@ -656,8 +662,8 @@ export const FormBuilderPage: React.FC = () => {
                     className="w-4 h-4 text-brand-500 rounded border-border focus:ring-0"
                   />
                   <div>
-                    <span className="text-sm font-bold text-text-primary">Pregunta Obligatòria</span>
-                    <p className="text-xs text-text-muted">El candidat no podrà enviar el formulari sense respondre-la.</p>
+                    <span className="text-sm font-bold text-text-primary">{t('formBuilder.requiredQuestionLabel')}</span>
+                    <p className="text-xs text-text-muted">{t('formBuilder.requiredQuestionDesc')}</p>
                   </div>
                 </label>
               </div>
@@ -668,7 +674,7 @@ export const FormBuilderPage: React.FC = () => {
                   onClick={() => setQuestionModalOpen(false)}
                   className="px-4 py-2 text-xs font-semibold text-text-secondary hover:bg-bg-hover rounded-xl border border-border transition"
                 >
-                  Cancel·lar
+                  {t('common.cancel')}
                 </button>
                 <button
                   type="submit"
@@ -676,7 +682,7 @@ export const FormBuilderPage: React.FC = () => {
                   className="btn-primary px-5 py-2 text-xs font-bold flex items-center gap-1.5 disabled:opacity-50"
                 >
                   {savingQuestion && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  <span>{editingQuestion ? 'Actualitzar' : 'Afegir'}</span>
+                  <span>{editingQuestion ? t('formBuilder.updateBtn') : t('formBuilder.addBtn')}</span>
                 </button>
               </div>
             </form>

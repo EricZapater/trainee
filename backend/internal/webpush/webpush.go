@@ -17,9 +17,11 @@ import (
 	"io"
 	"log"
 	"math/big"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -98,6 +100,60 @@ func decodeVAPIDPrivateKey(pubB64, privB64 string) (*ecdsa.PrivateKey, error) {
 	}, nil
 }
 
+func isBlockedIP(ip net.IP) bool {
+	if ip == nil {
+		return true
+	}
+	return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsUnspecified() || ip.IsMulticast()
+}
+
+// ValidateEndpointURL valida que un endpoint Web Push utilitza HTTPS i no apunta a hosts/IPs internes (SSRF).
+func ValidateEndpointURL(raw string) error {
+	parsed, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return fmt.Errorf("endpoint push invàlid")
+	}
+	if !strings.EqualFold(parsed.Scheme, "https") {
+		return fmt.Errorf("l'endpoint push ha d'utilitzar https")
+	}
+	host := strings.ToLower(strings.TrimSpace(parsed.Hostname()))
+	if host == "" {
+		return fmt.Errorf("host d'endpoint push buit")
+	}
+	if host == "localhost" || strings.HasSuffix(host, ".localhost") || strings.HasSuffix(host, ".local") || strings.HasSuffix(host, ".internal") {
+		return fmt.Errorf("host d'endpoint push no permès")
+	}
+	if ip := net.ParseIP(host); ip != nil && isBlockedIP(ip) {
+		return fmt.Errorf("adreça IP d'endpoint push no permesa")
+	}
+	return nil
+}
+
+func newSafePushHTTPClient() *http.Client {
+	dialer := &net.Dialer{
+		Timeout: 5 * time.Second,
+		Control: func(network, address string, c syscall.RawConn) error {
+			host, _, err := net.SplitHostPort(address)
+			if err != nil {
+				return err
+			}
+			if ip := net.ParseIP(host); ip != nil && isBlockedIP(ip) {
+				return fmt.Errorf("connexió push bloquejada a IP interna")
+			}
+			return nil
+		},
+	}
+	return &http.Client{
+		Timeout: 10 * time.Second,
+		Transport: &http.Transport{
+			DialContext: dialer.DialContext,
+		},
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+}
+
 func NewService(ctx context.Context, s StoreDeps, envPub, envPriv, subject string) (*Service, error) {
 	pub := strings.TrimSpace(envPub)
 	priv := strings.TrimSpace(envPriv)
@@ -141,7 +197,7 @@ func NewService(ctx context.Context, s StoreDeps, envPub, envPriv, subject strin
 		privateB64: priv,
 		ecdsaKey:   ecdsaKey,
 		subject:    sub,
-		httpClient: &http.Client{Timeout: 10 * time.Second},
+		httpClient: newSafePushHTTPClient(),
 	}, nil
 }
 
@@ -260,6 +316,9 @@ func encryptPayloadWithParams(uaPubBytes, authSecret []byte, asPriv *ecdh.Privat
 }
 
 func (s *Service) SendToSubscription(ctx context.Context, sub models.PushSubscription, payload PushPayload) (status int, gone bool, err error) {
+	if err := ValidateEndpointURL(sub.Endpoint); err != nil {
+		return 0, false, err
+	}
 	rawJSON, err := json.Marshal(payload)
 	if err != nil {
 		return 0, false, err
@@ -294,8 +353,8 @@ func (s *Service) SendToSubscription(ctx context.Context, sub models.PushSubscri
 		return resp.StatusCode, true, fmt.Errorf("subscripció push expirada (HTTP %d)", resp.StatusCode)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		return resp.StatusCode, false, fmt.Errorf("error push endpoint HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 512))
+		return resp.StatusCode, false, fmt.Errorf("error push endpoint HTTP %d", resp.StatusCode)
 	}
 	return resp.StatusCode, false, nil
 }

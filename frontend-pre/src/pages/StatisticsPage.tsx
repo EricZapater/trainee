@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useMemo } from 'react'
+import React, { useState, useEffect, useMemo, useCallback } from 'react'
+import { useTranslation } from 'react-i18next'
 import {
   BarChart3,
   TrendingUp,
@@ -17,6 +18,8 @@ import {
   getStatisticsDashboard,
   type StatisticsDashboardResponse
 } from '../api/statistics'
+import { getDateLocale } from '../i18n'
+import { getApiErrorMessage } from '../utils/errors'
 
 const PALETTE = [
   '#0ea5e9',
@@ -38,28 +41,12 @@ const STATUS_COLORS: Record<string, string> = {
   descartat: '#f43f5e'
 }
 
-const STATUS_LABELS: Record<string, string> = {
-  acceptat: 'Acceptat',
-  contactat: 'Contactat',
-  pendent: 'Pendent',
-  descartat: 'Descartat'
-}
-
-function formatEUR(val: number): string {
-  return new Intl.NumberFormat('ca-ES', {
+function formatEUR(val: number, locale: string): string {
+  return new Intl.NumberFormat(locale, {
     style: 'currency',
     currency: 'EUR',
     maximumFractionDigits: 2
   }).format(val || 0)
-}
-
-function formatMonthLabel(ym: string): string {
-  const parts = ym.split('-')
-  if (parts.length !== 2) return ym
-  const months = ['Gen', 'Feb', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Oct', 'Nov', 'Des']
-  const idx = parseInt(parts[1], 10) - 1
-  if (idx < 0 || idx > 11) return ym
-  return `${months[idx]} ${parts[0].slice(2)}`
 }
 
 interface DonutSlice {
@@ -128,6 +115,8 @@ const DonutChart: React.FC<{
 }
 
 export const StatisticsPage: React.FC = () => {
+  const { t, i18n } = useTranslation()
+  const dateLocale = getDateLocale(i18n.language)
   const [months, setMonths] = useState<6 | 12 | 'all'>(12)
   const [withIva, setWithIva] = useState(true)
   const [evolutionMode, setEvolutionMode] = useState<'channel' | 'status'>('channel')
@@ -135,32 +124,54 @@ export const StatisticsPage: React.FC = () => {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
-  const loadStats = async (range: 6 | 12 | 'all') => {
+  const statusLabel = useCallback(
+    (key: string) => t(`statistics.statuses.${key}`, { defaultValue: key }),
+    [t]
+  )
+
+  const formatMonthLabel = useCallback(
+    (ym: string): string => {
+      const parts = ym.split('-')
+      if (parts.length !== 2) return ym
+      const idx = parseInt(parts[1], 10) - 1
+      if (idx < 0 || idx > 11) return ym
+      return `${t(`statistics.monthsShort.${idx}`)} ${parts[0].slice(2)}`
+    },
+    [t]
+  )
+
+  const loadStats = useCallback(async (range: 6 | 12 | 'all') => {
     setLoading(true)
     setError('')
     try {
       const res = await getStatisticsDashboard(range)
       setData(res)
-    } catch (err: any) {
-      setError(err.response?.data?.error || 'No s’han pogut carregar les estadístiques.')
+    } catch (err: unknown) {
+      setError(getApiErrorMessage(err, t('statistics.loadError')))
     } finally {
       setLoading(false)
     }
-  }
+  }, [t])
 
   useEffect(() => {
-    void loadStats(months)
-  }, [months])
+    let cancelled = false
+    void Promise.resolve().then(() => {
+      if (!cancelled) return loadStats(months)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [months, loadStats])
 
   const onboardingSlices = useMemo<DonutSlice[]>(() => {
     if (!data) return []
     return data.onboarding_sales.by_status.map(s => ({
-      label: STATUS_LABELS[s.label] || s.label,
+      label: statusLabel(s.label),
       value: s.count,
       pct: s.pct,
       color: STATUS_COLORS[s.label] || '#64748b'
     }))
-  }, [data])
+  }, [data, statusLabel])
 
   const channelSlices = useMemo<DonutSlice[]>(() => {
     if (!data) return []
@@ -226,11 +237,11 @@ export const StatisticsPage: React.FC = () => {
         <div className="space-y-1">
           <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-700 text-[11px] font-extrabold">
             <BarChart3 className="w-3.5 h-3.5" />
-            <span>Intel·ligència de Negoci</span>
+            <span>{t('statistics.badge')}</span>
           </div>
-          <h1 className="text-2xl font-black text-text-primary tracking-tight">Estadístiques</h1>
+          <h1 className="text-2xl font-black text-text-primary tracking-tight">{t('statistics.title')}</h1>
           <p className="text-xs sm:text-sm text-text-muted">
-            Conversió d'onboarding, canals d'adquisició, retenció activa, motius de baixa i MRR per atleta.
+            {t('statistics.subtitle')}
           </p>
         </div>
 
@@ -244,7 +255,7 @@ export const StatisticsPage: React.FC = () => {
                 withIva ? 'bg-white text-indigo-700 shadow-xs' : 'text-slate-500 hover:text-slate-800'
               }`}
             >
-              Amb IVA
+              {t('statistics.withVat')}
             </button>
             <button
               type="button"
@@ -253,7 +264,7 @@ export const StatisticsPage: React.FC = () => {
                 !withIva ? 'bg-white text-indigo-700 shadow-xs' : 'text-slate-500 hover:text-slate-800'
               }`}
             >
-              Sense IVA
+              {t('statistics.withoutVat')}
             </button>
           </div>
 
@@ -262,7 +273,7 @@ export const StatisticsPage: React.FC = () => {
             {([
               { id: 6, label: '6m' },
               { id: 12, label: '12m' },
-              { id: 'all', label: 'Tot' }
+              { id: 'all', label: t('statistics.periodAll') }
             ] as const).map(opt => (
               <button
                 key={String(opt.id)}
@@ -282,7 +293,7 @@ export const StatisticsPage: React.FC = () => {
             onClick={() => void loadStats(months)}
             disabled={loading}
             className="p-2 rounded-xl bg-bg-surface border border-border hover:bg-bg-hover text-text-secondary transition disabled:opacity-50"
-            title="Actualitzar dades"
+            title={t('statistics.refreshTitle')}
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           </button>
@@ -292,7 +303,7 @@ export const StatisticsPage: React.FC = () => {
       {loading && !data ? (
         <div className="glass-card p-16 flex flex-col items-center justify-center gap-3 text-text-muted">
           <Loader2 className="w-8 h-8 animate-spin text-indigo-500" />
-          <p className="text-sm font-semibold">Calculant mètriques...</p>
+          <p className="text-sm font-semibold">{t('statistics.loading')}</p>
         </div>
       ) : error ? (
         <div className="glass-card p-6 bg-rose-50 border-rose-200 text-rose-800 flex items-center gap-3 text-sm font-bold">
@@ -305,37 +316,43 @@ export const StatisticsPage: React.FC = () => {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="glass-card p-5 space-y-1.5 border-l-4 border-l-emerald-500">
               <div className="flex items-center justify-between text-xs font-bold text-text-muted uppercase">
-                <span>Ràtio de venda</span>
+                <span>{t('statistics.salesRatio')}</span>
                 <Target className="w-4 h-4 text-emerald-500" />
               </div>
               <div className="text-3xl font-black text-text-primary">
                 {data.onboarding_sales.acceptat_pct.toFixed(1)}%
               </div>
               <p className="text-[11px] text-text-muted">
-                Sobre {data.onboarding_sales.total_responses} respostes · Tancades:{' '}
+                {t('statistics.ofResponses', { count: data.onboarding_sales.total_responses })}{' '}
                 <strong className="text-emerald-700">{data.onboarding_sales.closed_conversion_pct.toFixed(1)}%</strong>
               </p>
             </div>
 
             <div className="glass-card p-5 space-y-1.5 border-l-4 border-l-indigo-500">
               <div className="flex items-center justify-between text-xs font-bold text-text-muted uppercase">
-                <span>MRR mig / atleta ({withIva ? 'IVA incl.' : 'Base'})</span>
+                <span>
+                  {t('statistics.avgMrrAthlete', {
+                    mode: withIva ? t('statistics.vatIncludedShort') : t('statistics.baseShort')
+                  })}
+                </span>
                 <Euro className="w-4 h-4 text-indigo-500" />
               </div>
               <div className="text-3xl font-black text-text-primary">
                 {formatEUR(
                   withIva
                     ? data.mrr.avg_last_3m_per_athlete_amb_iva
-                    : data.mrr.avg_last_3m_per_athlete_sense_iva
+                    : data.mrr.avg_last_3m_per_athlete_sense_iva,
+                  dateLocale
                 )}
               </div>
               <p className="text-[11px] text-text-muted">
-                Mitjana últims 3 mesos · Quota vigent:{' '}
+                {t('statistics.avgLast3m')}{' '}
                 <strong className="text-indigo-700">
                   {formatEUR(
                     withIva
                       ? data.mrr.avg_contracted_per_athlete_amb_iva
-                      : data.mrr.avg_contracted_per_athlete_sense_iva
+                      : data.mrr.avg_contracted_per_athlete_sense_iva,
+                    dateLocale
                   )}
                 </strong>
               </p>
@@ -343,30 +360,31 @@ export const StatisticsPage: React.FC = () => {
 
             <div className="glass-card p-5 space-y-1.5 border-l-4 border-l-sky-500">
               <div className="flex items-center justify-between text-xs font-bold text-text-muted uppercase">
-                <span>Temps mig actiu</span>
+                <span>{t('statistics.avgActiveTime')}</span>
                 <Clock className="w-4 h-4 text-sky-500" />
               </div>
               <div className="text-3xl font-black text-text-primary">
                 {data.athlete_tenure.avg_active_months_all.toFixed(1)}{' '}
-                <span className="text-base font-bold text-text-muted">mesos</span>
+                <span className="text-base font-bold text-text-muted">{t('statistics.monthsUnit')}</span>
               </div>
               <p className="text-[11px] text-text-muted">
-                {data.athlete_tenure.active_athletes} actius · {data.athlete_tenure.inactive_athletes} baixes
+                {t('statistics.activeCount', { count: data.athlete_tenure.active_athletes })} ·{' '}
+                {t('statistics.inactiveCount', { count: data.athlete_tenure.inactive_athletes })}
               </p>
             </div>
 
             <div className="glass-card p-5 space-y-1.5 border-l-4 border-l-rose-500">
               <div className="flex items-center justify-between text-xs font-bold text-text-muted uppercase">
-                <span>Baixes registrades</span>
+                <span>{t('statistics.registeredDeactivations')}</span>
                 <UserX className="w-4 h-4 text-rose-500" />
               </div>
               <div className="text-3xl font-black text-text-primary">
                 {data.deactivation_reasons.total_deactivations}
               </div>
               <p className="text-[11px] text-text-muted">
-                Principal:{' '}
+                {t('statistics.mainReason')}{' '}
                 <strong className="text-rose-700">
-                  {data.deactivation_reasons.by_reason[0]?.label || 'Cap dada'}
+                  {data.deactivation_reasons.by_reason[0]?.label || t('statistics.noData')}
                 </strong>
               </p>
             </div>
@@ -378,10 +396,12 @@ export const StatisticsPage: React.FC = () => {
               <div>
                 <h2 className="text-lg font-black text-text-primary flex items-center gap-2">
                   <Target className="w-5 h-5 text-emerald-600" />
-                  <span>1. Ràtio de venda (Formularis d'Onboarding)</span>
+                  <span>{t('statistics.section1Title')}</span>
                 </h2>
                 <p className="text-xs text-text-muted mt-0.5">
-                  Distribució d'estats dels formularis etiquetats amb el tag <code className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-bold">onboarding</code>.
+                  {t('statistics.section1DescPrefix')}{' '}
+                  <code className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-bold">onboarding</code>
+                  {t('statistics.section1DescSuffix')}
                 </p>
               </div>
               <div className="flex flex-wrap gap-1.5">
@@ -398,7 +418,7 @@ export const StatisticsPage: React.FC = () => {
                   ))
                 ) : (
                   <span className="text-xs font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded-full px-3 py-1">
-                    No hi ha cap formulari amb el tag «onboarding»
+                    {t('statistics.noOnboardingForm')}
                   </span>
                 )}
               </div>
@@ -409,7 +429,7 @@ export const StatisticsPage: React.FC = () => {
                 <DonutChart
                   slices={onboardingSlices}
                   centerValue={`${data.onboarding_sales.acceptat_pct.toFixed(0)}%`}
-                  centerLabel="Acceptats"
+                  centerLabel={t('statistics.acceptedCenter')}
                 />
               </div>
 
@@ -422,7 +442,7 @@ export const StatisticsPage: React.FC = () => {
                           className="w-2.5 h-2.5 rounded-full"
                           style={{ backgroundColor: STATUS_COLORS[s.label] || '#64748b' }}
                         />
-                        <span>{STATUS_LABELS[s.label] || s.label}</span>
+                        <span>{statusLabel(s.label)}</span>
                       </span>
                       <span className="text-text-secondary">
                         {s.count} ({s.pct.toFixed(1)}%)
@@ -449,27 +469,27 @@ export const StatisticsPage: React.FC = () => {
               <div>
                 <h2 className="text-base sm:text-lg font-black text-text-primary flex items-center gap-2">
                   <PieChart className="w-5 h-5 text-sky-600" />
-                  <span>2. Per on ens han conegut</span>
+                  <span>{t('statistics.section2Title')}</span>
                 </h2>
                 {data.acquisition.matched_questions.length > 0 ? (
                   <p className="text-[11px] text-text-muted mt-0.5 truncate" title={data.acquisition.matched_questions.join(' · ')}>
-                    Pregunta detectada: «{data.acquisition.matched_questions[0]}»
+                    {t('statistics.detectedQuestion', { question: data.acquisition.matched_questions[0] })}
                   </p>
                 ) : (
                   <p className="text-[11px] text-amber-700 mt-0.5">
-                    No s'ha trobat cap pregunta amb «conegut» / «conocido» als formularis d'onboarding.
+                    {t('statistics.noQuestionFound')}
                   </p>
                 )}
               </div>
 
               {channelSlices.length === 0 ? (
-                <div className="py-12 text-center text-xs text-text-muted">Encara no hi ha respostes de canal.</div>
+                <div className="py-12 text-center text-xs text-text-muted">{t('statistics.noChannelResponses')}</div>
               ) : (
                 <div className="flex flex-col items-center gap-5">
                   <DonutChart
                     slices={channelSlices}
                     centerValue={String(channelSlices.reduce((a, b) => a + b.value, 0))}
-                    centerLabel="Mencions"
+                    centerLabel={t('statistics.mentionsCenter')}
                     size={195}
                   />
                   <div className="w-full space-y-2">
@@ -488,7 +508,7 @@ export const StatisticsPage: React.FC = () => {
                   {altresSlice?.altres_details && altresSlice.altres_details.length > 0 && (
                     <div className="w-full p-3 rounded-xl bg-amber-50 border border-amber-200 space-y-1.5">
                       <p className="text-[11px] font-extrabold text-amber-900 uppercase tracking-wider">
-                        Detall d'«Altres»
+                        {t('statistics.otherDetailsTitle')}
                       </p>
                       <div className="flex flex-wrap gap-1.5">
                         {altresSlice.altres_details.map(d => (
@@ -511,10 +531,10 @@ export const StatisticsPage: React.FC = () => {
                 <div>
                   <h2 className="text-base sm:text-lg font-black text-text-primary flex items-center gap-2">
                     <TrendingUp className="w-5 h-5 text-indigo-600" />
-                    <span>Evolució mensual de respostes</span>
+                    <span>{t('statistics.evolutionTitle')}</span>
                   </h2>
                   <p className="text-[11px] text-text-muted mt-0.5">
-                    Desglossament mensual dels formularis d'onboarding.
+                    {t('statistics.evolutionSubtitle')}
                   </p>
                 </div>
 
@@ -527,7 +547,7 @@ export const StatisticsPage: React.FC = () => {
                       evolutionMode === 'channel' ? 'bg-white text-indigo-700 shadow-xs' : 'text-slate-500'
                     }`}
                   >
-                    Per canal
+                    {t('statistics.byChannel')}
                   </button>
                   <button
                     type="button"
@@ -536,7 +556,7 @@ export const StatisticsPage: React.FC = () => {
                       evolutionMode === 'status' ? 'bg-white text-indigo-700 shadow-xs' : 'text-slate-500'
                     }`}
                   >
-                    Per estat
+                    {t('statistics.byStatus')}
                   </button>
                 </div>
               </div>
@@ -554,7 +574,7 @@ export const StatisticsPage: React.FC = () => {
                             : channelColorMap[key] || PALETTE[idx % PALETTE.length]
                       }}
                     />
-                    <span>{evolutionMode === 'status' ? STATUS_LABELS[key] || key : key}</span>
+                    <span>{evolutionMode === 'status' ? statusLabel(key) : key}</span>
                   </span>
                 ))}
               </div>
@@ -585,7 +605,7 @@ export const StatisticsPage: React.FC = () => {
                               <div
                                 key={key}
                                 style={{ height: `${(v / barTotal) * 100}%`, backgroundColor: segColor }}
-                                title={`${evolutionMode === 'status' ? STATUS_LABELS[key] || key : key}: ${v}`}
+                                title={`${evolutionMode === 'status' ? statusLabel(key) : key}: ${v}`}
                               />
                             )
                           })}
@@ -611,28 +631,40 @@ export const StatisticsPage: React.FC = () => {
               <div>
                 <h2 className="text-lg font-black text-text-primary flex items-center gap-2">
                   <Euro className="w-5 h-5 text-indigo-600" />
-                  <span>5. MRR (Quota + Vendes) i MRR mig per atleta</span>
+                  <span>{t('statistics.section5Title')}</span>
                 </h2>
                 <p className="text-xs text-text-muted mt-0.5">
-                  Facturació emesa neta (F1 menys abonaments R1), separada entre <strong>Quotes recurrents</strong> i <strong>Altres vendes</strong> ({withIva ? 'Amb IVA' : 'Sense IVA'}).
+                  {t('statistics.section5DescPrefix')} <strong>{t('statistics.recurringQuotas')}</strong>{' '}
+                  {t('statistics.section5DescAnd')} <strong>{t('statistics.otherSales')}</strong> (
+                  {withIva ? t('statistics.withVat') : t('statistics.withoutVat')}).
                 </p>
               </div>
               <div className="flex flex-wrap gap-3 text-xs font-bold">
                 <div className="px-3 py-1.5 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-900">
-                  Quota vigent: {formatEUR(withIva ? data.mrr.contracted_quota_amb_iva : data.mrr.contracted_quota_sense_iva)}/mes
+                  {t('statistics.contractedQuota', {
+                    amount: formatEUR(
+                      withIva ? data.mrr.contracted_quota_amb_iva : data.mrr.contracted_quota_sense_iva,
+                      dateLocale
+                    )
+                  })}
                 </div>
                 <div className="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900">
-                  Últim mes: {formatEUR(withIva ? data.mrr.latest_month_total_amb_iva : data.mrr.latest_month_total_sense_iva)}
+                  {t('statistics.latestMonth', {
+                    amount: formatEUR(
+                      withIva ? data.mrr.latest_month_total_amb_iva : data.mrr.latest_month_total_sense_iva,
+                      dateLocale
+                    )
+                  })}
                 </div>
               </div>
             </div>
 
             <div className="flex flex-wrap gap-4 text-[11px] font-bold text-text-secondary">
               <span className="inline-flex items-center gap-1.5">
-                <span className="w-3 h-3 rounded-sm bg-indigo-600" /> Quotes recurrents
+                <span className="w-3 h-3 rounded-sm bg-indigo-600" /> {t('statistics.recurringQuotas')}
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="w-3 h-3 rounded-sm bg-emerald-500" /> Altres vendes (Training camps, serveis...)
+                <span className="w-3 h-3 rounded-sm bg-emerald-500" /> {t('statistics.otherSalesLegend')}
               </span>
             </div>
 
@@ -652,7 +684,7 @@ export const StatisticsPage: React.FC = () => {
                       <div
                         className="w-full max-w-[44px] flex flex-col-reverse rounded-t-md overflow-hidden bg-slate-100"
                         style={{ height: `${heightPct}%` }}
-                        title={`${formatMonthLabel(pt.month)}\nTotal: ${formatEUR(tot)}\nQuotes: ${formatEUR(qVal)}\nVendes: ${formatEUR(vVal)}\nAtletes actius: ${pt.active_athletes}\nMitjana/atleta: ${formatEUR(avg)}`}
+                        title={`${formatMonthLabel(pt.month)}\n${t('statistics.tooltipTotal')}: ${formatEUR(tot, dateLocale)}\n${t('statistics.tooltipQuotas')}: ${formatEUR(qVal, dateLocale)}\n${t('statistics.tooltipSales')}: ${formatEUR(vVal, dateLocale)}\n${t('statistics.tooltipActiveAthletes')}: ${pt.active_athletes}\n${t('statistics.tooltipAvgAthlete')}: ${formatEUR(avg, dateLocale)}`}
                       >
                         {qVal > 0 && tot > 0 && (
                           <div className="bg-indigo-600" style={{ height: `${Math.max(0, (qVal / tot) * 100)}%` }} />
@@ -669,13 +701,18 @@ export const StatisticsPage: React.FC = () => {
                 {data.mrr.monthly.map(pt => (
                   <div key={pt.month} className="flex-1 text-center">
                     <div className="text-[10px] font-bold text-text-muted">{formatMonthLabel(pt.month)}</div>
-                    <div className="text-[9px] text-slate-400">{pt.active_athletes} atl.</div>
+                    <div className="text-[9px] text-slate-400">
+                      {pt.active_athletes} {t('statistics.athletesShort')}
+                    </div>
                   </div>
                 ))}
               </div>
             </div>
             <p className="text-[11px] text-text-muted">
-              * El valor sobre cada barra indica el <strong>MRR mig per atleta actiu</strong> d'aquell mes ({withIva ? 'IVA inclòs' : 'Base imposable'}).
+              {t('statistics.mrrFootnotePrefix')} <strong>{t('statistics.mrrFootnoteStrong')}</strong>{' '}
+              {t('statistics.mrrFootnoteSuffix', {
+                mode: withIva ? t('statistics.vatIncludedFull') : t('statistics.taxBaseFull')
+              })}
             </p>
           </div>
 
@@ -686,34 +723,44 @@ export const StatisticsPage: React.FC = () => {
               <div>
                 <h2 className="text-base sm:text-lg font-black text-text-primary flex items-center gap-2">
                   <Clock className="w-5 h-5 text-sky-600" />
-                  <span>3. Temps mig actiu per atleta</span>
+                  <span>{t('statistics.section3Title')}</span>
                 </h2>
                 <p className="text-[11px] text-text-muted mt-0.5">
-                  Suma únicament els períodes en estat actiu (descomptant baixes i pauses temporals).
+                  {t('statistics.section3Subtitle')}
                 </p>
               </div>
 
               <div className="grid grid-cols-3 gap-2.5">
                 <div className="p-3 rounded-xl bg-sky-50 border border-sky-200 text-center">
-                  <div className="text-[10px] font-bold uppercase text-sky-700">Global</div>
+                  <div className="text-[10px] font-bold uppercase text-sky-700">{t('statistics.global')}</div>
                   <div className="text-xl font-black text-sky-900 mt-0.5">
                     {data.athlete_tenure.avg_active_months_all.toFixed(1)}m
                   </div>
-                  <div className="text-[10px] text-sky-700/80">{Math.round(data.athlete_tenure.avg_active_days_all)} dies</div>
+                  <div className="text-[10px] text-sky-700/80">
+                    {t('statistics.daysUnit', { count: Math.round(data.athlete_tenure.avg_active_days_all) })}
+                  </div>
                 </div>
                 <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-center">
-                  <div className="text-[10px] font-bold uppercase text-emerald-700">Actius ({data.athlete_tenure.active_athletes})</div>
+                  <div className="text-[10px] font-bold uppercase text-emerald-700">
+                    {t('statistics.activeWithCount', { count: data.athlete_tenure.active_athletes })}
+                  </div>
                   <div className="text-xl font-black text-emerald-900 mt-0.5">
                     {data.athlete_tenure.avg_active_months_active.toFixed(1)}m
                   </div>
-                  <div className="text-[10px] text-emerald-700/80">{Math.round(data.athlete_tenure.avg_active_days_active)} dies</div>
+                  <div className="text-[10px] text-emerald-700/80">
+                    {t('statistics.daysUnit', { count: Math.round(data.athlete_tenure.avg_active_days_active) })}
+                  </div>
                 </div>
                 <div className="p-3 rounded-xl bg-slate-100 border border-slate-200 text-center">
-                  <div className="text-[10px] font-bold uppercase text-slate-600">Baixes ({data.athlete_tenure.inactive_athletes})</div>
+                  <div className="text-[10px] font-bold uppercase text-slate-600">
+                    {t('statistics.inactiveWithCount', { count: data.athlete_tenure.inactive_athletes })}
+                  </div>
                   <div className="text-xl font-black text-slate-900 mt-0.5">
                     {data.athlete_tenure.avg_active_months_inactive.toFixed(1)}m
                   </div>
-                  <div className="text-[10px] text-slate-600/80">{Math.round(data.athlete_tenure.avg_active_days_inactive)} dies</div>
+                  <div className="text-[10px] text-slate-600/80">
+                    {t('statistics.daysUnit', { count: Math.round(data.athlete_tenure.avg_active_days_inactive) })}
+                  </div>
                 </div>
               </div>
 
@@ -723,7 +770,7 @@ export const StatisticsPage: React.FC = () => {
                     <div className="flex items-center justify-between text-xs font-bold">
                       <span className="text-text-primary">{b.label}</span>
                       <span className="text-text-secondary">
-                        {b.count} atletes ({b.pct.toFixed(1)}%)
+                        {t('statistics.athletesWithCount', { count: b.count })} ({b.pct.toFixed(1)}%)
                       </span>
                     </div>
                     <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
@@ -742,15 +789,15 @@ export const StatisticsPage: React.FC = () => {
               <div>
                 <h2 className="text-base sm:text-lg font-black text-text-primary flex items-center gap-2">
                   <UserX className="w-5 h-5 text-rose-600" />
-                  <span>4. Motius de baixa</span>
+                  <span>{t('statistics.section4Title')}</span>
                 </h2>
                 <p className="text-[11px] text-text-muted mt-0.5">
-                  Total registrat: {data.deactivation_reasons.total_deactivations} desactivacions.
+                  {t('statistics.section4Subtitle', { count: data.deactivation_reasons.total_deactivations })}
                 </p>
               </div>
 
               {data.deactivation_reasons.by_reason.length === 0 ? (
-                <div className="py-10 text-center text-xs text-text-muted">Encara no hi ha baixes registrades.</div>
+                <div className="py-10 text-center text-xs text-text-muted">{t('statistics.noDeactivations')}</div>
               ) : (
                 <>
                   <div className="space-y-2.5">
@@ -778,7 +825,7 @@ export const StatisticsPage: React.FC = () => {
                   {data.deactivation_reasons.recent.length > 0 && (
                     <div className="pt-3 border-t border-border space-y-2 max-h-52 overflow-y-auto">
                       <div className="text-[11px] font-extrabold text-text-muted uppercase tracking-wider flex items-center gap-1.5">
-                        <Users className="w-3.5 h-3.5" /> Últimes baixes
+                        <Users className="w-3.5 h-3.5" /> {t('statistics.recentDeactivations')}
                       </div>
                       {data.deactivation_reasons.recent.slice(0, 10).map((rec, i) => (
                         <div
@@ -799,7 +846,7 @@ export const StatisticsPage: React.FC = () => {
                             </div>
                           </div>
                           <span className="text-[10px] text-text-muted whitespace-nowrap shrink-0">
-                            {new Date(rec.created_at).toLocaleDateString('ca-ES')}
+                            {new Date(rec.created_at).toLocaleDateString(dateLocale)}
                           </span>
                         </div>
                       ))}

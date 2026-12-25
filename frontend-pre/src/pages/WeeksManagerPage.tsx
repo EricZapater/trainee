@@ -1,6 +1,8 @@
-import React, { useState, useEffect, useMemo } from 'react'
+import React, { useState, useEffect, useMemo, useCallback } from 'react'
 import { Link } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { RowActionsMenu } from '../components/RowActionsMenu'
+import { getApiErrorMessage } from '../utils/errors'
 import { 
   Clock, 
   Plus, 
@@ -19,6 +21,7 @@ import {
 import { getEntrenadorWeeks, createWeek, updateWeek, type ManagedWeekWithCount } from '../api/entrenador'
 
 export const WeeksManagerPage: React.FC = () => {
+  const { t } = useTranslation()
   const [weeks, setWeeks] = useState<ManagedWeekWithCount[]>([])
   const [loading, setLoading] = useState(true)
   const [showCreateModal, setShowCreateModal] = useState(false)
@@ -31,11 +34,12 @@ export const WeeksManagerPage: React.FC = () => {
   const [yearFilter, setYearFilter] = useState<string>('all')
   const [searchQuery, setSearchQuery] = useState('')
 
-  useEffect(() => {
-    loadWeeks()
+  const showNotification = useCallback((type: 'success' | 'error', text: string) => {
+    setFeedback({ type, text })
+    setTimeout(() => setFeedback(null), 4000)
   }, [])
 
-  const loadWeeks = async () => {
+  const loadWeeks = useCallback(async () => {
     setLoading(true)
     try {
       const data = await getEntrenadorWeeks()
@@ -43,16 +47,21 @@ export const WeeksManagerPage: React.FC = () => {
       setWeeks(data.sort((a, b) => b.week_start.localeCompare(a.week_start)))
     } catch (err) {
       console.error('Error carregant setmanes:', err)
-      showNotification('error', 'Error carregant el llistat de setmanes.')
+      showNotification('error', t('weeksManager.loadError'))
     } finally {
       setLoading(false)
     }
-  }
+  }, [showNotification, t])
 
-  const showNotification = (type: 'success' | 'error', text: string) => {
-    setFeedback({ type, text })
-    setTimeout(() => setFeedback(null), 4000)
-  }
+  useEffect(() => {
+    let cancelled = false
+    void Promise.resolve().then(() => {
+      if (!cancelled) return loadWeeks()
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [loadWeeks])
 
   const openCreateModal = () => {
     // Suggest next monday
@@ -71,12 +80,12 @@ export const WeeksManagerPage: React.FC = () => {
     setCreating(true)
     try {
       await createWeek(newWeekDate)
-      showNotification('success', `Nova setmana del ${newWeekDate} creada correctament!`)
+      showNotification('success', t('weeksManager.createSuccess', { date: newWeekDate }))
       setShowCreateModal(false)
       loadWeeks()
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Error creant setmana:', err)
-      showNotification('error', err.response?.data?.error || 'Error creant la setmana.')
+      showNotification('error', getApiErrorMessage(err, t('weeksManager.createError')))
     } finally {
       setCreating(false)
     }
@@ -85,11 +94,11 @@ export const WeeksManagerPage: React.FC = () => {
   const handleUpdateStatus = async (week: ManagedWeekWithCount, newStatus: string) => {
     try {
       await updateWeek(week.id, newStatus)
-      showNotification('success', `Setmana ${week.week_start} passada a ${newStatus}.`)
-      setWeeks(prev => prev.map(w => w.id === week.id ? { ...w, estat: newStatus as any } : w))
-    } catch (err: any) {
+      showNotification('success', t('weeksManager.statusSuccess', { date: week.week_start, status: t(`weeksManager.statusNames.${newStatus}`, { defaultValue: newStatus }) }))
+      setWeeks(prev => prev.map(w => w.id === week.id ? { ...w, estat: newStatus as ManagedWeekWithCount['estat'] } : w))
+    } catch (err: unknown) {
       console.error('Error canviant estat setmana:', err)
-      showNotification('error', err.response?.data?.error || 'Error actualitzant estat de la setmana.')
+      showNotification('error', getApiErrorMessage(err, t('weeksManager.statusError')))
     }
   }
 
@@ -170,16 +179,16 @@ export const WeeksManagerPage: React.FC = () => {
           <Link
             to="/dashboard"
             className="p-2 rounded-xl bg-white/70 hover:bg-white text-text-muted hover:text-text-primary border border-border shadow-sm transition-colors"
-            title="Tornar a la Matriu"
+            title={t('weeksManager.backToMatrix')}
           >
             <ChevronLeft className="w-5 h-5" />
           </Link>
           <div>
             <h2 className="text-xl sm:text-2xl font-bold text-text-primary flex items-center gap-2">
-              <Clock className="w-6 h-6 text-brand-500" /> Gestor de Setmanes
+              <Clock className="w-6 h-6 text-brand-500" /> {t('weeksManager.title')}
             </h2>
             <p className="text-xs sm:text-sm text-text-muted mt-0.5">
-              Crea noves setmanes de planificació, obre la disponibilitat o tanca períodes finalitzats.
+              {t('weeksManager.subtitle')}
             </p>
           </div>
         </div>
@@ -188,7 +197,7 @@ export const WeeksManagerPage: React.FC = () => {
           onClick={openCreateModal}
           className="btn-primary text-sm py-2.5 px-4 w-full sm:w-auto flex items-center justify-center gap-2"
         >
-          <Plus className="w-4 h-4" /> Crear Nova Setmana
+          <Plus className="w-4 h-4" /> {t('weeksManager.createBtn')}
         </button>
       </div>
 
@@ -202,7 +211,7 @@ export const WeeksManagerPage: React.FC = () => {
               : 'glass-card hover:border-slate-300'
           }`}
         >
-          <span className="text-xs font-semibold text-text-muted uppercase tracking-wider block">Totes</span>
+          <span className="text-xs font-semibold text-text-muted uppercase tracking-wider block">{t('weeksManager.kpiAll')}</span>
           <span className="text-2xl font-black text-text-primary mt-1 block">{counts.all}</span>
         </button>
 
@@ -214,7 +223,7 @@ export const WeeksManagerPage: React.FC = () => {
               : 'glass-card hover:border-slate-300'
           }`}
         >
-          <span className="text-xs font-semibold text-emerald-700 uppercase tracking-wider block">Obertes</span>
+          <span className="text-xs font-semibold text-emerald-700 uppercase tracking-wider block">{t('weeksManager.kpiOpen')}</span>
           <span className="text-2xl font-black text-emerald-700 mt-1 block">{counts.oberta}</span>
         </button>
 
@@ -226,7 +235,7 @@ export const WeeksManagerPage: React.FC = () => {
               : 'glass-card hover:border-slate-300'
           }`}
         >
-          <span className="text-xs font-semibold text-amber-700 uppercase tracking-wider block">Tancades</span>
+          <span className="text-xs font-semibold text-amber-700 uppercase tracking-wider block">{t('weeksManager.kpiClosed')}</span>
           <span className="text-2xl font-black text-amber-700 mt-1 block">{counts.tancada}</span>
         </button>
 
@@ -238,7 +247,7 @@ export const WeeksManagerPage: React.FC = () => {
               : 'glass-card hover:border-slate-300'
           }`}
         >
-          <span className="text-xs font-semibold text-slate-600 uppercase tracking-wider block">Arxivades</span>
+          <span className="text-xs font-semibold text-slate-600 uppercase tracking-wider block">{t('weeksManager.kpiArchived')}</span>
           <span className="text-2xl font-black text-slate-700 mt-1 block">{counts.traspassada}</span>
         </button>
       </div>
@@ -251,7 +260,7 @@ export const WeeksManagerPage: React.FC = () => {
             <Search className="w-4 h-4 text-text-muted absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
-              placeholder="Cercar per data (ex: 26/10 o 2026)..."
+              placeholder={t('weeksManager.searchPlaceholder')}
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
               className="w-full bg-bg-surface border border-border rounded-xl pl-9 pr-3 py-2 text-xs text-text-primary placeholder-text-muted focus:outline-none focus:border-brand-500"
@@ -266,9 +275,9 @@ export const WeeksManagerPage: React.FC = () => {
               onChange={e => setYearFilter(e.target.value)}
               className="bg-bg-surface border border-border rounded-xl px-3 py-2 text-xs font-semibold text-text-primary focus:outline-none focus:border-brand-500"
             >
-              <option value="all">Tots els anys</option>
+              <option value="all">{t('weeksManager.allYears')}</option>
               {availableYears.map(year => (
-                <option key={year} value={year}>Any {year}</option>
+                <option key={year} value={year}>{t('weeksManager.yearPrefix', { year })}</option>
               ))}
             </select>
           </div>
@@ -276,13 +285,13 @@ export const WeeksManagerPage: React.FC = () => {
           {/* Status selector */}
           <select
             value={statusFilter}
-            onChange={e => setStatusFilter(e.target.value as any)}
+            onChange={e => setStatusFilter(e.target.value as 'all' | 'oberta' | 'tancada' | 'traspassada')}
             className="bg-bg-surface border border-border rounded-xl px-3 py-2 text-xs font-semibold text-text-primary focus:outline-none focus:border-brand-500"
           >
-            <option value="all">Tots els estats</option>
-            <option value="oberta">Només Obertes</option>
-            <option value="tancada">Només Tancades</option>
-            <option value="traspassada">Només Arxivades</option>
+            <option value="all">{t('weeksManager.allStatuses')}</option>
+            <option value="oberta">{t('weeksManager.onlyOpen')}</option>
+            <option value="tancada">{t('weeksManager.onlyClosed')}</option>
+            <option value="traspassada">{t('weeksManager.onlyArchived')}</option>
           </select>
         </div>
 
@@ -290,10 +299,10 @@ export const WeeksManagerPage: React.FC = () => {
           <button
             onClick={resetFilters}
             className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-text-muted hover:text-brand-600 hover:bg-brand-50 transition-colors self-end sm:self-auto border border-border"
-            title="Netejar filtres"
+            title={t('weeksManager.clearFilters')}
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            <span>Restablir filtres</span>
+            <span>{t('weeksManager.resetFilters')}</span>
           </button>
         )}
       </div>
@@ -302,23 +311,23 @@ export const WeeksManagerPage: React.FC = () => {
       {loading ? (
         <div className="flex flex-col items-center justify-center py-16 gap-3">
           <div className="w-8 h-8 border-4 border-brand-500 border-t-transparent rounded-full animate-spin"></div>
-          <p className="text-text-muted text-sm font-medium">Carregant setmanes...</p>
+          <p className="text-text-muted text-sm font-medium">{t('weeksManager.loading')}</p>
         </div>
       ) : filteredWeeks.length === 0 ? (
         <div className="glass-card p-12 text-center text-text-muted space-y-2">
           <Calendar className="w-10 h-10 mx-auto text-slate-300" />
-          <p className="font-semibold text-sm text-text-primary">No s'ha trobat cap setmana</p>
+          <p className="font-semibold text-sm text-text-primary">{t('weeksManager.emptyTitle')}</p>
           <p className="text-xs">
             {hasActiveFilters 
-              ? 'Cap setmana coincideix amb els filtres aplicats.' 
-              : 'Encara no hi ha cap setmana registrada.'}
+              ? t('weeksManager.emptyFiltered') 
+              : t('weeksManager.emptyDefault')}
           </p>
           {hasActiveFilters && (
             <button
               onClick={resetFilters}
               className="mt-3 px-3.5 py-1.5 rounded-xl bg-bg-surface border border-border text-xs font-semibold text-text-primary hover:border-brand-500 transition-colors"
             >
-              Netejar filtres
+              {t('weeksManager.clearFilters')}
             </button>
           )}
         </div>
@@ -328,10 +337,10 @@ export const WeeksManagerPage: React.FC = () => {
             <table className="w-full text-left text-xs sm:text-sm">
               <thead>
                 <tr className="border-b border-border text-text-muted font-bold uppercase text-[11px] bg-bg-surface/50">
-                  <th className="py-3 px-4">Setmana (Dilluns - Diumenge)</th>
-                  <th className="py-3 px-4 text-center">Estat Actual</th>
-                  <th className="py-3 px-4 text-center">Respostes Atletes</th>
-                  <th className="py-3 px-4 text-right">Accions</th>
+                  <th className="py-3 px-4">{t('weeksManager.colWeek')}</th>
+                  <th className="py-3 px-4 text-center">{t('weeksManager.colStatus')}</th>
+                  <th className="py-3 px-4 text-center">{t('weeksManager.colResponses')}</th>
+                  <th className="py-3 px-4 text-right">{t('weeksManager.colActions')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -347,11 +356,11 @@ export const WeeksManagerPage: React.FC = () => {
                         w.estat === 'tancada' ? 'bg-amber-100 text-amber-800 border border-amber-300' :
                         'bg-slate-100 text-slate-700 border border-slate-300'
                       }`}>
-                        {w.estat}
+                        {t(`weeksManager.statusNames.${w.estat}`, { defaultValue: w.estat })}
                       </span>
                     </td>
                     <td className="py-3.5 px-4 text-center text-text-secondary font-semibold">
-                      {w.submissions_count !== undefined ? `${w.submissions_count} atletes` : '-'}
+                      {w.submissions_count !== undefined ? t('weeksManager.athletesCount', { count: w.submissions_count }) : '-'}
                     </td>
                     <td className="py-3.5 px-4 text-right whitespace-nowrap">
                       <div className="inline-flex items-center justify-end gap-1.5">
@@ -360,28 +369,28 @@ export const WeeksManagerPage: React.FC = () => {
                             type="button"
                             onClick={() => handleUpdateStatus(w, 'oberta')}
                             className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 text-xs font-bold inline-flex items-center gap-1 transition-colors"
-                            title="Obrir setmana perquè els atletes puguin omplir disponibilitat"
+                            title={t('weeksManager.openTitle')}
                           >
-                            <Unlock className="w-3.5 h-3.5" /> Obrir
+                            <Unlock className="w-3.5 h-3.5" /> {t('weeksManager.openBtn')}
                           </button>
                         ) : (
                           <button
                             type="button"
                             onClick={() => handleUpdateStatus(w, 'tancada')}
                             className="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-700 hover:bg-amber-100 border border-amber-200 text-xs font-bold inline-flex items-center gap-1 transition-colors"
-                            title="Tancar setmana"
+                            title={t('weeksManager.closeTitle')}
                           >
-                            <Lock className="w-3.5 h-3.5" /> Tancar
+                            <Lock className="w-3.5 h-3.5" /> {t('weeksManager.closeBtn')}
                           </button>
                         )}
                         <RowActionsMenu
-                          ariaLabel={`Accions setmana ${w.week_start}`}
+                          ariaLabel={t('weeksManager.rowActions', { date: w.week_start })}
                           items={
                             w.estat !== 'traspassada'
                               ? [
                                   {
                                     key: 'archive',
-                                    label: 'Arxivar / Traspassada',
+                                    label: t('weeksManager.archiveLabel'),
                                     icon: <Archive className="w-3.5 h-3.5" />,
                                     onClick: () => handleUpdateStatus(w, 'traspassada')
                                   }
@@ -405,10 +414,11 @@ export const WeeksManagerPage: React.FC = () => {
           <div className="bg-white border border-slate-200 p-5 sm:p-7 rounded-2xl max-w-md w-full shadow-2xl space-y-4 animate-scale-up">
             <div className="flex items-center justify-between border-b border-border pb-3">
               <h3 className="font-bold text-lg text-text-primary flex items-center gap-2">
-                <Clock className="w-5 h-5 text-brand-500" /> Crear Nova Setmana
+                <Clock className="w-5 h-5 text-brand-500" /> {t('weeksManager.createBtn')}
               </h3>
               <button 
                 onClick={() => setShowCreateModal(false)}
+                aria-label={t('common.close')}
                 className="text-text-muted hover:text-text-primary p-1 rounded-lg"
               >
                 <X className="w-5 h-5" />
@@ -418,7 +428,7 @@ export const WeeksManagerPage: React.FC = () => {
             <form onSubmit={handleCreateWeek} className="space-y-4">
               <div>
                 <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">
-                  Data d'Inici (Dilluns)
+                  {t('weeksManager.startDateLabel')}
                 </label>
                 <input 
                   type="date"
@@ -428,7 +438,7 @@ export const WeeksManagerPage: React.FC = () => {
                   className="w-full px-3 py-2 rounded-xl border border-border bg-bg-surface text-text-primary text-sm focus:outline-none focus:border-brand-500"
                 />
                 <p className="text-[11px] text-text-muted mt-1">
-                  Recomanat seleccionar sempre el dilluns de la setmana a programar.
+                  {t('weeksManager.startDateHint')}
                 </p>
               </div>
 
@@ -438,14 +448,14 @@ export const WeeksManagerPage: React.FC = () => {
                   onClick={() => setShowCreateModal(false)}
                   className="px-4 py-2 rounded-xl border border-border text-text-secondary hover:bg-bg-hover text-sm font-semibold transition-colors"
                 >
-                  Cancel·lar
+                  {t('common.cancel')}
                 </button>
                 <button
                   type="submit"
                   disabled={creating}
                   className="btn-primary text-sm py-2 px-5 font-semibold flex items-center gap-1.5"
                 >
-                  {creating ? 'Creant...' : 'Crear Setmana'}
+                  {creating ? t('weeksManager.creating') : t('weeksManager.submitCreate')}
                 </button>
               </div>
             </form>

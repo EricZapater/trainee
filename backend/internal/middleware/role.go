@@ -31,7 +31,7 @@ func RequireRole(role string) gin.HandlerFunc {
 	}
 }
 
-// RequireAdministracio permet l'accés a usuaris amb rol 'admin' o 'entrenador'.
+// RequireAdministracio permet l'accés a 'admin' o a entrenadors actius amb es_administracio = true.
 func RequireAdministracio(s store.Store) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		userRole, exists := c.Get("rol")
@@ -42,9 +42,19 @@ func RequireAdministracio(s store.Store) gin.HandlerFunc {
 		}
 
 		uRoleStr, _ := userRole.(string)
-		if uRoleStr == "admin" || uRoleStr == "entrenador" {
+		if uRoleStr == "admin" {
 			c.Next()
 			return
+		}
+
+		if uRoleStr == "entrenador" {
+			uid := c.GetString("user_id")
+			if uid != "" {
+				if u, err := s.GetUsuariByID(c.Request.Context(), uid); err == nil && u != nil && u.Actiu && u.EsAdministracio {
+					c.Next()
+					return
+				}
+			}
 		}
 
 		c.JSON(http.StatusForbidden, gin.H{"error": "accés restringit a administració"})
@@ -69,7 +79,7 @@ func RequireEditorAcademia(s store.Store) gin.HandlerFunc {
 		if uRoleStr == "entrenador" {
 			uid := c.GetString("user_id")
 			if uid != "" {
-				if u, err := s.GetUsuariByID(c.Request.Context(), uid); err == nil && u != nil && u.EsEditorAcademia {
+				if u, err := s.GetUsuariByID(c.Request.Context(), uid); err == nil && u != nil && u.Actiu && u.EsEditorAcademia {
 					c.Next()
 					return
 				}

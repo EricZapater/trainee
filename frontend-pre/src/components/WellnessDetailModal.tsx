@@ -1,4 +1,6 @@
 import React from 'react'
+import { useTranslation } from 'react-i18next'
+import { getDateLocale } from '../i18n'
 import { 
   HeartPulse, 
   X, 
@@ -30,6 +32,9 @@ export const WellnessDetailModal: React.FC<WellnessDetailModalProps> = ({
   weekStart,
   wellness
 }) => {
+  const { t, i18n } = useTranslation()
+  const dateLocale = getDateLocale(i18n.language)
+
   if (!isOpen) return null
 
   const hasRespost = wellness?.ha_respost || (wellness && wellness.alerta !== 'pendent' && wellness.fatiga !== undefined)
@@ -55,36 +60,36 @@ export const WellnessDetailModal: React.FC<WellnessDetailModalProps> = ({
   const getStatusBadge = () => {
     if (!hasRespost) {
       return {
-        label: 'Pendent de resposta',
+        label: t('wellness.modal.pendingBadge'),
         bg: 'bg-slate-100 text-slate-700 border-slate-300',
         dot: 'bg-slate-400',
-        recommendation: "L'atleta encara no ha enviat el formulari de wellness per a aquesta setmana."
+        recommendation: t('wellness.modal.pendingRec')
       }
     }
 
     if (wellness?.alerta === 'vermell' || (recoveryScore !== null && recoveryScore < 45) || rpe >= 9) {
       return {
-        label: 'Risc Alt / Alerta Crítica',
+        label: t('wellness.modal.highRiskBadge'),
         bg: 'bg-rose-50 text-rose-700 border-rose-300',
         dot: 'bg-rose-500 animate-pulse',
-        recommendation: 'Es recomana reduir càrrega o intensitat i contactar amb l’atleta abans de sessions exigents.'
+        recommendation: t('wellness.modal.highRiskRec')
       }
     }
 
     if (wellness?.alerta === 'groc' || (recoveryScore !== null && recoveryScore < 70) || rpe >= 7) {
       return {
-        label: 'Alerta / Fatiga Moderada',
+        label: t('wellness.modal.modBadge'),
         bg: 'bg-amber-50 text-amber-700 border-amber-300',
         dot: 'bg-amber-500',
-        recommendation: 'Càrrega assimilable però amb signes de fatiga acumulada. Prioritzar descans i son.'
+        recommendation: t('wellness.modal.modRec')
       }
     }
 
     return {
-      label: 'Recuperació Òptima',
+      label: t('wellness.modal.optBadge'),
       bg: 'bg-emerald-50 text-emerald-700 border-emerald-300',
       dot: 'bg-emerald-500',
-      recommendation: 'Molt bona adaptació a l’entrenament. L’atleta està en condicions idònies per seguir la planificació establerta.'
+      recommendation: t('wellness.modal.optRec')
     }
   }
 
@@ -94,7 +99,10 @@ export const WellnessDetailModal: React.FC<WellnessDetailModalProps> = ({
     if (!dateStr) return '-'
     try {
       const d = new Date(dateStr)
-      return `${d.toLocaleDateString('ca-ES', { day: '2-digit', month: '2-digit', year: 'numeric' })} a les ${d.toLocaleTimeString('ca-ES', { hour: '2-digit', minute: '2-digit' })}`
+      return t('wellness.modal.dateJoin', {
+        date: d.toLocaleDateString(dateLocale, { day: '2-digit', month: '2-digit', year: 'numeric' }),
+        time: d.toLocaleTimeString(dateLocale, { hour: '2-digit', minute: '2-digit' })
+      })
     } catch {
       return dateStr
     }
@@ -124,11 +132,11 @@ export const WellnessDetailModal: React.FC<WellnessDetailModalProps> = ({
               </div>
               <p className="text-xs text-text-muted mt-0.5 flex items-center gap-3">
                 <span className="flex items-center gap-1">
-                  <Calendar className="w-3.5 h-3.5" /> Setmana {weekStart}
+                  <Calendar className="w-3.5 h-3.5" /> {t('wellness.modal.weekLabel', { week: weekStart })}
                 </span>
                 {wellness?.submitted_at && (
                   <span className="flex items-center gap-1 text-[11px]">
-                    <Clock className="w-3.5 h-3.5" /> Enviat el {formatDate(wellness.submitted_at)}
+                    <Clock className="w-3.5 h-3.5" /> {t('wellness.modal.sentAt', { date: formatDate(wellness.submitted_at) })}
                   </span>
                 )}
               </p>
@@ -138,7 +146,8 @@ export const WellnessDetailModal: React.FC<WellnessDetailModalProps> = ({
           <button
             onClick={onClose}
             className="p-1.5 text-text-muted hover:text-text-primary rounded-xl hover:bg-bg-hover transition-colors"
-            title="Tancar"
+            title={t('common.close')}
+            aria-label={t('common.close')}
           >
             <X className="w-5 h-5" />
           </button>
@@ -151,9 +160,9 @@ export const WellnessDetailModal: React.FC<WellnessDetailModalProps> = ({
               <div className="w-12 h-12 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400 mx-auto">
                 <Clock className="w-6 h-6" />
               </div>
-              <h4 className="text-base font-bold text-text-primary">Check-in Setmanal Pendent</h4>
+              <h4 className="text-base font-bold text-text-primary">{t('wellness.modal.pendingTitle')}</h4>
               <p className="text-xs text-text-muted max-w-sm mx-auto">
-                Aquest atleta encara no ha enviat les dades de recuperació i estat de fatiga Hooper & Foster per a la setmana del {weekStart}.
+                {t('wellness.modal.pendingDesc', { week: weekStart })}
               </p>
             </div>
           ) : (
@@ -163,7 +172,7 @@ export const WellnessDetailModal: React.FC<WellnessDetailModalProps> = ({
                 {/* Recuperació Global */}
                 <div className="p-3.5 rounded-xl border border-border bg-bg-surface flex flex-col justify-between shadow-sm">
                   <span className="text-[11px] font-bold text-text-muted uppercase tracking-wider flex items-center gap-1.5">
-                    <Activity className="w-3.5 h-3.5 text-brand-500" /> Índex Recuperació
+                    <Activity className="w-3.5 h-3.5 text-brand-500" /> {t('wellness.modal.recoveryIndex')}
                   </span>
                   <div className="mt-2 flex items-baseline gap-1.5">
                     <span className="text-2xl sm:text-3xl font-black text-text-primary">
@@ -185,7 +194,7 @@ export const WellnessDetailModal: React.FC<WellnessDetailModalProps> = ({
                 {/* Índex Hooper */}
                 <div className="p-3.5 rounded-xl border border-border bg-bg-surface flex flex-col justify-between shadow-sm">
                   <span className="text-[11px] font-bold text-text-muted uppercase tracking-wider flex items-center gap-1.5">
-                    <HeartPulse className="w-3.5 h-3.5 text-indigo-500" /> Càrrega Hooper
+                    <HeartPulse className="w-3.5 h-3.5 text-indigo-500" /> {t('wellness.modal.hooperLoad')}
                   </span>
                   <div className="mt-2 flex items-baseline gap-1.5">
                     <span className="text-2xl sm:text-3xl font-black text-text-primary">
@@ -194,14 +203,14 @@ export const WellnessDetailModal: React.FC<WellnessDetailModalProps> = ({
                     <span className="text-[10px] text-text-muted">/ 20 pts</span>
                   </div>
                   <p className="text-[10px] text-text-muted mt-2">
-                    {hooperScore && hooperScore <= 10 ? 'Bona assimilació' : hooperScore && hooperScore <= 14 ? 'Fatiga moderada' : 'Fatiga elevada'}
+                    {hooperScore && hooperScore <= 10 ? t('wellness.modal.hooperGood') : hooperScore && hooperScore <= 14 ? t('wellness.modal.hooperMod') : t('wellness.modal.hooperHigh')}
                   </p>
                 </div>
 
                 {/* RPE Setmanal */}
                 <div className="col-span-2 sm:col-span-1 p-3.5 rounded-xl border border-border bg-bg-surface flex flex-col justify-between shadow-sm">
                   <span className="text-[11px] font-bold text-text-muted uppercase tracking-wider flex items-center gap-1.5">
-                    <Flame className="w-3.5 h-3.5 text-orange-500" /> RPE Setmanal Borg
+                    <Flame className="w-3.5 h-3.5 text-orange-500" /> {t('wellness.modal.rpeBorg')}
                   </span>
                   <div className="mt-2 flex items-baseline gap-1.5">
                     <span className="text-2xl sm:text-3xl font-black text-text-primary">
@@ -210,15 +219,15 @@ export const WellnessDetailModal: React.FC<WellnessDetailModalProps> = ({
                     <span className="text-[10px] text-text-muted">/ 10</span>
                   </div>
                   <p className="text-[10px] text-text-muted mt-2">
-                    {rpe <= 4 ? 'Esforç suau' : rpe <= 7 ? 'Duresa mitjana' : 'Molt exigent / màxim'}
+                    {rpe <= 4 ? t('wellness.modal.rpeLow') : rpe <= 7 ? t('wellness.modal.rpeMid') : t('wellness.modal.rpeHigh')}
                   </p>
                 </div>
               </div>
 
-              {/* Hooper breakdown grid (5 items) */}
+              {/* Hooper breakdown grid */}
               <div>
                 <h4 className="text-xs font-bold text-text-secondary uppercase tracking-wider mb-3 flex items-center gap-1.5">
-                  <Info className="w-4 h-4 text-brand-500" /> Desglossament Escala Hooper & Foster (1 a 5)
+                  <Info className="w-4 h-4 text-brand-500" /> {t('wellness.modal.breakdownTitle')}
                 </h4>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {/* 1. Fatiga */}
@@ -228,9 +237,9 @@ export const WellnessDetailModal: React.FC<WellnessDetailModalProps> = ({
                         <Zap className="w-4 h-4" />
                       </div>
                       <div>
-                        <div className="text-xs font-bold text-text-primary">Fatiga General</div>
+                        <div className="text-xs font-bold text-text-primary">{t('wellness.modal.fatigueTitle')}</div>
                         <div className="text-[10px] text-text-muted">
-                          {fatiga <= 2 ? 'Molt descansat' : fatiga === 3 ? 'Fatiga normal' : 'Extremadament cansat'}
+                          {fatiga <= 2 ? t('wellness.modal.fatigueGood') : fatiga === 3 ? t('wellness.modal.fatigueNormal') : t('wellness.modal.fatigueBad')}
                         </div>
                       </div>
                     </div>
@@ -246,9 +255,9 @@ export const WellnessDetailModal: React.FC<WellnessDetailModalProps> = ({
                         <Moon className="w-4 h-4" />
                       </div>
                       <div>
-                        <div className="text-xs font-bold text-text-primary">Qualitat del Son</div>
+                        <div className="text-xs font-bold text-text-primary">{t('wellness.modal.sleepTitle')}</div>
                         <div className="text-[10px] text-text-muted">
-                          {son >= 4 ? 'Profund i reparador' : son === 3 ? 'Normal' : 'Insomni o deficient'}
+                          {son >= 4 ? t('wellness.modal.sleepGood') : son === 3 ? t('wellness.modal.sleepNormal') : t('wellness.modal.sleepBad')}
                         </div>
                       </div>
                     </div>
@@ -264,9 +273,9 @@ export const WellnessDetailModal: React.FC<WellnessDetailModalProps> = ({
                         <AlertTriangle className="w-4 h-4" />
                       </div>
                       <div>
-                        <div className="text-xs font-bold text-text-primary">Nivell d'Estrès</div>
+                        <div className="text-xs font-bold text-text-primary">{t('wellness.modal.stressTitle')}</div>
                         <div className="text-[10px] text-text-muted">
-                          {estres <= 2 ? 'Molt relaxat' : estres === 3 ? 'Estrès moderat' : 'Molt angoixat / Alt estrès'}
+                          {estres <= 2 ? t('wellness.modal.stressGood') : estres === 3 ? t('wellness.modal.stressNormal') : t('wellness.modal.stressBad')}
                         </div>
                       </div>
                     </div>
@@ -282,9 +291,9 @@ export const WellnessDetailModal: React.FC<WellnessDetailModalProps> = ({
                         <Smile className="w-4 h-4" />
                       </div>
                       <div>
-                        <div className="text-xs font-bold text-text-primary">Estat d'Ànim i Motivació</div>
+                        <div className="text-xs font-bold text-text-primary">{t('wellness.modal.moodTitle')}</div>
                         <div className="text-[10px] text-text-muted">
-                          {humor >= 4 ? 'Pletòric / Amb moltes ganes' : humor === 3 ? 'Neutre' : 'Apatia o desmotivat'}
+                          {humor >= 4 ? t('wellness.modal.moodGood') : humor === 3 ? t('wellness.modal.moodNormal') : t('wellness.modal.moodBad')}
                         </div>
                       </div>
                     </div>
@@ -298,7 +307,7 @@ export const WellnessDetailModal: React.FC<WellnessDetailModalProps> = ({
               {/* Notes i comentaris de l'atleta */}
               <div className="p-4 rounded-xl border border-border bg-bg-surface space-y-2">
                 <span className="text-xs font-bold text-text-primary uppercase tracking-wider block">
-                  Comentaris i Sensacions de l'Atleta
+                  {t('wellness.modal.notesTitle')}
                 </span>
                 {notes ? (
                   <div className="text-xs text-text-secondary bg-bg-hover/60 p-3 rounded-xl border border-border italic whitespace-pre-wrap leading-relaxed">
@@ -306,7 +315,7 @@ export const WellnessDetailModal: React.FC<WellnessDetailModalProps> = ({
                   </div>
                 ) : (
                   <p className="text-xs text-text-muted italic">
-                    Sense comentaris addicionals.
+                    {t('wellness.modal.noNotes')}
                   </p>
                 )}
               </div>
@@ -314,7 +323,7 @@ export const WellnessDetailModal: React.FC<WellnessDetailModalProps> = ({
               {/* Recomanació clínica per a l'entrenador */}
               <div className="p-4 rounded-xl bg-brand-50/60 border border-brand-200 text-xs text-brand-900 leading-relaxed space-y-1">
                 <span className="font-bold flex items-center gap-1.5 text-brand-800">
-                  <CheckCircle2 className="w-4 h-4 text-brand-600" /> Suggeriment d'adaptació
+                  <CheckCircle2 className="w-4 h-4 text-brand-600" /> {t('wellness.modal.suggestionTitle')}
                 </span>
                 <p>{status.recommendation}</p>
               </div>
@@ -328,7 +337,7 @@ export const WellnessDetailModal: React.FC<WellnessDetailModalProps> = ({
             onClick={onClose}
             className="btn-primary text-xs font-bold py-2.5 px-6 shadow-sm"
           >
-            Tancar Detall
+            {t('wellness.modal.closeDetail')}
           </button>
         </div>
       </div>

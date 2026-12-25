@@ -421,14 +421,14 @@ export const updateFinSubscripcio = (id: string, data: Partial<FinSubscripcio>) 
 export const batchGenerateSubscripcions = (cutoff_date: string) => api.post<{ drafts_created: number }>('/finances/subscripcions/generar-remesa', { cutoff_date }).then(r => r.data)
 
 export const listFinPlansCamp = () => api.get<FinPlaCamp[]>('/finances/plans-camp').then(r => r.data)
-export const createFinPlaCamp = (data: any) => api.post<FinPlaCamp>('/finances/plans-camp', data).then(r => r.data)
+export const createFinPlaCamp = (data: Record<string, unknown>) => api.post<FinPlaCamp>('/finances/plans-camp', data).then(r => r.data)
 export const facturarCampFita = (fitaId: string) => api.post<FinFacturaVenda>(`/finances/plans-camp/fites/${fitaId}/facturar`).then(r => r.data)
 
 export const listFinFacturesVenda = (params?: { estat_document?: string; estat_cobrament?: string; unitat_negoci_id?: string; entrenador_id?: string }) =>
   api.get<FinFacturaVenda[]>('/finances/factures', { params }).then(r => r.data)
 export const getFinFacturaVenda = (id: string) => api.get<FinFacturaVenda>(`/finances/factures/${id}`).then(r => r.data)
-export const createFinFacturaVenda = (data: any) => api.post<FinFacturaVenda>('/finances/factures', data).then(r => r.data)
-export const updateFinFacturaVenda = (id: string, data: any) => api.put<FinFacturaVenda>(`/finances/factures/${id}`, data).then(r => r.data)
+export const createFinFacturaVenda = (data: Record<string, unknown>) => api.post<FinFacturaVenda>('/finances/factures', data).then(r => r.data)
+export const updateFinFacturaVenda = (id: string, data: Record<string, unknown>) => api.put<FinFacturaVenda>(`/finances/factures/${id}`, data).then(r => r.data)
 export const deleteFinFacturaVenda = (id: string) => api.delete(`/finances/factures/${id}`).then(r => r.data)
 export const emetreFinFacturaVenda = (id: string, data?: { serie_id?: string; data_emissio?: string; data_venciment?: string }) =>
   api.post<FinFacturaVenda>(`/finances/factures/${id}/emetre`, data || {}).then(r => r.data)
@@ -452,22 +452,22 @@ export const deleteFacturaCobrament = (facturaId: string, cobramentId: string) =
 
 export const listFinCompres = (params?: { estat_pagament?: string; unitat_negoci_id?: string; entrenador_id?: string }) =>
   api.get<FinCompra[]>('/finances/compres', { params }).then(r => r.data)
-export const createFinCompra = (data: any) => api.post<FinCompra>('/finances/compres', data).then(r => r.data)
-export const updateFinCompra = (id: string, data: any) => api.put<FinCompra>(`/finances/compres/${id}`, data).then(r => r.data)
+export const createFinCompra = (data: Record<string, unknown>) => api.post<FinCompra>('/finances/compres', data).then(r => r.data)
+export const updateFinCompra = (id: string, data: Record<string, unknown>) => api.put<FinCompra>(`/finances/compres/${id}`, data).then(r => r.data)
 export const deleteFinCompra = (id: string) => api.delete(`/finances/compres/${id}`).then(r => r.data)
 export const conciliarFinCompra = (id: string, data: { data_conciliacio: string; notes?: string }) =>
   api.post(`/finances/compres/${id}/conciliar`, data).then(r => r.data)
 
 export const listFinDespeses = (params?: { estat_pagament?: string; unitat_negoci_id?: string; entrenador_id?: string }) =>
   api.get<FinDespesa[]>('/finances/despeses', { params }).then(r => r.data)
-export const createFinDespesa = (data: any) => api.post<FinDespesa>('/finances/despeses', data).then(r => r.data)
-export const updateFinDespesa = (id: string, data: any) => api.put<FinDespesa>(`/finances/despeses/${id}`, data).then(r => r.data)
+export const createFinDespesa = (data: Record<string, unknown>) => api.post<FinDespesa>('/finances/despeses', data).then(r => r.data)
+export const updateFinDespesa = (id: string, data: Record<string, unknown>) => api.put<FinDespesa>(`/finances/despeses/${id}`, data).then(r => r.data)
 export const deleteFinDespesa = (id: string) => api.delete(`/finances/despeses/${id}`).then(r => r.data)
 export const conciliarFinDespesa = (id: string, data: { data_conciliacio: string; notes?: string }) =>
   api.post(`/finances/despeses/${id}/conciliar`, data).then(r => r.data)
 
 export const listFinRecurrentsSortida = () => api.get<FinRecurrentSortida[]>('/finances/recurrents-sortida').then(r => r.data)
-export const createFinRecurrentSortida = (data: any) => api.post<FinRecurrentSortida>('/finances/recurrents-sortida', data).then(r => r.data)
+export const createFinRecurrentSortida = (data: Record<string, unknown>) => api.post<FinRecurrentSortida>('/finances/recurrents-sortida', data).then(r => r.data)
 export const deleteFinRecurrentSortida = (id: string) => api.delete(`/finances/recurrents-sortida/${id}`).then(r => r.data)
 
 export const getFinInformeResultats = (params: { data_inici: string; data_fi: string; mode: 'emissio' | 'prorratejat' }) =>
@@ -816,29 +816,21 @@ export const executarAvisosCobrament = (mode: 'entrenadors' | 'atletes') =>
   api.post<{ enviats: number; mode: string }>('/finances/avisos-cobrament/executar', { mode }).then(r => r.data)
 
 export const openFacturaDocument = async (facturaId: string) => {
-  const win = window.open('', '_blank')
-  try {
-    const res = await api.get<string>(`/finances/factures/${facturaId}/pdf`, {
-      responseType: 'text'
-    })
-    if (win) {
-      win.document.open()
-      win.document.write(res.data)
-      win.document.close()
-    } else {
-      const blob = new Blob([res.data], { type: 'text/html;charset=utf-8' })
-      const url = window.URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.target = '_blank'
-      document.body.appendChild(a)
-      a.click()
-      document.body.removeChild(a)
-    }
-  } catch (err) {
-    if (win) win.close()
-    throw err
-  }
+  const res = await api.get<string>(`/finances/factures/${facturaId}/pdf`, {
+    responseType: 'text'
+  })
+  const blob = new Blob([res.data], { type: 'text/html;charset=utf-8' })
+  const url = window.URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.target = '_blank'
+  a.rel = 'noopener noreferrer'
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+  window.setTimeout(() => {
+    window.URL.revokeObjectURL(url)
+  }, 60_000)
 }
 
 export const downloadAuthenticatedCsv = async (endpoint: string, filename: string) => {
@@ -919,7 +911,7 @@ export interface FinMovimentBancari {
   estat: 'pendent' | 'conciliat' | 'ignorat'
   tipus_conciliacio: string
   resum_conciliacio: string
-  detall_conciliacio?: Record<string, any>
+  detall_conciliacio?: Record<string, unknown>
   conciliat_at?: string | null
   semafor: 'verd' | 'ambar' | 'gris' | 'conciliat' | 'ignorat'
   millor_score: number

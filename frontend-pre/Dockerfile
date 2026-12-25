@@ -6,8 +6,8 @@ WORKDIR /app
 # Copy package files
 COPY package*.json ./
 
-# Install dependencies (forcing public registry)
-RUN npm config set registry https://registry.npmjs.org/ && npm install
+# Install dependencies reproducibly from lockfile
+RUN npm config set registry https://registry.npmjs.org/ && npm ci --no-audit --no-fund
 
 # Copy source code
 COPY . .
@@ -16,7 +16,7 @@ COPY . .
 RUN npm run build
 
 # Production stage
-FROM nginx:alpine
+FROM nginx:1.27-alpine
 
 # Copy custom nginx configuration
 COPY nginx.conf /etc/nginx/conf.d/default.conf

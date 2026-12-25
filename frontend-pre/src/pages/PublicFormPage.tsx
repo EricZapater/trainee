@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { useParams } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { 
   CheckCircle2, 
   Send, 
@@ -10,8 +11,11 @@ import {
 import { getPublicForm, submitFormResponse, type FormWithQuestions } from '../api/forms'
 import { useAuth } from '../context/AuthContext'
 import { FormChoiceField, validateChoiceQuestion } from '../components/FormChoiceField'
+import { LanguageSwitcher } from '../components/LanguageSwitcher'
+import { getApiErrorMessage } from '../utils/errors'
 
 export const PublicFormPage: React.FC = () => {
+  const { t } = useTranslation()
   const { id } = useParams<{ id: string }>()
   const { user } = useAuth()
 
@@ -20,24 +24,28 @@ export const PublicFormPage: React.FC = () => {
   const [errorMsg, setErrorMsg] = useState('')
 
   // Candidate contact details
-  const [candidatNom, setCandidatNom] = useState('')
-  const [candidatEmail, setCandidatEmail] = useState('')
+  const [candidatNom, setCandidatNom] = useState(() =>
+    user ? `${user.nom || ''} ${user.cognoms || ''}`.trim() : ''
+  )
+  const [candidatEmail, setCandidatEmail] = useState(() => user?.email || '')
   const [candidatTelefon, setCandidatTelefon] = useState('')
 
   // Answers map: { [questionId]: string | boolean }
-  const [answers, setAnswers] = useState<Record<string, any>>({})
+  const [answers, setAnswers] = useState<Record<string, string | boolean>>({})
 
   // Form submission state
   const [submitting, setSubmitting] = useState(false)
   const [submitted, setSubmitted] = useState(false)
   const [submitError, setSubmitError] = useState('')
 
-  useEffect(() => {
+  const [prevUserId, setPrevUserId] = useState(user?.id)
+  if (user?.id !== prevUserId) {
+    setPrevUserId(user?.id)
     if (user) {
       setCandidatNom(`${user.nom || ''} ${user.cognoms || ''}`.trim())
       setCandidatEmail(user.email || '')
     }
-  }, [user])
+  }
 
   useEffect(() => {
     if (!id) return
@@ -48,7 +56,7 @@ export const PublicFormPage: React.FC = () => {
         setForm(data)
 
         // Initialize empty answers
-        const initialAnswers: Record<string, any> = {}
+        const initialAnswers: Record<string, string | boolean> = {}
         data.questions.forEach(q => {
           if (q.tipus === 'boolean') {
             initialAnswers[q.id] = false
@@ -57,16 +65,16 @@ export const PublicFormPage: React.FC = () => {
           }
         })
         setAnswers(initialAnswers)
-      } catch (err: any) {
-        setErrorMsg(err.response?.data?.error || 'Aquest formulari no està disponible o ha finalitzat el període d\'inscripció.')
+      } catch (err: unknown) {
+        setErrorMsg(getApiErrorMessage(err, t('publicForm.unavailableDefault')))
       } finally {
         setLoading(false)
       }
     }
     load()
-  }, [id])
+  }, [id, t])
 
-  const handleAnswerChange = (questionId: string, val: any) => {
+  const handleAnswerChange = (questionId: string, val: string | boolean) => {
     setAnswers(prev => ({ ...prev, [questionId]: val }))
   }
 
@@ -76,14 +84,15 @@ export const PublicFormPage: React.FC = () => {
 
     // Validation
     if (!candidatNom.trim() || !candidatEmail.trim()) {
-      setSubmitError('Si us plau, omple el teu nom i el correu electrònic.')
+      setSubmitError(t('publicForm.missingContactError'))
       return
     }
 
     // Check required questions and mandatory "Altres" text
     for (const q of form.questions) {
       if (q.tipus === 'select' || q.tipus === 'multiselect') {
-        const errChoice = validateChoiceQuestion(q, answers[q.id])
+        const rawVal = answers[q.id]
+        const errChoice = validateChoiceQuestion(q, typeof rawVal === 'string' ? rawVal : undefined)
         if (errChoice) {
           setSubmitError(errChoice)
           return
@@ -91,7 +100,7 @@ export const PublicFormPage: React.FC = () => {
       } else if (q.obligatori) {
         const val = answers[q.id]
         if (val === undefined || val === null || val === '') {
-          setSubmitError(`La pregunta "${q.pregunta}" és obligatòria.`)
+          setSubmitError(t('publicForm.questionRequired', { question: q.pregunta }))
           return
         }
       }
@@ -114,8 +123,8 @@ export const PublicFormPage: React.FC = () => {
       })
 
       setSubmitted(true)
-    } catch (err: any) {
-      setSubmitError(err.response?.data?.error || 'S\'ha produït un error en enviar les teves respostes. Torna-ho a provar.')
+    } catch (err: unknown) {
+      setSubmitError(getApiErrorMessage(err, t('publicForm.submitError')))
     } finally {
       setSubmitting(false)
     }
@@ -125,19 +134,22 @@ export const PublicFormPage: React.FC = () => {
     return (
       <div className="min-h-screen bg-bg-base flex flex-col items-center justify-center p-6 text-text-muted">
         <Loader2 className="w-10 h-10 text-brand-500 animate-spin mb-4" />
-        <p className="text-sm font-medium">Carregant formulari...</p>
+        <p className="text-sm font-medium">{t('publicForm.loading')}</p>
       </div>
     )
   }
 
   if (errorMsg || !form) {
     return (
-      <div className="min-h-screen bg-bg-base flex flex-col items-center justify-center p-6">
+      <div className="min-h-screen bg-bg-base flex flex-col items-center justify-center p-6 relative">
+        <div className="fixed top-4 right-4 z-10">
+          <LanguageSwitcher compact />
+        </div>
         <div className="max-w-md w-full glass-card p-8 text-center space-y-4 shadow-xl">
           <div className="w-14 h-14 bg-rose-50 text-rose-600 rounded-2xl flex items-center justify-center mx-auto border border-rose-200">
             <AlertCircle className="w-8 h-8" />
           </div>
-          <h2 className="text-xl font-bold text-text-primary">Formulari No Disponible</h2>
+          <h2 className="text-xl font-bold text-text-primary">{t('publicForm.unavailableTitle')}</h2>
           <p className="text-sm text-text-muted">{errorMsg}</p>
         </div>
       </div>
@@ -146,21 +158,24 @@ export const PublicFormPage: React.FC = () => {
 
   if (submitted) {
     return (
-      <div className="min-h-screen bg-bg-base flex flex-col items-center justify-center p-6">
+      <div className="min-h-screen bg-bg-base flex flex-col items-center justify-center p-6 relative">
+        <div className="fixed top-4 right-4 z-10">
+          <LanguageSwitcher compact />
+        </div>
         <div className="max-w-lg w-full glass-card p-8 text-center space-y-5 shadow-2xl animate-scale-up">
           <div className="w-16 h-16 bg-emerald-50 text-emerald-600 rounded-3xl flex items-center justify-center mx-auto border border-emerald-200 shadow-sm">
             <CheckCircle2 className="w-10 h-10" />
           </div>
 
           <div className="space-y-1.5">
-            <h2 className="text-2xl font-bold text-text-primary tracking-tight">Formulari Enviat!</h2>
+            <h2 className="text-2xl font-bold text-text-primary tracking-tight">{t('publicForm.submittedTitle')}</h2>
             <p className="text-text-secondary text-sm">
-              Gràcies pel teu temps, <strong>{candidatNom}</strong>. Hem registrat les teves respostes correctament.
+              {t('publicForm.submittedThanksPrefix')} <strong>{candidatNom}</strong>{t('publicForm.submittedThanksSuffix')}
             </p>
           </div>
 
           <p className="text-xs text-text-muted bg-bg-hover/80 p-4 rounded-2xl border border-border">
-            L'equip tècnic de TrainEE revisarà la teva sol·licitud i es posarà en contacte amb tu al correu <strong>{candidatEmail}</strong> el més aviat possible.
+            {t('publicForm.submittedFollowupPrefix')} <strong>{candidatEmail}</strong> {t('publicForm.submittedFollowupSuffix')}
           </p>
 
           <div className="pt-2">
@@ -168,7 +183,7 @@ export const PublicFormPage: React.FC = () => {
               href="/"
               className="btn-primary inline-flex items-center gap-2 px-6 py-2.5 text-sm font-bold"
             >
-              <span>Tornar a TrainEE</span>
+              <span>{t('publicForm.backToTrainee')}</span>
             </a>
           </div>
         </div>
@@ -177,13 +192,17 @@ export const PublicFormPage: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-bg-base py-12 px-4 sm:px-6">
+    <div className="min-h-screen bg-bg-base py-12 px-4 sm:px-6 relative">
       <div className="max-w-2xl mx-auto space-y-8">
+        <div className="flex justify-end">
+          <LanguageSwitcher compact />
+        </div>
+
         {/* Header Branding */}
         <div className="text-center space-y-3">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-brand-50 border border-brand-200 rounded-full text-xs font-bold text-brand-600 shadow-sm">
             <Sparkles className="w-3.5 h-3.5" />
-            <span>TrainEE • Formulari Oficial</span>
+            <span>{t('publicForm.officialFormBadge')}</span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-bold text-text-primary tracking-tight">{form.titol}</h1>
           {form.descripcio && (
@@ -206,18 +225,18 @@ export const PublicFormPage: React.FC = () => {
           {/* Section 1: Candidate Contact */}
           <div className="space-y-4">
             <h3 className="text-xs font-bold text-text-secondary uppercase tracking-wider border-b border-border pb-2">
-              Dades de Contacte
+              {t('publicForm.contactSection')}
             </h3>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="sm:col-span-2">
                 <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1.5">
-                  Nom i Cognoms *
+                  {t('publicForm.fullNameLabel')}
                 </label>
                 <input
                   type="text"
                   required
-                  placeholder="Ex: Marc Soler i Puig"
+                  placeholder={t('publicForm.fullNamePlaceholder')}
                   value={candidatNom}
                   onChange={e => setCandidatNom(e.target.value)}
                   className="w-full bg-bg-surface border border-border rounded-xl px-4 py-2.5 text-text-primary placeholder-text-muted focus:outline-none focus:border-brand-500 text-sm font-semibold"
@@ -226,12 +245,12 @@ export const PublicFormPage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1.5">
-                  Correu Electrònic *
+                  {t('publicForm.emailLabel')}
                 </label>
                 <input
                   type="email"
                   required
-                  placeholder="nom@exemple.cat"
+                  placeholder={t('publicForm.emailPlaceholder')}
                   value={candidatEmail}
                   onChange={e => setCandidatEmail(e.target.value)}
                   className="w-full bg-bg-surface border border-border rounded-xl px-4 py-2.5 text-text-primary placeholder-text-muted focus:outline-none focus:border-brand-500 text-sm font-semibold"
@@ -240,7 +259,7 @@ export const PublicFormPage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1.5">
-                  Telèfon (opcional)
+                  {t('publicForm.phoneLabel')}
                 </label>
                 <input
                   type="tel"
@@ -256,7 +275,7 @@ export const PublicFormPage: React.FC = () => {
           {/* Section 2: Dynamic Questions */}
           <div className="space-y-6 pt-2">
             <h3 className="text-xs font-bold text-text-secondary uppercase tracking-wider border-b border-border pb-2">
-              Preguntes del Formulari
+              {t('publicForm.questionsSection')}
             </h3>
 
             {form.questions.map((q, idx) => {
@@ -275,9 +294,9 @@ export const PublicFormPage: React.FC = () => {
                     <input
                       type="text"
                       required={q.obligatori}
-                      value={answers[q.id] || ''}
+                      value={String(answers[q.id] || '')}
                       onChange={e => handleAnswerChange(q.id, e.target.value)}
-                      placeholder="La teva resposta..."
+                      placeholder={t('publicForm.textPlaceholder')}
                       className="w-full bg-bg-surface border border-border rounded-xl px-4 py-2.5 text-text-primary placeholder-text-muted focus:outline-none focus:border-brand-500 text-sm"
                     />
                   )}
@@ -286,9 +305,9 @@ export const PublicFormPage: React.FC = () => {
                     <textarea
                       rows={3}
                       required={q.obligatori}
-                      value={answers[q.id] || ''}
+                      value={String(answers[q.id] || '')}
                       onChange={e => handleAnswerChange(q.id, e.target.value)}
-                      placeholder="Escriu la teva resposta aquí..."
+                      placeholder={t('publicForm.textareaPlaceholder')}
                       className="w-full bg-bg-surface border border-border rounded-xl px-4 py-2.5 text-text-primary placeholder-text-muted focus:outline-none focus:border-brand-500 text-sm"
                     />
                   )}
@@ -297,7 +316,7 @@ export const PublicFormPage: React.FC = () => {
                     <input
                       type="number"
                       required={q.obligatori}
-                      value={answers[q.id] || ''}
+                      value={String(answers[q.id] || '')}
                       onChange={e => handleAnswerChange(q.id, e.target.value)}
                       placeholder="0"
                       className="w-full bg-bg-surface border border-border rounded-xl px-4 py-2.5 text-text-primary placeholder-text-muted focus:outline-none focus:border-brand-500 text-sm"
@@ -324,7 +343,7 @@ export const PublicFormPage: React.FC = () => {
                             : 'bg-bg-surface border-border text-text-secondary hover:bg-bg-hover'
                         }`}
                       >
-                        Sí
+                        {t('publicForm.yes')}
                       </button>
                       <button
                         type="button"
@@ -335,7 +354,7 @@ export const PublicFormPage: React.FC = () => {
                             : 'bg-bg-surface border-border text-text-secondary hover:bg-bg-hover'
                         }`}
                       >
-                        No
+                        {t('publicForm.no')}
                       </button>
                     </div>
                   )}
@@ -354,12 +373,12 @@ export const PublicFormPage: React.FC = () => {
               {submitting ? (
                 <>
                   <Loader2 className="w-5 h-5 animate-spin" />
-                  <span>Enviant respostes...</span>
+                  <span>{t('publicForm.submitting')}</span>
                 </>
               ) : (
                 <>
                   <Send className="w-4 h-4" />
-                  <span>Enviar Formulari</span>
+                  <span>{t('publicForm.submitBtn')}</span>
                 </>
               )}
             </button>
@@ -367,7 +386,7 @@ export const PublicFormPage: React.FC = () => {
         </form>
 
         <div className="text-center text-xs text-text-muted">
-          <p>© {new Date().getFullYear()} TrainEE • Plataforma Integral d'Entrenament</p>
+          <p>© {new Date().getFullYear()} {t('publicForm.footer')}</p>
         </div>
       </div>
     </div>

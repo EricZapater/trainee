@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useCallback } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import api from '../api/client'
 import { 
   Calendar as CalendarIcon, 
@@ -28,16 +29,6 @@ import {
 } from '../api/calendar'
 import type { Week, Activitat, SlotEntry, WeekTemplate } from '../types'
 
-const DIES_SETMANA = [
-  'Dilluns',
-  'Dimarts',
-  'Dimecres',
-  'Dijous',
-  'Divendres',
-  'Dissabte',
-  'Diumenge'
-]
-
 const DURADES_OPTIONS = [
   { label: '1h', value: 1.0 },
   { label: '1.5h', value: 1.5 },
@@ -48,12 +39,22 @@ const DURADES_OPTIONS = [
 ]
 
 export const CalendarPage: React.FC = () => {
+  const { t } = useTranslation()
+  const daysList = [
+    t('calendar.days.0'),
+    t('calendar.days.1'),
+    t('calendar.days.2'),
+    t('calendar.days.3'),
+    t('calendar.days.4'),
+    t('calendar.days.5'),
+    t('calendar.days.6')
+  ]
   const [searchParams] = useSearchParams()
   const weekParam = searchParams.get('week')
 
   const [weeks, setWeeks] = useState<Week[]>([])
   const [currentWeekStart, setCurrentWeekStart] = useState<string>('')
-  const [wellnessData, setWellnessData] = useState<any | null>(null)
+  const [wellnessData, setWellnessData] = useState<Record<string, unknown> | null>(null)
   const [activitats, setActivitats] = useState<Activitat[]>([])
   const [templates, setTemplates] = useState<WeekTemplate[]>([])
   const [slotsByDay, setSlotsByDay] = useState<{ [day: number]: SlotEntry[] }>({
@@ -82,17 +83,12 @@ export const CalendarPage: React.FC = () => {
   const [newTemplateNom, setNewTemplateNom] = useState('')
   const [selectedTemplateId, setSelectedTemplateId] = useState('')
 
-  useEffect(() => {
-    loadInitialData()
+  const showNotification = useCallback((type: 'success' | 'error', text: string) => {
+    setFeedbackMsg({ type, text })
+    setTimeout(() => setFeedbackMsg(null), 4000)
   }, [])
 
-  useEffect(() => {
-    if (currentWeekStart) {
-      loadSubmissionForWeek(currentWeekStart)
-    }
-  }, [currentWeekStart])
-
-  const loadInitialData = async () => {
+  const loadInitialData = useCallback(async () => {
     setIsLoading(true)
     try {
       const [weeksData, activitatsData, templatesData] = await Promise.all([
@@ -134,57 +130,71 @@ export const CalendarPage: React.FC = () => {
       }
     } catch (err) {
       console.error('Error loading calendar data:', err)
-      showNotification('error', 'Error carregant dades del calendari.')
+      showNotification('error', t('calendar.loadError'))
     } finally {
       setIsLoading(false)
     }
-  }
+  }, [weekParam, showNotification, t])
 
-  const loadSubmissionForWeek = async (weekStart: string) => {
-    try {
-      const [sub, welRes] = await Promise.all([
-        getMySubmission(weekStart).catch(() => ({ notes_setmana: '', estat: 'esborrany', slots: [] })),
-        api.get(`/submissions/wellness/me?week_start=${weekStart}`).catch(() => null)
-      ])
-
-      setNotesSetmana(sub.notes_setmana || '')
-      setSubmissionEstat(sub.estat || 'esborrany')
-
-      if (welRes && welRes.data && (welRes.data.fatiga !== undefined || welRes.data.wellness_fatiga !== undefined || welRes.data.score !== undefined)) {
-        setWellnessData(welRes.data)
-      } else {
-        setWellnessData(null)
-      }
-
-      const newSlots: { [day: number]: SlotEntry[] } = {
-        0: [], 1: [], 2: [], 3: [], 4: [], 5: [], 6: []
-      }
-      const newHores: { [day: number]: number } = {
-        0: 1.0, 1: 1.0, 2: 1.0, 3: 1.0, 4: 1.0, 5: 1.0, 6: 1.0
-      }
-
-      if (sub.slots && sub.slots.length > 0) {
-        sub.slots.forEach(slot => {
-          if (newSlots[slot.dia]) {
-            newSlots[slot.dia].push(slot)
-            if (slot.durada_hores) {
-              newHores[slot.dia] = slot.durada_hores
-            }
-          }
-        })
-      }
-
-      setSlotsByDay(newSlots)
-      setHoresPerDia(newHores)
-    } catch (err) {
-      console.error('Error loading submission:', err)
+  useEffect(() => {
+    let cancelled = false
+    void Promise.resolve().then(() => {
+      if (!cancelled) return loadInitialData()
+    })
+    return () => {
+      cancelled = true
     }
-  }
+  }, [loadInitialData])
 
-  const showNotification = (type: 'success' | 'error', text: string) => {
-    setFeedbackMsg({ type, text })
-    setTimeout(() => setFeedbackMsg(null), 4000)
-  }
+  useEffect(() => {
+    if (!currentWeekStart) return
+    let cancelled = false
+    const run = async () => {
+      try {
+        const [sub, welRes] = await Promise.all([
+          getMySubmission(currentWeekStart).catch(() => ({ notes_setmana: '', estat: 'esborrany', slots: [] })),
+          api.get(`/submissions/wellness/me?week_start=${currentWeekStart}`).catch(() => null)
+        ])
+        if (cancelled) return
+
+        setNotesSetmana(sub.notes_setmana || '')
+        setSubmissionEstat(sub.estat || 'esborrany')
+
+        if (welRes && welRes.data && (welRes.data.fatiga !== undefined || welRes.data.wellness_fatiga !== undefined || welRes.data.score !== undefined)) {
+          setWellnessData(welRes.data)
+        } else {
+          setWellnessData(null)
+        }
+
+        const newSlots: { [day: number]: SlotEntry[] } = {
+          0: [], 1: [], 2: [], 3: [], 4: [], 5: [], 6: []
+        }
+        const newHores: { [day: number]: number } = {
+          0: 1.0, 1: 1.0, 2: 1.0, 3: 1.0, 4: 1.0, 5: 1.0, 6: 1.0
+        }
+
+        if (sub.slots && sub.slots.length > 0) {
+          sub.slots.forEach(slot => {
+            if (newSlots[slot.dia]) {
+              newSlots[slot.dia].push(slot)
+              if (slot.durada_hores) {
+                newHores[slot.dia] = slot.durada_hores
+              }
+            }
+          })
+        }
+
+        setSlotsByDay(newSlots)
+        setHoresPerDia(newHores)
+      } catch (err) {
+        console.error('Error loading submission:', err)
+      }
+    }
+    void run()
+    return () => {
+      cancelled = true
+    }
+  }, [currentWeekStart])
 
   const currentWeek = weeks.find(w => w.week_start === currentWeekStart)
   const isWeekOpen = currentWeek ? currentWeek.estat === 'oberta' : true
@@ -268,7 +278,7 @@ export const CalendarPage: React.FC = () => {
 
     setSlotsByDay(updatedSlots)
     setHoresPerDia(updatedHores)
-    showNotification('success', `S'han copiat les hores i activitats de ${DIES_SETMANA[sourceDia]} a tota la setmana.`)
+    showNotification('success', t('calendar.copiedDay', { day: daysList[sourceDia] }))
   }
 
   const handleSave = async (completada: boolean = false) => {
@@ -296,10 +306,10 @@ export const CalendarPage: React.FC = () => {
         slots: allSlots
       })
       setSubmissionEstat(estat)
-      showNotification('success', completada ? 'Disponibilitat completada i enviada a l’entrenador!' : 'Esborrany desat correctament.')
+      showNotification('success', completada ? t('calendar.submittedSuccess') : t('calendar.draftSaved'))
     } catch (err) {
       console.error('Error saving submission:', err)
-      showNotification('error', 'Error en guardar la disponibilitat.')
+      showNotification('error', t('calendar.saveError'))
     } finally {
       setIsSaving(false)
     }
@@ -307,8 +317,8 @@ export const CalendarPage: React.FC = () => {
 
   const handleApplyTemplate = () => {
     if (!selectedTemplateId) return
-    const t = templates.find(temp => temp.id === selectedTemplateId)
-    if (!t) return
+    const tpl = templates.find(temp => temp.id === selectedTemplateId)
+    if (!tpl) return
 
     const newSlots: { [day: number]: SlotEntry[] } = {
       0: [], 1: [], 2: [], 3: [], 4: [], 5: [], 6: []
@@ -317,7 +327,7 @@ export const CalendarPage: React.FC = () => {
       0: 1.0, 1: 1.0, 2: 1.0, 3: 1.0, 4: 1.0, 5: 1.0, 6: 1.0
     }
 
-    t.slots.forEach(ts => {
+    tpl.slots.forEach(ts => {
       const act = activitats.find(a => a.id === ts.activitat_id)
       if (newSlots[ts.dia]) {
         newSlots[ts.dia].push({
@@ -326,7 +336,7 @@ export const CalendarPage: React.FC = () => {
           activitat_id: ts.activitat_id,
           durada_hores: ts.durada_hores,
           notes: ts.notes || '',
-          activitat_nom: act?.nom || 'Activitat',
+          activitat_nom: act?.nom || t('calendar.defaultActivity'),
           activitat_icona: act?.icona || 'ti ti-activity',
           activitat_color: act?.color || '#e3001b'
         })
@@ -336,7 +346,7 @@ export const CalendarPage: React.FC = () => {
 
     setSlotsByDay(newSlots)
     setHoresPerDia(newHores)
-    showNotification('success', `Plantilla "${t.nom}" aplicada amb èxit!`)
+    showNotification('success', t('calendar.templateApplied', { name: tpl.nom }))
     setSelectedTemplateId('')
   }
 
@@ -361,21 +371,21 @@ export const CalendarPage: React.FC = () => {
       setTemplates(prev => [...prev, created])
       setNewTemplateNom('')
       setShowSaveTemplateModal(false)
-      showNotification('success', 'Plantilla desada correctament!')
+      showNotification('success', t('calendar.templateSaved'))
     } catch (err) {
       console.error('Error saving template:', err)
-      showNotification('error', 'Error desant la plantilla.')
+      showNotification('error', t('calendar.templateSaveError'))
     }
   }
 
   const handleDeleteTemplate = async (id: string) => {
     try {
       await deleteWeekTemplate(id)
-      setTemplates(prev => prev.filter(t => t.id !== id))
-      showNotification('success', 'Plantilla eliminada.')
+      setTemplates(prev => prev.filter(tpl => tpl.id !== id))
+      showNotification('success', t('calendar.templateDeleted'))
     } catch (err) {
       console.error('Error deleting template:', err)
-      showNotification('error', 'No s\'ha pogut eliminar la plantilla.')
+      showNotification('error', t('calendar.templateDeleteError'))
     }
   }
 
@@ -389,7 +399,7 @@ export const CalendarPage: React.FC = () => {
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh] gap-3">
         <div className="w-10 h-10 border-4 border-brand-500 border-t-transparent rounded-full animate-spin"></div>
-        <p className="text-text-muted font-medium">Carregant el teu calendari...</p>
+        <p className="text-text-muted font-medium">{t('calendar.loading')}</p>
       </div>
     )
   }
@@ -423,18 +433,18 @@ export const CalendarPage: React.FC = () => {
           <div>
             <div className="flex items-center gap-2">
               <h4 className="font-bold text-sm sm:text-base text-text-primary">
-                Check-in Setmanal de Benestar (Wellness)
+                {t('calendar.wellnessBannerTitle')}
               </h4>
               <span className={`text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full ${
                 wellnessData ? 'bg-emerald-100 text-emerald-800 border border-emerald-300' : 'bg-amber-100 text-amber-800 border border-amber-300'
               }`}>
-                {wellnessData ? 'Completat' : 'Pendent'}
+                {wellnessData ? t('calendar.wellnessDone') : t('calendar.wellnessPending')}
               </span>
             </div>
             <p className="text-xs text-text-muted mt-0.5">
               {wellnessData 
-                ? 'Ja has enviat el teu estat de fatiga i benestar per a aquesta setmana.' 
-                : 'No oblidis enviar el teu protocol de fatiga i zones de dolor per a aquesta setmana.'}
+                ? t('calendar.wellnessDoneDesc') 
+                : t('calendar.wellnessPendingDesc')}
             </p>
           </div>
         </div>
@@ -447,7 +457,7 @@ export const CalendarPage: React.FC = () => {
           }`}
         >
           {wellnessData ? <Sparkles className="w-4 h-4 text-emerald-600" /> : <Sparkles className="w-4 h-4" />}
-          {wellnessData ? 'Modificar Wellness' : 'Fer Check-in'}
+          {wellnessData ? t('calendar.wellnessEditBtn') : t('calendar.wellnessStartBtn')}
         </Link>
       </div>
 
@@ -461,7 +471,7 @@ export const CalendarPage: React.FC = () => {
             }}
             disabled={weeks.findIndex(w => w.week_start === currentWeekStart) <= 0}
             className="p-2 rounded-xl bg-white/60 hover:bg-white text-text-primary border border-border-light shadow-sm disabled:opacity-40 transition-colors"
-            title="Setmana anterior"
+            title={t('calendar.prevWeek')}
           >
             <ChevronLeft className="w-5 h-5" />
           </button>
@@ -474,17 +484,21 @@ export const CalendarPage: React.FC = () => {
                   value={currentWeekStart}
                   onChange={(e) => setCurrentWeekStart(e.target.value)}
                   className="text-base sm:text-xl font-bold text-text-primary bg-transparent border-b border-dashed border-border-light hover:border-brand-500 cursor-pointer focus:outline-none"
-                  title="Canvia de setmana"
+                  title={t('calendar.changeWeek')}
                 >
                   {weeks.map(w => (
                     <option key={w.id} value={w.week_start} className="bg-bg-surface text-text-primary text-sm font-semibold">
-                      Setmana {formatDate(w.week_start)} - {formatDate(w.week_start, 6)} ({w.estat})
+                      {t('calendar.weekRangeOption', {
+                        start: formatDate(w.week_start),
+                        end: formatDate(w.week_start, 6),
+                        status: t(`weeksManager.statusNames.${w.estat}`, { defaultValue: w.estat })
+                      })}
                     </option>
                   ))}
                 </select>
               ) : (
                 <h2 className="text-base sm:text-xl font-bold text-text-primary">
-                  Setmana {formatDate(currentWeekStart)} - {formatDate(currentWeekStart, 6)}
+                  {t('calendar.weekRange', { start: formatDate(currentWeekStart), end: formatDate(currentWeekStart, 6) })}
                 </h2>
               )}
             </div>
@@ -493,15 +507,17 @@ export const CalendarPage: React.FC = () => {
               <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider ${
                 isWeekOpen ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-700'
               }`}>
-                Setmana {currentWeek?.estat || 'Oberta'}
+                {t('calendar.weekStatusLabel', {
+                  status: t(`weeksManager.statusNames.${currentWeek?.estat || 'oberta'}`, { defaultValue: currentWeek?.estat || 'oberta' })
+                })}
               </span>
               <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider ${
                 submissionEstat === 'completada' ? 'bg-indigo-100 text-indigo-800' : 'bg-amber-100 text-amber-800'
               }`}>
-                {submissionEstat === 'completada' ? 'Enviada' : 'Esborrany'}
+                {submissionEstat === 'completada' ? t('calendar.statusSent') : t('calendar.statusDraft')}
               </span>
               <span className="text-xs text-text-muted font-medium">
-                Total: <strong className="text-brand-600">{totalHores}h</strong>
+                {t('calendar.total')} <strong className="text-brand-600">{totalHores}h</strong>
               </span>
             </div>
           </div>
@@ -513,7 +529,7 @@ export const CalendarPage: React.FC = () => {
             }}
             disabled={weeks.findIndex(w => w.week_start === currentWeekStart) >= weeks.length - 1}
             className="p-2 rounded-xl bg-white/60 hover:bg-white text-text-primary border border-border-light shadow-sm disabled:opacity-40 transition-colors"
-            title="Setmana següent"
+            title={t('calendar.nextWeek')}
           >
             <ChevronRight className="w-5 h-5" />
           </button>
@@ -529,9 +545,9 @@ export const CalendarPage: React.FC = () => {
               }}
               className="px-3 py-1.5 text-xs font-semibold rounded-xl bg-white/80 border border-border-light text-text-primary shadow-sm focus:outline-none focus:ring-2 focus:ring-brand-500/30"
             >
-              <option value="">Aplica una plantilla...</option>
-              {templates.map(t => (
-                <option key={t.id} value={t.id}>{t.nom}</option>
+              <option value="">{t('calendar.applyTemplatePlaceholder')}</option>
+              {templates.map(tpl => (
+                <option key={tpl.id} value={tpl.id}>{tpl.nom}</option>
               ))}
             </select>
           )}
@@ -541,24 +557,24 @@ export const CalendarPage: React.FC = () => {
               onClick={handleApplyTemplate}
               className="btn-primary text-xs py-1.5 px-3"
             >
-              Aplicar
+              {t('calendar.applyBtn')}
             </button>
           )}
 
           <button
             onClick={() => setShowSaveTemplateModal(true)}
             className="p-2 rounded-xl bg-white/60 hover:bg-white text-text-secondary hover:text-brand-600 border border-border-light shadow-sm text-xs font-medium flex items-center gap-1.5 transition-colors"
-            title="Desar com a plantilla"
+            title={t('calendar.saveTemplateTitle')}
           >
             <Bookmark className="w-4 h-4" />
-            <span className="hidden sm:inline">Desar plantilla</span>
+            <span className="hidden sm:inline">{t('calendar.saveTemplateShort')}</span>
           </button>
 
           {templates.length > 0 && (
             <button
               onClick={() => setShowManageTemplatesModal(true)}
               className="p-2 rounded-xl bg-white/60 hover:bg-white text-text-secondary hover:text-text-primary border border-border-light shadow-sm text-xs font-medium flex items-center gap-1.5 transition-colors"
-              title="Gestionar plantilles"
+              title={t('calendar.manageTemplatesTitle')}
             >
               <Settings className="w-4 h-4" />
             </button>
@@ -570,10 +586,10 @@ export const CalendarPage: React.FC = () => {
       <div className="glass-card p-3 sm:p-4">
         <div className="flex items-center justify-between mb-2">
           <span className="text-xs font-bold uppercase tracking-wider text-text-muted flex items-center gap-1.5">
-            <Plus className="w-3.5 h-3.5 text-brand-500" /> Paleta d'Activitats
+            <Plus className="w-3.5 h-3.5 text-brand-500" /> {t('calendar.paletteTitle')}
           </span>
           <span className="text-[11px] text-text-muted">
-            Tria una activitat i afegeix-la al dia desitjat
+            {t('calendar.paletteHint')}
           </span>
         </div>
         <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
@@ -608,13 +624,13 @@ export const CalendarPage: React.FC = () => {
       {/* DESKTOP CALENDAR VIEW (>= 768px: 7 Column Grid) */}
       {/* ============================================================ */}
       <div className="hidden md:grid grid-cols-7 gap-3">
-        {DIES_SETMANA.map((nomDia, diaIndex) => {
+        {daysList.map((nomDia, diaIndex) => {
           const slots = slotsByDay[diaIndex] || []
           const hores = horesPerDia[diaIndex] || 1.0
 
           return (
             <div 
-              key={nomDia}
+              key={diaIndex}
               className="glass-card p-3 flex flex-col justify-between min-h-[380px] border border-border-light/60 hover:border-brand-500/40 transition-all group"
             >
               {/* Day Header */}
@@ -626,7 +642,7 @@ export const CalendarPage: React.FC = () => {
                   </div>
                   <button 
                     onClick={() => handleCopyDayToAll(diaIndex)}
-                    title={`Copiar ${nomDia} a tota la setmana`}
+                    title={t('calendar.copyDayToAll', { day: nomDia })}
                     className="opacity-0 group-hover:opacity-100 p-1 text-text-muted hover:text-brand-600 transition-opacity"
                   >
                     <Copy className="w-3.5 h-3.5" />
@@ -636,7 +652,7 @@ export const CalendarPage: React.FC = () => {
                 {/* Duration selector */}
                 <div className="flex items-center justify-between mt-2 mb-3 bg-bg-surface/60 px-2 py-1 rounded-lg border border-border-light text-xs">
                   <span className="text-text-muted flex items-center gap-1 font-medium">
-                    <Clock className="w-3 h-3" /> Durada:
+                    <Clock className="w-3 h-3" /> {t('calendar.durationLabel')}
                   </span>
                   <select
                     value={hores}
@@ -666,13 +682,13 @@ export const CalendarPage: React.FC = () => {
                             className="w-2 h-2 rounded-full" 
                             style={{ backgroundColor: slot.activitat_color || '#e3001b' }}
                           />
-                          {slot.activitat_nom || 'Activitat'}
+                          {slot.activitat_nom || t('calendar.defaultActivity')}
                         </span>
                         {isWeekOpen && (
                           <button 
                             onClick={() => handleRemoveSlot(diaIndex, sIdx)}
                             className="text-text-muted hover:text-rose-600 transition-colors"
-                            title="Eliminar franja"
+                            title={t('calendar.removeSlot')}
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -681,7 +697,7 @@ export const CalendarPage: React.FC = () => {
 
                       <input
                         type="text"
-                        placeholder="Notes franja..."
+                        placeholder={t('calendar.slotNotesPlaceholder')}
                         value={slot.notes || ''}
                         onChange={(e) => handleUpdateSlotNotes(diaIndex, sIdx, e.target.value)}
                         disabled={!isWeekOpen}
@@ -698,7 +714,7 @@ export const CalendarPage: React.FC = () => {
                   onClick={() => handleAddActivityToDay(diaIndex)}
                   className="mt-3 w-full py-2 border-2 border-dashed border-border-light hover:border-brand-500/50 hover:bg-brand-50/20 text-text-muted hover:text-brand-600 rounded-xl text-xs font-semibold flex items-center justify-center gap-1 transition-all"
                 >
-                  <Plus className="w-3.5 h-3.5" /> Afegir
+                  <Plus className="w-3.5 h-3.5" /> {t('calendar.addBtn')}
                 </button>
               )}
             </div>
@@ -710,14 +726,14 @@ export const CalendarPage: React.FC = () => {
       {/* MOBILE CALENDAR VIEW (< 768px: Touch Accordion Cards) */}
       {/* ============================================================ */}
       <div className="block md:hidden space-y-3">
-        {DIES_SETMANA.map((nomDia, diaIndex) => {
+        {daysList.map((nomDia, diaIndex) => {
           const slots = slotsByDay[diaIndex] || []
           const hores = horesPerDia[diaIndex] || 1.0
           const isOpen = expandedDays[diaIndex]
 
           return (
             <div 
-              key={nomDia}
+              key={diaIndex}
               className="glass-card overflow-hidden border border-border-light"
             >
               {/* Accordion Bar */}
@@ -730,7 +746,7 @@ export const CalendarPage: React.FC = () => {
                   <span className="text-xs text-text-muted">{formatDate(currentWeekStart, diaIndex)}</span>
                   {slots.length > 0 && (
                     <span className="bg-brand-100 text-brand-700 text-[10px] font-bold px-2 py-0.5 rounded-full">
-                      {slots.length} {slots.length === 1 ? 'activitat' : 'activitats'}
+                      {t('calendar.activityCount', { count: slots.length })}
                     </span>
                   )}
                 </div>
@@ -749,7 +765,7 @@ export const CalendarPage: React.FC = () => {
 
                   <button
                     onClick={() => handleCopyDayToAll(diaIndex)}
-                    title="Copiar dia"
+                    title={t('calendar.copyDayShort')}
                     className="p-1.5 rounded-lg bg-white border border-border-light text-text-muted hover:text-brand-600 shadow-sm"
                   >
                     <Copy className="w-3.5 h-3.5" />
@@ -761,7 +777,7 @@ export const CalendarPage: React.FC = () => {
               {isOpen && (
                 <div className="p-3.5 pt-1 space-y-2.5 bg-bg-surface/30 border-t border-border-light/60">
                   {slots.length === 0 ? (
-                    <p className="text-xs text-text-muted italic py-1">Cap activitat afegida per aquest dia.</p>
+                    <p className="text-xs text-text-muted italic py-1">{t('calendar.emptyDay')}</p>
                   ) : (
                     slots.map((slot, sIdx) => (
                       <div 
@@ -791,7 +807,7 @@ export const CalendarPage: React.FC = () => {
 
                         <input
                           type="text"
-                          placeholder="Afegeix notes de la franja (ex: rodatge suau)..."
+                          placeholder={t('calendar.slotNotesMobilePlaceholder')}
                           value={slot.notes || ''}
                           onChange={(e) => handleUpdateSlotNotes(diaIndex, sIdx, e.target.value)}
                           disabled={!isWeekOpen}
@@ -807,7 +823,7 @@ export const CalendarPage: React.FC = () => {
                       className="w-full py-2.5 bg-white border border-border-light hover:border-brand-500 rounded-xl text-xs font-bold text-brand-600 flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition-transform"
                     >
                       <Plus className="w-4 h-4" />
-                      Afegir {selectedActivity ? selectedActivity.nom : 'Activitat'}
+                      {t('calendar.addActivity', { name: selectedActivity ? selectedActivity.nom : t('calendar.defaultActivity') })}
                     </button>
                   )}
                 </div>
@@ -820,14 +836,14 @@ export const CalendarPage: React.FC = () => {
       {/* Week Notes */}
       <div className="glass-card p-4 sm:p-6 space-y-2">
         <label className="block text-sm font-bold text-text-primary">
-          Notes generals de la setmana per a l'entrenador
+          {t('calendar.weekNotesLabel')}
         </label>
         <textarea
           rows={3}
           value={notesSetmana}
           onChange={(e) => setNotesSetmana(e.target.value)}
           disabled={!isWeekOpen}
-          placeholder="Ex: Aquesta setmana tindré menys temps el dijous per feina, el cap de setmana puc fer tirada llarga..."
+          placeholder={t('calendar.weekNotesPlaceholder')}
           className="w-full text-sm p-3 rounded-xl bg-white/70 border border-border-light focus:outline-none focus:ring-2 focus:ring-brand-500/20"
         />
       </div>
@@ -840,7 +856,7 @@ export const CalendarPage: React.FC = () => {
             disabled={isSaving}
             className="w-full sm:w-auto px-5 py-3 rounded-xl border border-border-light bg-white text-text-primary hover:bg-bg-hover text-sm font-bold shadow-sm flex items-center justify-center gap-2 transition-all disabled:opacity-50"
           >
-            <Save className="w-4 h-4 text-text-muted" /> Desar com a Esborrany
+            <Save className="w-4 h-4 text-text-muted" /> {t('calendar.saveDraftBtn')}
           </button>
           <button
             onClick={() => handleSave(true)}
@@ -848,7 +864,7 @@ export const CalendarPage: React.FC = () => {
             className="w-full sm:w-auto px-7 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white text-sm font-black shadow-lg shadow-emerald-600/30 ring-2 ring-emerald-500/40 flex items-center justify-center gap-2.5 transition-all transform hover:-translate-y-0.5 disabled:opacity-50 cursor-pointer"
           >
             <CheckCircle2 className="w-5 h-5" />
-            <span>{submissionEstat === 'completada' ? 'Actualitzar Disponibilitat (Completada)' : 'Marcar i Completar Disponibilitat'}</span>
+            <span>{submissionEstat === 'completada' ? t('calendar.updateCompletedBtn') : t('calendar.completeBtn')}</span>
           </button>
         </div>
       )}
@@ -858,14 +874,14 @@ export const CalendarPage: React.FC = () => {
         <div className="fixed inset-0 z-[75] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white border border-slate-200 p-6 rounded-2xl max-w-md w-full shadow-2xl space-y-4 animate-scale-up">
             <h3 className="font-bold text-lg text-text-primary flex items-center gap-2">
-              <Bookmark className="w-5 h-5 text-brand-500" /> Desar com a Plantilla
+              <Bookmark className="w-5 h-5 text-brand-500" /> {t('calendar.saveTemplateModalTitle')}
             </h3>
             <p className="text-xs text-text-muted">
-              Posa un nom a aquesta disposició setmanal per poder-la aplicar fàcilment qualsevol altra setmana.
+              {t('calendar.saveTemplateModalDesc')}
             </p>
             <input
               type="text"
-              placeholder="Ex: Setmana estàndard, Setmana de càrrega..."
+              placeholder={t('calendar.templateNamePlaceholder')}
               value={newTemplateNom}
               onChange={(e) => setNewTemplateNom(e.target.value)}
               className="w-full text-sm p-3 rounded-xl border border-border-light focus:ring-2 focus:ring-brand-500/30 outline-none"
@@ -875,14 +891,14 @@ export const CalendarPage: React.FC = () => {
                 onClick={() => setShowSaveTemplateModal(false)}
                 className="px-4 py-2 text-xs font-bold text-text-secondary hover:text-text-primary rounded-xl"
               >
-                Cancel·lar
+                {t('common.cancel')}
               </button>
               <button
                 onClick={handleSaveTemplate}
                 disabled={!newTemplateNom.trim()}
                 className="btn-primary text-xs py-2 px-4 disabled:opacity-50"
               >
-                Desar Plantilla
+                {t('calendar.saveTemplateSubmit')}
               </button>
             </div>
           </div>
@@ -894,16 +910,16 @@ export const CalendarPage: React.FC = () => {
         <div className="fixed inset-0 z-[75] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white border border-slate-200 p-6 rounded-2xl max-w-md w-full shadow-2xl space-y-4 animate-scale-up">
             <h3 className="font-bold text-lg text-text-primary flex items-center gap-2">
-              <Settings className="w-5 h-5 text-brand-500" /> Les meves Plantilles
+              <Settings className="w-5 h-5 text-brand-500" /> {t('calendar.myTemplatesTitle')}
             </h3>
             <div className="space-y-2 max-h-60 overflow-y-auto">
-              {templates.map(t => (
-                <div key={t.id} className="p-3 rounded-xl bg-bg-surface flex items-center justify-between border border-border-light">
-                  <span className="text-sm font-semibold text-text-primary">{t.nom}</span>
+              {templates.map(tpl => (
+                <div key={tpl.id} className="p-3 rounded-xl bg-bg-surface flex items-center justify-between border border-border-light">
+                  <span className="text-sm font-semibold text-text-primary">{tpl.nom}</span>
                   <button
-                    onClick={() => handleDeleteTemplate(t.id)}
+                    onClick={() => handleDeleteTemplate(tpl.id)}
                     className="text-text-muted hover:text-rose-600 p-1"
-                    title="Eliminar plantilla"
+                    title={t('calendar.deleteTemplateTitle')}
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -915,7 +931,7 @@ export const CalendarPage: React.FC = () => {
                 onClick={() => setShowManageTemplatesModal(false)}
                 className="btn-primary text-xs py-2 px-4"
               >
-                Tancar
+                {t('common.close')}
               </button>
             </div>
           </div>

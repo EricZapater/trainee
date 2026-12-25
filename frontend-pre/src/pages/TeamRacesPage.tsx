@@ -1,6 +1,11 @@
-import React, { useState, useEffect, useMemo } from 'react'
+import React, { useState, useEffect, useMemo, useCallback } from 'react'
 import { Link } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
+import { useDialog } from '../context/DialogContext'
+import { getDateLocale } from '../i18n'
+import { getApiErrorMessage } from '../utils/errors'
 import { useAuth } from '../context/AuthContext'
+import { safeExternalUrl } from '../utils/url'
 import api from '../api/client'
 import {
   getClubCarpoolEventDetail,
@@ -49,10 +54,10 @@ interface RaceModalitatDraft {
 
 const MODALITY_COLORS = ['#ea580c', '#10b981', '#3b82f6', '#8b5cf6', '#ec4899']
 
-function makeBlankModality(idx: number): RaceModalitatDraft {
+function makeBlankModality(idx: number, defaultName: string): RaceModalitatDraft {
   return {
     id: '',
-    nom: idx === 0 ? 'Distància Principal' : `Modalitat ${idx + 1}`,
+    nom: defaultName,
     color_hex: MODALITY_COLORS[idx % MODALITY_COLORS.length],
     distancia_km: '',
     desnivell_positiu: '',
@@ -63,6 +68,9 @@ function makeBlankModality(idx: number): RaceModalitatDraft {
 }
 
 export const TeamRacesPage: React.FC = () => {
+  const { t, i18n } = useTranslation()
+  const { confirm } = useDialog()
+  const dateLocale = getDateLocale(i18n.language)
   const { user, isEntrenador, isAdmin } = useAuth()
   const canManage = isEntrenador || isAdmin
 
@@ -103,28 +111,36 @@ export const TeamRacesPage: React.FC = () => {
     enllac_oficial: '',
     notes_equip: ''
   })
-  const [modalitatsDraft, setModalitatsDraft] = useState<RaceModalitatDraft[]>([makeBlankModality(0)])
+  const [modalitatsDraft, setModalitatsDraft] = useState<RaceModalitatDraft[]>(() => [
+    makeBlankModality(0, t('teamRaces.defaultModalityPrimary'))
+  ])
 
-  const showToast = (text: string, type: 'success' | 'error' = 'success') => {
+  const showToast = useCallback((text: string, type: 'success' | 'error' = 'success') => {
     setToastMessage({ text, type })
     setTimeout(() => setToastMessage(null), 3500)
-  }
+  }, [])
 
-  const loadTeamRaces = async () => {
+  const loadTeamRaces = useCallback(async () => {
     setLoading(true)
     try {
       const res = await api.get<EsdevenimentEquip[]>('/competicions/equip')
       setRaces(res.data || [])
-    } catch (e: any) {
-      showToast(e.response?.data?.error || "Error carregant les curses d'equip", 'error')
+    } catch (e: unknown) {
+      showToast(getApiErrorMessage(e, t('teamRaces.errorLoadingRaces')), 'error')
     } finally {
       setLoading(false)
     }
-  }
+  }, [showToast, t])
 
   useEffect(() => {
-    void loadTeamRaces()
-  }, [])
+    let cancelled = false
+    void Promise.resolve().then(() => {
+      if (!cancelled) return loadTeamRaces()
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [loadTeamRaces])
 
   const filteredRaces = useMemo(() => {
     return races.filter(r => {
@@ -208,7 +224,7 @@ export const TeamRacesPage: React.FC = () => {
     if (!selectedRaceForJoin) return
 
     if ((transportTipus === 'ofereix_cotxe' || transportTipus === 'pendent_cotxe') && !cotxeOrigen.trim()) {
-      showToast("Cal indicar des d'on surts o busques cotxe.", 'error')
+      showToast(t('teamRaces.errorMissingOrigin'), 'error')
       return
     }
 
@@ -237,35 +253,35 @@ export const TeamRacesPage: React.FC = () => {
         ciutat_origen: cotxeOrigen.trim() || undefined
       }
       await api.post(`/competicions/equip/${selectedRaceForJoin.id}/join`, payload)
-      showToast('Inscripció i transport guardats correctament!')
+      showToast(t('teamRaces.toastJoinSaved'))
       setSelectedRaceForJoin(null)
       await loadTeamRaces()
-    } catch (e: any) {
-      showToast(e.response?.data?.error || 'Error registrant la inscripció a la cursa', 'error')
+    } catch (e: unknown) {
+      showToast(getApiErrorMessage(e, t('teamRaces.errorJoinRace')), 'error')
     } finally {
       setSubmittingJoin(false)
     }
   }
 
   const handleLeaveRace = async (raceId: string, nom: string) => {
-    if (!window.confirm(`Segur que vols donar-te de baixa de la cursa "${nom}"?`)) return
+    if (!(await confirm({ message: t('teamRaces.confirmLeaveRace', { name: nom }), variant: 'warning' }))) return
     try {
       await api.delete(`/competicions/equip/${raceId}/leave`)
-      showToast("T'has donat de baixa correctament.")
+      showToast(t('teamRaces.toastLeftRace'))
       await loadTeamRaces()
-    } catch (e: any) {
-      showToast(e.response?.data?.error || 'Error cancel·lant la inscripció', 'error')
+    } catch (e: unknown) {
+      showToast(getApiErrorMessage(e, t('teamRaces.errorLeaveRace')), 'error')
     }
   }
 
   const handleDeleteRace = async (raceId: string, nom: string) => {
-    if (!window.confirm(`Segur que vols eliminar la cursa d'equip "${nom}" per a tothom?`)) return
+    if (!(await confirm({ message: t('teamRaces.confirmDeleteRace', { name: nom }), variant: 'danger' }))) return
     try {
       await api.delete(`/competicions/equip/${raceId}`)
-      showToast("Cursa d'equip eliminada correctament.")
+      showToast(t('teamRaces.toastRaceDeleted'))
       await loadTeamRaces()
-    } catch (e: any) {
-      showToast(e.response?.data?.error || "Error eliminant la cursa d'equip", 'error')
+    } catch (e: unknown) {
+      showToast(getApiErrorMessage(e, t('teamRaces.errorDeleteRace')), 'error')
     }
   }
 
@@ -281,7 +297,7 @@ export const TeamRacesPage: React.FC = () => {
     setModalitatsDraft([
       {
         id: '',
-        nom: 'Distància Llarga',
+        nom: t('teamRaces.defaultModalityLong'),
         color_hex: '#ea580c',
         distancia_km: 42,
         desnivell_positiu: 1800,
@@ -319,7 +335,7 @@ export const TeamRacesPage: React.FC = () => {
       setModalitatsDraft([
         {
           id: '',
-          nom: 'Recorregut Principal',
+          nom: t('teamRaces.defaultModalityMainRoute'),
           color_hex: '#ea580c',
           distancia_km: race.kms ?? race.distancia_km ?? '',
           desnivell_positiu: race.desnivell ?? race.desnivell_positiu ?? '',
@@ -350,9 +366,9 @@ export const TeamRacesPage: React.FC = () => {
           i === idx ? { ...m, gpx_r2_key: res.data.r2_key || '', gpx_url: res.data.url || '' } : m
         )
       )
-      showToast('Track .GPX pujat correctament!')
-    } catch (err: any) {
-      showToast(err.response?.data?.error || 'Error pujant el fitxer .gpx', 'error')
+      showToast(t('teamRaces.toastGpxUploaded'))
+    } catch (err: unknown) {
+      showToast(getApiErrorMessage(err, t('teamRaces.errorUploadGpx')), 'error')
     } finally {
       setUploadingGpxIdx(null)
     }
@@ -361,7 +377,7 @@ export const TeamRacesPage: React.FC = () => {
   const handleSaveRaceSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!raceForm.nom.trim() || !raceForm.data) {
-      showToast('El nom i la data de la cursa són obligatoris', 'error')
+      showToast(t('teamRaces.errorRaceRequiredFields'), 'error')
       return
     }
 
@@ -380,7 +396,7 @@ export const TeamRacesPage: React.FC = () => {
       }))
 
     if (cleanedModalitats.length === 0) {
-      showToast('Afegeix com a mínim una modalitat o distància', 'error')
+      showToast(t('teamRaces.errorMinOneModality'), 'error')
       return
     }
 
@@ -400,15 +416,15 @@ export const TeamRacesPage: React.FC = () => {
 
       if (editingRaceId) {
         await api.put(`/competicions/equip/${editingRaceId}`, payload)
-        showToast("Cursa d'equip actualitzada correctament!")
+        showToast(t('teamRaces.toastRaceUpdated'))
       } else {
         await api.post('/competicions/equip', payload)
-        showToast("Cursa d'equip publicada al calendari de club!")
+        showToast(t('teamRaces.toastRacePublished'))
       }
       setRaceModalOpen(false)
       await loadTeamRaces()
-    } catch (e: any) {
-      showToast(e.response?.data?.error || "Error guardant la cursa d'equip", 'error')
+    } catch (e: unknown) {
+      showToast(getApiErrorMessage(e, t('teamRaces.errorSaveRace')), 'error')
     } finally {
       setSubmittingCreate(false)
     }
@@ -451,11 +467,11 @@ export const TeamRacesPage: React.FC = () => {
       <div className="glass-card p-4 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-700 text-xs font-bold mb-2">
-            <Trophy className="w-3.5 h-3.5" /> Comunitat de Curses del Club
+            <Trophy className="w-3.5 h-3.5" /> {t('teamRaces.badge')}
           </div>
-          <h1 className="text-xl sm:text-2xl md:text-3xl font-black text-text-primary tracking-tight">Team Race Hub</h1>
+          <h1 className="text-xl sm:text-2xl md:text-3xl font-black text-text-primary tracking-tight">{t('teamRaces.title')}</h1>
           <p className="text-text-secondary text-xs sm:text-sm mt-1 max-w-2xl">
-            Consulta totes les distàncies i tracks GPX de cada cursa, tria la teva modalitat i coordina cotxes amb els companys.
+            {t('teamRaces.subtitle')}
           </p>
         </div>
 
@@ -464,7 +480,7 @@ export const TeamRacesPage: React.FC = () => {
           className="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-brand-500 hover:bg-brand-600 text-white shadow-sm flex items-center justify-center gap-2 transition-all shrink-0 self-start md:self-auto"
         >
           <Plus className="w-4 h-4" />
-          Proposar Cursa d'Equip
+          {t('teamRaces.proposeRaceBtn')}
         </button>
       </div>
 
@@ -474,7 +490,7 @@ export const TeamRacesPage: React.FC = () => {
           <Search className="w-4 h-4 text-text-muted absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
-            placeholder="Cercar per nom de cursa, població o modalitat..."
+            placeholder={t('teamRaces.searchPlaceholder')}
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
             className="w-full pl-9 pr-8 py-2 bg-bg-surface border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
@@ -490,7 +506,9 @@ export const TeamRacesPage: React.FC = () => {
         </div>
 
         <span className="text-xs text-text-muted font-bold hidden sm:inline-block">
-          {filteredRaces.length} {filteredRaces.length === 1 ? 'cursa trobada' : 'curses trobades'}
+          {filteredRaces.length === 1
+            ? t('teamRaces.raceFoundOne', { count: filteredRaces.length })
+            : t('teamRaces.raceFoundMany', { count: filteredRaces.length })}
         </span>
       </div>
 
@@ -498,16 +516,14 @@ export const TeamRacesPage: React.FC = () => {
       {loading ? (
         <div className="glass-card p-12 text-center text-text-muted">
           <Loader2 className="w-8 h-8 animate-spin mx-auto text-brand-500 mb-3" />
-          <p className="text-sm font-semibold">Carregant el calendari de club...</p>
+          <p className="text-sm font-semibold">{t('teamRaces.loadingRaces')}</p>
         </div>
       ) : filteredRaces.length === 0 ? (
         <div className="glass-card p-12 text-center text-text-muted">
           <Trophy className="w-12 h-12 mx-auto text-text-muted/40 mb-3" />
-          <h3 className="text-base font-bold text-text-primary">Cap cursa d'equip trobada</h3>
+          <h3 className="text-base font-bold text-text-primary">{t('teamRaces.emptyTitle')}</h3>
           <p className="text-xs text-text-muted mt-1 max-w-sm mx-auto">
-            {searchQuery
-              ? 'Cap resultat coincideix amb la teva cerca.'
-              : "Encara no s'ha programat cap cursa comunitària per a aquesta temporada."}
+            {searchQuery ? t('teamRaces.emptySearch') : t('teamRaces.emptySeason')}
           </p>
         </div>
       ) : (
@@ -532,11 +548,11 @@ export const TeamRacesPage: React.FC = () => {
                     <div className="flex flex-wrap items-center gap-2.5">
                       <h2 className="text-lg sm:text-xl font-bold text-text-primary">{race.nom}</h2>
                       <span className="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
-                        <Users className="w-3.5 h-3.5" /> {totalInscrits} atletes del club
+                        <Users className="w-3.5 h-3.5" /> {t('teamRaces.clubAthletesCount', { count: totalInscrits })}
                       </span>
                       {userPart && (
                         <span className="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                          <Check className="w-3.5 h-3.5" /> Hi participes
+                          <Check className="w-3.5 h-3.5" /> {t('teamRaces.participatingBadge')}
                         </span>
                       )}
                     </div>
@@ -545,7 +561,7 @@ export const TeamRacesPage: React.FC = () => {
                       {raceDate && (
                         <span className="flex items-center gap-1 font-semibold text-text-secondary">
                           <Calendar className="w-3.5 h-3.5 text-brand-500" />
-                          {new Date(raceDate + 'T00:00:00').toLocaleDateString('ca-ES', {
+                          {new Date(raceDate + 'T00:00:00').toLocaleDateString(dateLocale, {
                             weekday: 'short',
                             day: 'numeric',
                             month: 'short',
@@ -592,14 +608,14 @@ export const TeamRacesPage: React.FC = () => {
 
                   {/* Action buttons */}
                   <div className="flex flex-wrap items-center gap-2 self-start md:self-auto">
-                    {raceWeb && (
+                    {safeExternalUrl(raceWeb) && (
                       <a
-                        href={raceWeb}
+                        href={safeExternalUrl(raceWeb)}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-bg-surface hover:bg-bg-hover text-text-secondary border border-border flex items-center gap-1.5 transition-colors"
                       >
-                        <ExternalLink className="w-3.5 h-3.5" /> Web Oficial
+                        <ExternalLink className="w-3.5 h-3.5" /> {t('teamRaces.officialWebsite')}
                       </a>
                     )}
 
@@ -616,7 +632,7 @@ export const TeamRacesPage: React.FC = () => {
                         ) : (
                           <MapIcon className="w-3.5 h-3.5 text-brand-500" />
                         )}
-                        <span>{isMapOpen ? 'Amagar Mapa / GPX' : 'Mapa i Tracks GPX'}</span>
+                        <span>{isMapOpen ? t('teamRaces.hideMapGpx') : t('teamRaces.showMapGpx')}</span>
                       </button>
                     )}
 
@@ -625,7 +641,7 @@ export const TeamRacesPage: React.FC = () => {
                       className="px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 flex items-center gap-1.5 transition-colors"
                     >
                       <Car className="w-3.5 h-3.5" />
-                      <span>Compartir Cotxe</span>
+                      <span>{t('teamRaces.carpoolBtn')}</span>
                       {(race.carpool_places_lliures ?? 0) > 0 && (
                         <span className="px-1.5 py-0.2 rounded-full bg-emerald-600 text-white text-[10px] font-black">
                           {race.carpool_places_lliures}
@@ -639,11 +655,11 @@ export const TeamRacesPage: React.FC = () => {
                           onClick={() => void openJoinModal(race)}
                           className="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition-all shadow-sm flex items-center gap-1.5"
                         >
-                          <Check className="w-3.5 h-3.5" /> Modificar
+                          <Check className="w-3.5 h-3.5" /> {t('teamRaces.modifyBtn')}
                         </button>
                         <button
                           onClick={() => handleLeaveRace(race.id, race.nom)}
-                          title="Donar-me de baixa"
+                          title={t('teamRaces.leaveTitle')}
                           className="p-1.5 rounded-xl text-xs font-semibold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition-colors"
                         >
                           <UserMinus className="w-4 h-4" />
@@ -654,7 +670,7 @@ export const TeamRacesPage: React.FC = () => {
                         onClick={() => void openJoinModal(race)}
                         className="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-brand-500 hover:bg-brand-600 text-white transition-all shadow-sm flex items-center gap-1.5"
                       >
-                        <Plus className="w-3.5 h-3.5" /> Jo també hi vaig!
+                        <Plus className="w-3.5 h-3.5" /> {t('teamRaces.joinBtn')}
                       </button>
                     )}
 
@@ -662,14 +678,14 @@ export const TeamRacesPage: React.FC = () => {
                       <>
                         <button
                           onClick={() => openEditModal(race)}
-                          title="Editar cursa i modalitats"
+                          title={t('teamRaces.editRaceTitle')}
                           className="p-1.5 rounded-xl text-xs font-semibold bg-bg-surface hover:bg-bg-hover text-text-muted hover:text-brand-600 border border-border transition-colors"
                         >
                           <Edit2 className="w-4 h-4" />
                         </button>
                         <button
                           onClick={() => handleDeleteRace(race.id, race.nom)}
-                          title="Eliminar cursa d'equip"
+                          title={t('teamRaces.deleteRaceTitle')}
                           className="p-1.5 rounded-xl text-xs font-semibold bg-bg-surface hover:bg-rose-50 text-text-muted hover:text-rose-600 border border-border transition-colors"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -688,7 +704,7 @@ export const TeamRacesPage: React.FC = () => {
                         .get(`/competicions/equip/${race.id}/modalitats/${modId}/gpx`, { responseType: 'text' })
                         .then(r => r.data)
                     }
-                    emptyMessage="Aquesta cursa encara no té cap fitxer .gpx pujat."
+                    emptyMessage={t('teamRaces.emptyGpx')}
                   />
                 )}
 
@@ -697,12 +713,12 @@ export const TeamRacesPage: React.FC = () => {
                   <div className="flex flex-wrap items-center gap-2 text-xs">
                     {(race.carpool_places_lliures ?? 0) > 0 && (
                       <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold">
-                        🚗 {race.carpool_places_lliures} places de cotxe disponibles
+                        {t('teamRaces.carpoolSeatsAvailable', { count: race.carpool_places_lliures })}
                       </span>
                     )}
                     {(race.carpool_pendents_count ?? 0) > 0 && (
                       <span className="px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-bold">
-                        🔍 {race.carpool_pendents_count} persones busquen cotxe
+                        {t('teamRaces.carpoolSeeking', { count: race.carpool_pendents_count })}
                       </span>
                     )}
                   </div>
@@ -713,7 +729,7 @@ export const TeamRacesPage: React.FC = () => {
                   <div className="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200 text-xs text-amber-900 flex items-start gap-2.5">
                     <Trophy className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                     <div>
-                      <p className="font-bold text-amber-950">Indicacions d'Equip:</p>
+                      <p className="font-bold text-amber-950">{t('teamRaces.teamNotesTitle')}</p>
                       <p className="mt-0.5 leading-relaxed">{race.notes_equip}</p>
                     </div>
                   </div>
@@ -722,17 +738,17 @@ export const TeamRacesPage: React.FC = () => {
                 {/* Athletes in race */}
                 <div>
                   <h3 className="text-xs font-bold text-text-secondary uppercase tracking-wider mb-2.5">
-                    Companys inscrits a la prova:
+                    {t('teamRaces.registeredTeammatesTitle')}
                   </h3>
                   {athletes.length === 0 ? (
-                    <p className="text-xs text-text-muted italic">Encara no hi ha cap inscrit registrat.</p>
+                    <p className="text-xs text-text-muted italic">{t('teamRaces.noRegistrations')}</p>
                   ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                       {athletes.map((atl, idx) => {
                         const isPrivada = atl.es_privada ?? (atl.privacitat === 'privat')
                         if (isPrivada && !canManage && (atl.atleta_id || atl.usuari_id) !== user?.id) return null
 
-                        const nomComplet = atl.nom || 'Atleta'
+                        const nomComplet = atl.nom || t('teamRaces.athleteFallback')
                         const atlKms = atl.kms ?? race.kms ?? race.distancia_km
                         const obj = atl.tipus_objectiu || atl.objectiu || 'A'
                         const transp = atl.transport_tipus || (atl.comparteix_transport || atl.disposa_cotxe ? 'ofereix_cotxe' : 'propi')
@@ -753,7 +769,7 @@ export const TeamRacesPage: React.FC = () => {
                                 <p className="text-xs font-bold text-text-primary truncate flex items-center gap-1">
                                   {nomComplet}
                                   {isPrivada && (
-                                    <span title="Inscripció Privada (només visible per a tu i l'entrenador)">
+                                    <span title={t('teamRaces.privateInscriptionTitle')}>
                                       <Lock className="w-3 h-3 text-rose-500" />
                                     </span>
                                   )}
@@ -766,9 +782,9 @@ export const TeamRacesPage: React.FC = () => {
                                   ) : atlKms ? (
                                     `${atlKms} km`
                                   ) : (
-                                    'Cursa'
+                                    t('teamRaces.raceFallback')
                                   )}{' '}
-                                  • Obj. {obj}
+                                  • {t('teamRaces.objectiveShort', { obj })}
                                 </p>
                               </div>
                             </div>
@@ -776,27 +792,27 @@ export const TeamRacesPage: React.FC = () => {
                             {transp === 'ofereix_cotxe' && (
                               <span
                                 className="flex items-center gap-1 text-[11px] bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-md border border-emerald-200 shrink-0 max-w-[125px]"
-                                title={origen ? `Ofereix cotxe des de ${origen}` : 'Ofereix cotxe'}
+                                title={origen ? t('teamRaces.offersCarFrom', { origin: origen }) : t('teamRaces.offersCar')}
                               >
                                 <Car className="w-3 h-3 shrink-0" />
-                                <span className="font-semibold truncate">{origen || 'Cotxe'}</span>
+                                <span className="font-semibold truncate">{origen || t('teamRaces.carShort')}</span>
                               </span>
                             )}
                             {transp === 'passatger' && (
                               <span
                                 className="flex items-center gap-1 text-[11px] bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded-md border border-indigo-200 shrink-0 max-w-[125px]"
-                                title={atl.conductor_nom ? `Amb cotxe de ${atl.conductor_nom}` : 'Passatger'}
+                                title={atl.conductor_nom ? t('teamRaces.withDriver', { name: atl.conductor_nom }) : t('teamRaces.passenger')}
                               >
                                 <Car className="w-3 h-3 shrink-0" />
-                                <span className="font-semibold truncate">{atl.conductor_nom || 'Passatger'}</span>
+                                <span className="font-semibold truncate">{atl.conductor_nom || t('teamRaces.passenger')}</span>
                               </span>
                             )}
                             {transp === 'pendent_cotxe' && (
                               <span
                                 className="flex items-center gap-1 text-[11px] bg-amber-50 text-amber-800 px-2 py-0.5 rounded-md border border-amber-200 shrink-0 max-w-[130px]"
-                                title={origen ? `Busca cotxe des de ${origen}` : 'Busca cotxe'}
+                                title={origen ? t('teamRaces.seeksCarFrom', { origin: origen }) : t('teamRaces.seeksCar')}
                               >
-                                <span className="font-semibold truncate">🔍 {origen || 'Busca cotxe'}</span>
+                                <span className="font-semibold truncate">🔍 {origen || t('teamRaces.seeksCar')}</span>
                               </span>
                             )}
                           </div>
@@ -818,14 +834,15 @@ export const TeamRacesPage: React.FC = () => {
             <div className="flex items-center justify-between pb-3 border-b border-border">
               <div>
                 <h3 className="text-base sm:text-lg font-black text-text-primary">
-                  Inscriure'm a {selectedRaceForJoin.nom}
+                  {t('teamRaces.joinModalTitle', { name: selectedRaceForJoin.nom })}
                 </h3>
                 <p className="text-xs text-text-muted">
-                  Data: {selectedRaceForJoin.data || selectedRaceForJoin.data_inici}
+                  {t('teamRaces.dateLabel', { date: selectedRaceForJoin.data || selectedRaceForJoin.data_inici })}
                 </p>
               </div>
               <button
                 onClick={() => setSelectedRaceForJoin(null)}
+                aria-label={t('common.close')}
                 className="p-1 text-text-muted hover:text-text-primary rounded-lg"
               >
                 <X className="w-5 h-5" />
@@ -837,7 +854,7 @@ export const TeamRacesPage: React.FC = () => {
               {(selectedRaceForJoin.modalitats || []).length > 0 ? (
                 <div>
                   <label className="block text-xs font-bold text-text-secondary uppercase mb-1.5">
-                    Modalitat / Distància
+                    {t('teamRaces.fieldModalityDistance')}
                   </label>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     {selectedRaceForJoin.modalitats!.map((m, idx) => {
@@ -872,7 +889,7 @@ export const TeamRacesPage: React.FC = () => {
               ) : (
                 <div>
                   <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
-                    Distància prevista (km)
+                    {t('teamRaces.fieldPlannedDistance')}
                   </label>
                   <input
                     type="number"
@@ -885,21 +902,21 @@ export const TeamRacesPage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
-                  Objectiu personal
+                  {t('teamRaces.fieldPersonalObjective')}
                 </label>
                 <div className="grid grid-cols-3 gap-2">
-                  {(['A', 'B', 'C'] as const).map(t => (
+                  {(['A', 'B', 'C'] as const).map(obj => (
                     <button
-                      key={t}
+                      key={obj}
                       type="button"
-                      onClick={() => setTipusObjectiu(t)}
+                      onClick={() => setTipusObjectiu(obj)}
                       className={`py-2 rounded-xl text-xs font-bold border transition-all ${
-                        tipusObjectiu === t
+                        tipusObjectiu === obj
                           ? 'bg-brand-500 text-white border-brand-500 shadow-sm'
                           : 'bg-bg-base text-text-secondary border-border hover:border-text-muted'
                       }`}
                     >
-                      Objectiu {t}
+                      {t('teamRaces.objectiveBtn', { obj })}
                     </button>
                   ))}
                 </div>
@@ -915,7 +932,7 @@ export const TeamRacesPage: React.FC = () => {
                       <EyeOff className="w-4 h-4 text-rose-500" />
                     )}
                     <span className="text-xs font-bold text-text-primary">
-                      {visibilitatEquip ? "Visible per a tot l'equip" : 'Participació Privada (només entrenador)'}
+                      {visibilitatEquip ? t('teamRaces.privacyVisibleTitle') : t('teamRaces.privacyPrivateTitle')}
                     </span>
                   </div>
                   <input
@@ -926,9 +943,7 @@ export const TeamRacesPage: React.FC = () => {
                   />
                 </div>
                 <p className="text-[11px] text-text-muted leading-relaxed">
-                  {visibilitatEquip
-                    ? 'Els teus companys podran veure que participes i podreu organitzar el viatge junts.'
-                    : 'Només el teu entrenador sabrà que corres aquesta cursa. No apareixeràs al llistat públic dels companys.'}
+                  {visibilitatEquip ? t('teamRaces.privacyVisibleDesc') : t('teamRaces.privacyPrivateDesc')}
                 </p>
               </div>
 
@@ -936,13 +951,13 @@ export const TeamRacesPage: React.FC = () => {
               {loadingJoinCarpool ? (
                 <div className="p-4 rounded-xl border border-border bg-bg-base text-xs text-text-muted flex items-center gap-2">
                   <Loader2 className="w-4 h-4 animate-spin text-brand-500" />
-                  <span>Carregant vehicles compartits...</span>
+                  <span>{t('teamRaces.loadingCarpool')}</span>
                 </div>
               ) : (
                 <ClubCarpoolSelector
                   cotxes={joinSelectorCars}
                   myInscripcioId={joinCarpoolDetail?.meu_estat?.entry_id}
-                  eventLabel="cursa"
+                  eventLabel={t('clubCarpool.eventLabelRace')}
                   transportTipus={transportTipus}
                   onChangeTransportTipus={setTransportTipus}
                   cotxeOrigen={cotxeOrigen}
@@ -964,7 +979,7 @@ export const TeamRacesPage: React.FC = () => {
                   onClick={() => setSelectedRaceForJoin(null)}
                   className="px-4 py-2 text-xs font-semibold text-text-secondary hover:bg-bg-hover rounded-xl"
                 >
-                  Cancel·lar
+                  {t('common.cancel')}
                 </button>
                 <button
                   type="submit"
@@ -972,7 +987,7 @@ export const TeamRacesPage: React.FC = () => {
                   className="px-5 py-2 text-xs font-bold bg-brand-500 hover:bg-brand-600 text-white rounded-xl shadow-sm flex items-center gap-1.5 transition-colors disabled:opacity-50"
                 >
                   {submittingJoin ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
-                  Confirmar participació
+                  {t('teamRaces.confirmParticipationBtn')}
                 </button>
               </div>
             </form>
@@ -987,10 +1002,11 @@ export const TeamRacesPage: React.FC = () => {
             <div className="flex items-center justify-between pb-3 border-b border-border">
               <h3 className="text-base sm:text-lg font-black text-text-primary flex items-center gap-2">
                 <Trophy className="w-4 h-4 text-brand-500" />
-                {editingRaceId ? "Editar Cursa d'Equip" : 'Proposar Nova Cursa de Club'}
+                {editingRaceId ? t('teamRaces.modalEditRaceTitle') : t('teamRaces.modalCreateRaceTitle')}
               </h3>
               <button
                 onClick={() => setRaceModalOpen(false)}
+                aria-label={t('common.close')}
                 className="p-1 text-text-muted hover:text-text-primary rounded-lg"
               >
                 <X className="w-5 h-5" />
@@ -1000,12 +1016,12 @@ export const TeamRacesPage: React.FC = () => {
             <form onSubmit={handleSaveRaceSubmit} className="space-y-4 pt-1">
               <div>
                 <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
-                  Nom de la cursa <span className="text-rose-500">*</span>
+                  {t('teamRaces.fieldRaceName')} <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="text"
                   required
-                  placeholder="Ex: Ultra Trail Montseny"
+                  placeholder={t('teamRaces.fieldRaceNamePlaceholder')}
                   value={raceForm.nom}
                   onChange={e => setRaceForm(prev => ({ ...prev, nom: e.target.value }))}
                   className="w-full px-3 py-2 bg-bg-base border border-border rounded-xl text-sm focus:outline-none"
@@ -1015,7 +1031,7 @@ export const TeamRacesPage: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
-                    Data <span className="text-rose-500">*</span>
+                    {t('teamRaces.fieldDate')} <span className="text-rose-500">*</span>
                   </label>
                   <input
                     type="date"
@@ -1028,11 +1044,11 @@ export const TeamRacesPage: React.FC = () => {
 
                 <div>
                   <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
-                    Població / Comarca
+                    {t('teamRaces.fieldLocation')}
                   </label>
                   <input
                     type="text"
-                    placeholder="Ex: Sant Esteve de Palautordera"
+                    placeholder={t('teamRaces.fieldLocationPlaceholder')}
                     value={raceForm.poblacio}
                     onChange={e => setRaceForm(prev => ({ ...prev, poblacio: e.target.value }))}
                     className="w-full px-3 py-2 bg-bg-base border border-border rounded-xl text-sm focus:outline-none"
@@ -1042,7 +1058,7 @@ export const TeamRacesPage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
-                  Enllaç web oficial de la cursa
+                  {t('teamRaces.fieldOfficialUrl')}
                 </label>
                 <input
                   type="url"
@@ -1058,14 +1074,24 @@ export const TeamRacesPage: React.FC = () => {
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-black text-text-primary uppercase flex items-center gap-1.5">
                     <Mountain className="w-4 h-4 text-brand-500" />
-                    Modalitats, Distàncies i Tracks GPX ({modalitatsDraft.length})
+                    {t('teamRaces.modalitiesHeader', { count: modalitatsDraft.length })}
                   </label>
                   <button
                     type="button"
-                    onClick={() => setModalitatsDraft(prev => [...prev, makeBlankModality(prev.length)])}
+                    onClick={() =>
+                      setModalitatsDraft(prev => [
+                        ...prev,
+                        makeBlankModality(
+                          prev.length,
+                          prev.length === 0
+                            ? t('teamRaces.defaultModalityPrimary')
+                            : t('teamRaces.defaultModalityIndex', { num: prev.length + 1 })
+                        )
+                      ])
+                    }
                     className="px-2.5 py-1 rounded-xl bg-brand-50 hover:bg-brand-100 text-brand-700 text-xs font-extrabold flex items-center gap-1"
                   >
-                    <Plus className="w-3.5 h-3.5" /> Afegir modalitat
+                    <Plus className="w-3.5 h-3.5" /> {t('teamRaces.addModalityBtn')}
                   </button>
                 </div>
 
@@ -1089,14 +1115,14 @@ export const TeamRacesPage: React.FC = () => {
                               style={{ backgroundColor: col }}
                             />
                           ))}
-                          <span className="font-extrabold text-text-muted ml-1">Modalitat #{idx + 1}</span>
+                          <span className="font-extrabold text-text-muted ml-1">{t('teamRaces.modalityNumber', { num: idx + 1 })}</span>
                         </div>
                         {modalitatsDraft.length > 1 && (
                           <button
                             type="button"
                             onClick={() => setModalitatsDraft(prev => prev.filter((_, i) => i !== idx))}
                             className="p-1 text-text-muted hover:text-rose-600 rounded-lg"
-                            title="Eliminar modalitat"
+                            title={t('teamRaces.deleteModalityTitle')}
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -1105,11 +1131,11 @@ export const TeamRacesPage: React.FC = () => {
 
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                         <div>
-                          <label className="block text-[11px] font-bold text-text-secondary mb-1">Nom modalitat *</label>
+                          <label className="block text-[11px] font-bold text-text-secondary mb-1">{t('teamRaces.fieldModalityName')}</label>
                           <input
                             type="text"
                             required
-                            placeholder="Ex: Marató 42K"
+                            placeholder={t('teamRaces.fieldModalityNamePlaceholder')}
                             value={m.nom}
                             onChange={e =>
                               setModalitatsDraft(prev =>
@@ -1120,7 +1146,7 @@ export const TeamRacesPage: React.FC = () => {
                           />
                         </div>
                         <div>
-                          <label className="block text-[11px] font-bold text-text-secondary mb-1">Distància (km)</label>
+                          <label className="block text-[11px] font-bold text-text-secondary mb-1">{t('teamRaces.fieldDistanceKm')}</label>
                           <input
                             type="number"
                             step="0.1"
@@ -1137,7 +1163,7 @@ export const TeamRacesPage: React.FC = () => {
                           />
                         </div>
                         <div>
-                          <label className="block text-[11px] font-bold text-text-secondary mb-1">Desnivell (+m D+)</label>
+                          <label className="block text-[11px] font-bold text-text-secondary mb-1">{t('teamRaces.fieldElevationGain')}</label>
                           <input
                             type="number"
                             min="0"
@@ -1163,7 +1189,7 @@ export const TeamRacesPage: React.FC = () => {
                           ) : (
                             <Upload className="w-3.5 h-3.5 text-brand-500" />
                           )}
-                          <span>{m.gpx_url ? 'Canviar .GPX ✓' : 'Pujar fitxer .GPX'}</span>
+                          <span>{m.gpx_url ? t('teamRaces.changeGpx') : t('teamRaces.uploadGpx')}</span>
                           <input
                             type="file"
                             accept=".gpx"
@@ -1174,7 +1200,7 @@ export const TeamRacesPage: React.FC = () => {
 
                         <input
                           type="url"
-                          placeholder="Enllaç Wikiloc / Strava (opcional)"
+                          placeholder={t('teamRaces.externalTrackPlaceholder')}
                           value={m.enllac_extern}
                           onChange={e =>
                             setModalitatsDraft(prev =>
@@ -1191,11 +1217,11 @@ export const TeamRacesPage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
-                  Indicacions o logística d'equip
+                  {t('teamRaces.fieldTeamLogistics')}
                 </label>
                 <textarea
                   rows={3}
-                  placeholder="Punt de trobada, informació sobre carpa del club, suport als corredors..."
+                  placeholder={t('teamRaces.fieldTeamLogisticsPlaceholder')}
                   value={raceForm.notes_equip}
                   onChange={e => setRaceForm(prev => ({ ...prev, notes_equip: e.target.value }))}
                   className="w-full px-3 py-2 bg-bg-base border border-border rounded-xl text-sm focus:outline-none resize-none"
@@ -1208,7 +1234,7 @@ export const TeamRacesPage: React.FC = () => {
                   onClick={() => setRaceModalOpen(false)}
                   className="px-4 py-2 text-xs font-semibold text-text-secondary hover:bg-bg-hover rounded-xl"
                 >
-                  Cancel·lar
+                  {t('common.cancel')}
                 </button>
                 <button
                   type="submit"
@@ -1216,7 +1242,7 @@ export const TeamRacesPage: React.FC = () => {
                   className="px-5 py-2 text-xs font-bold bg-brand-500 hover:bg-brand-600 text-white rounded-xl shadow-sm flex items-center gap-1.5 transition-colors disabled:opacity-50"
                 >
                   {submittingCreate ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
-                  {editingRaceId ? 'Guardar Canvis' : 'Publicar Cursa'}
+                  {editingRaceId ? t('teamRaces.saveChangesBtn') : t('teamRaces.publishRaceBtn')}
                 </button>
               </div>
             </form>

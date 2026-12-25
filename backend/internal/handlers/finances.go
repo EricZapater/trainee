@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -19,14 +20,23 @@ import (
 )
 
 type FinancesHandler struct {
-	Store    store.Store
-	Uploader *uploader.Uploader
-	Mail     mailer.Mailer
-	Notifier *MissatgesHandler
+	Store      store.Store
+	Uploader   *uploader.Uploader
+	Mail       mailer.Mailer
+	Notifier   *MissatgesHandler
+	WorkerPool AsyncRunner
 }
 
 func NewFinancesHandler(s store.Store, u *uploader.Uploader, m mailer.Mailer) *FinancesHandler {
 	return &FinancesHandler{Store: s, Uploader: u, Mail: m}
+}
+
+func (h *FinancesHandler) SetWorkerPool(p AsyncRunner) {
+	h.WorkerPool = p
+}
+
+func (h *FinancesHandler) runAsync(name string, fn func()) {
+	submitAsync(h.WorkerPool, name, fn)
 }
 
 // ============================================================
@@ -36,7 +46,7 @@ func NewFinancesHandler(s store.Store, u *uploader.Uploader, m mailer.Mailer) *F
 func (h *FinancesHandler) GetConfiguracioEmpresa(c *gin.Context) {
 	cfg, err := h.Store.GetFinConfiguracioEmpresa(c.Request.Context())
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "error obtenint configuració d'empresa: " + err.Error()})
+		respondInternalError(c, "error obtenint configuració d'empresa", err)
 		return
 	}
 	c.JSON(http.StatusOK, cfg)
@@ -50,7 +60,7 @@ func (h *FinancesHandler) UpdateConfiguracioEmpresa(c *gin.Context) {
 	}
 	cfg, err := h.Store.UpdateFinConfiguracioEmpresa(c.Request.Context(), req)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "error actualitzant configuració d'empresa: " + err.Error()})
+		respondInternalError(c, "error actualitzant configuració d'empresa", err)
 		return
 	}
 	c.JSON(http.StatusOK, cfg)
@@ -59,7 +69,7 @@ func (h *FinancesHandler) UpdateConfiguracioEmpresa(c *gin.Context) {
 func (h *FinancesHandler) ListImpostos(c *gin.Context) {
 	list, err := h.Store.ListFinImpostos(c.Request.Context())
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error intern processant la sol·licitud de finances", err)
 		return
 	}
 	c.JSON(http.StatusOK, list)
@@ -73,7 +83,7 @@ func (h *FinancesHandler) CreateImpost(c *gin.Context) {
 	}
 	it, err := h.Store.CreateFinImpost(c.Request.Context(), req)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error intern processant la sol·licitud de finances", err)
 		return
 	}
 	c.JSON(http.StatusCreated, it)
@@ -88,7 +98,7 @@ func (h *FinancesHandler) UpdateImpost(c *gin.Context) {
 	}
 	it, err := h.Store.UpdateFinImpost(c.Request.Context(), id, req)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error intern processant la sol·licitud de finances", err)
 		return
 	}
 	c.JSON(http.StatusOK, it)
@@ -97,7 +107,7 @@ func (h *FinancesHandler) UpdateImpost(c *gin.Context) {
 func (h *FinancesHandler) DeleteImpost(c *gin.Context) {
 	id := c.Param("id")
 	if err := h.Store.DeleteFinImpost(c.Request.Context(), id); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error intern processant la sol·licitud de finances", err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"message": "impost eliminat"})
@@ -110,7 +120,7 @@ func (h *FinancesHandler) DeleteImpost(c *gin.Context) {
 func (h *FinancesHandler) ListSeries(c *gin.Context) {
 	list, err := h.Store.ListFinSeries(c.Request.Context())
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error intern processant la sol·licitud de finances", err)
 		return
 	}
 	c.JSON(http.StatusOK, list)
@@ -124,7 +134,7 @@ func (h *FinancesHandler) CreateSerie(c *gin.Context) {
 	}
 	sr, err := h.Store.CreateFinSerie(c.Request.Context(), req)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error intern processant la sol·licitud de finances", err)
 		return
 	}
 	c.JSON(http.StatusCreated, sr)
@@ -139,7 +149,7 @@ func (h *FinancesHandler) UpdateSerie(c *gin.Context) {
 	}
 	sr, err := h.Store.UpdateFinSerie(c.Request.Context(), id, req)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error intern processant la sol·licitud de finances", err)
 		return
 	}
 	c.JSON(http.StatusOK, sr)
@@ -148,7 +158,7 @@ func (h *FinancesHandler) UpdateSerie(c *gin.Context) {
 func (h *FinancesHandler) ListUnitatsNegoci(c *gin.Context) {
 	list, err := h.Store.ListFinUnitatsNegoci(c.Request.Context())
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error intern processant la sol·licitud de finances", err)
 		return
 	}
 	c.JSON(http.StatusOK, list)
@@ -162,7 +172,7 @@ func (h *FinancesHandler) CreateUnitatNegoci(c *gin.Context) {
 	}
 	un, err := h.Store.CreateFinUnitatNegoci(c.Request.Context(), req)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error intern processant la sol·licitud de finances", err)
 		return
 	}
 	c.JSON(http.StatusCreated, un)
@@ -177,7 +187,7 @@ func (h *FinancesHandler) UpdateUnitatNegoci(c *gin.Context) {
 	}
 	un, err := h.Store.UpdateFinUnitatNegoci(c.Request.Context(), id, req)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error intern processant la sol·licitud de finances", err)
 		return
 	}
 	c.JSON(http.StatusOK, un)
@@ -190,7 +200,7 @@ func (h *FinancesHandler) UpdateUnitatNegoci(c *gin.Context) {
 func (h *FinancesHandler) ListClients(c *gin.Context) {
 	list, err := h.Store.ListFinClients(c.Request.Context())
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error intern processant la sol·licitud de finances", err)
 		return
 	}
 	c.JSON(http.StatusOK, list)
@@ -204,7 +214,7 @@ func (h *FinancesHandler) CreateClient(c *gin.Context) {
 	}
 	cl, err := h.Store.CreateFinClient(c.Request.Context(), req)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error intern processant la sol·licitud de finances", err)
 		return
 	}
 	c.JSON(http.StatusCreated, cl)
@@ -219,7 +229,7 @@ func (h *FinancesHandler) UpdateClient(c *gin.Context) {
 	}
 	cl, err := h.Store.UpdateFinClient(c.Request.Context(), id, req)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error intern processant la sol·licitud de finances", err)
 		return
 	}
 	c.JSON(http.StatusOK, cl)
@@ -228,7 +238,7 @@ func (h *FinancesHandler) UpdateClient(c *gin.Context) {
 func (h *FinancesHandler) SyncAtletesToClients(c *gin.Context) {
 	count, err := h.Store.SyncAtletesToFinClients(c.Request.Context())
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error intern processant la sol·licitud de finances", err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"imported_count": count})
@@ -237,7 +247,7 @@ func (h *FinancesHandler) SyncAtletesToClients(c *gin.Context) {
 func (h *FinancesHandler) ListProveidors(c *gin.Context) {
 	list, err := h.Store.ListFinProveidors(c.Request.Context())
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error intern processant la sol·licitud de finances", err)
 		return
 	}
 	c.JSON(http.StatusOK, list)
@@ -251,7 +261,7 @@ func (h *FinancesHandler) CreateProveidor(c *gin.Context) {
 	}
 	pr, err := h.Store.CreateFinProveidor(c.Request.Context(), req)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error intern processant la sol·licitud de finances", err)
 		return
 	}
 	c.JSON(http.StatusCreated, pr)
@@ -266,7 +276,7 @@ func (h *FinancesHandler) UpdateProveidor(c *gin.Context) {
 	}
 	pr, err := h.Store.UpdateFinProveidor(c.Request.Context(), id, req)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error intern processant la sol·licitud de finances", err)
 		return
 	}
 	c.JSON(http.StatusOK, pr)
@@ -275,7 +285,7 @@ func (h *FinancesHandler) UpdateProveidor(c *gin.Context) {
 func (h *FinancesHandler) ListArticles(c *gin.Context) {
 	list, err := h.Store.ListFinArticles(c.Request.Context())
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error intern processant la sol·licitud de finances", err)
 		return
 	}
 	c.JSON(http.StatusOK, list)
@@ -289,7 +299,7 @@ func (h *FinancesHandler) CreateArticle(c *gin.Context) {
 	}
 	ar, err := h.Store.CreateFinArticle(c.Request.Context(), req)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error intern processant la sol·licitud de finances", err)
 		return
 	}
 	c.JSON(http.StatusCreated, ar)
@@ -304,7 +314,7 @@ func (h *FinancesHandler) UpdateArticle(c *gin.Context) {
 	}
 	ar, err := h.Store.UpdateFinArticle(c.Request.Context(), id, req)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error intern processant la sol·licitud de finances", err)
 		return
 	}
 	c.JSON(http.StatusOK, ar)
@@ -317,7 +327,7 @@ func (h *FinancesHandler) UpdateArticle(c *gin.Context) {
 func (h *FinancesHandler) ListSubscripcions(c *gin.Context) {
 	list, err := h.Store.ListFinSubscripcions(c.Request.Context())
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error intern processant la sol·licitud de finances", err)
 		return
 	}
 	c.JSON(http.StatusOK, list)
@@ -362,7 +372,7 @@ func (h *FinancesHandler) CreateSubscripcio(c *gin.Context) {
 
 	sb, err := h.Store.CreateFinSubscripcio(c.Request.Context(), req)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error intern processant la sol·licitud de finances", err)
 		return
 	}
 	c.JSON(http.StatusCreated, sb)
@@ -377,7 +387,7 @@ func (h *FinancesHandler) UpdateSubscripcio(c *gin.Context) {
 	}
 	sb, err := h.Store.UpdateFinSubscripcio(c.Request.Context(), id, req)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error intern processant la sol·licitud de finances", err)
 		return
 	}
 	c.JSON(http.StatusOK, sb)
@@ -393,7 +403,7 @@ func (h *FinancesHandler) BatchGenerateSubscripcions(c *gin.Context) {
 	}
 	count, err := h.Store.GenerateDraftsFromSubscripcions(c.Request.Context(), req.CutoffDate)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error intern processant la sol·licitud de finances", err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"drafts_created": count})
@@ -402,7 +412,7 @@ func (h *FinancesHandler) BatchGenerateSubscripcions(c *gin.Context) {
 func (h *FinancesHandler) ListPlansCamp(c *gin.Context) {
 	list, err := h.Store.ListFinPlansCamp(c.Request.Context())
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error intern processant la sol·licitud de finances", err)
 		return
 	}
 	c.JSON(http.StatusOK, list)
@@ -416,7 +426,7 @@ func (h *FinancesHandler) CreatePlaCamp(c *gin.Context) {
 	}
 	pc, err := h.Store.CreateFinPlaCamp(c.Request.Context(), req)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error intern processant la sol·licitud de finances", err)
 		return
 	}
 	c.JSON(http.StatusCreated, pc)
@@ -444,7 +454,7 @@ func (h *FinancesHandler) ListFacturesVenda(c *gin.Context) {
 
 	list, err := h.Store.ListFinFacturesVenda(c.Request.Context(), estatDoc, estatCob, unitatID, entrenadorID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error intern processant la sol·licitud de finances", err)
 		return
 	}
 	c.JSON(http.StatusOK, list)
@@ -468,7 +478,7 @@ func (h *FinancesHandler) CreateFacturaVenda(c *gin.Context) {
 	}
 	fv, err := h.Store.CreateFinFacturaVenda(c.Request.Context(), req)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error intern processant la sol·licitud de finances", err)
 		return
 	}
 	c.JSON(http.StatusCreated, fv)
@@ -561,10 +571,10 @@ func (h *FinancesHandler) DownloadFacturaPDF(c *gin.Context) {
 		return
 	}
 
-	// Comprovació de seguretat: si és atleta, només pot descarregar la seva
-	userRol, _ := c.Get("rol")
+	// Comprovació de seguretat (allow-list): només admin/entrenador o el propietari de la factura
+	userRol := c.GetString("rol")
 	userID := c.GetString("user_id")
-	if userRol == "atleta" {
+	if userRol != "admin" && userRol != "entrenador" {
 		// Validar si el client pertany a aquest usuari
 		clients, _ := h.Store.ListFinClients(c.Request.Context())
 		pertany := false
@@ -587,17 +597,31 @@ func (h *FinancesHandler) DownloadFacturaPDF(c *gin.Context) {
 
 	htmlBytes, err := pdf.GenerateInvoiceHTML(fv, cfg)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "error generant el document de factura"})
 		return
 	}
 
-	filename := "Factura_" + id[:8] + ".html"
+	shortID := id
+	if len(shortID) > 8 {
+		shortID = shortID[:8]
+	}
+	filename := "Factura_" + shortID + ".html"
 	if fv.NumeroComplet != nil && *fv.NumeroComplet != "" {
 		filename = "Factura_" + *fv.NumeroComplet + ".html"
 	}
+	filename = sanitizeHeaderFilename(filename)
 
-	c.Header("Content-Disposition", fmt.Sprintf("inline; filename=%s", filename))
+	c.Header("Content-Disposition", fmt.Sprintf("inline; filename=\"%s\"", filename))
 	c.Data(http.StatusOK, "text/html; charset=utf-8", htmlBytes)
+}
+
+func sanitizeHeaderFilename(name string) string {
+	r := strings.NewReplacer("\r", "", "\n", "", "\"", "", ";", "", "/", "_", "\\", "_")
+	cleaned := strings.TrimSpace(r.Replace(name))
+	if cleaned == "" {
+		return "document.html"
+	}
+	return cleaned
 }
 
 // ============================================================
@@ -608,7 +632,7 @@ func (h *FinancesHandler) GetMyFacturacio(c *gin.Context) {
 	userID := c.GetString("user_id")
 	client, err := h.Store.GetFinClientByUsuariID(c.Request.Context(), userID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error intern processant la sol·licitud de finances", err)
 		return
 	}
 	if client == nil {
@@ -657,7 +681,7 @@ func (h *FinancesHandler) ListFacturesMe(c *gin.Context) {
 	userID := c.GetString("user_id")
 	list, err := h.Store.ListFinFacturesByUsuari(c.Request.Context(), userID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error intern processant la sol·licitud de finances", err)
 		return
 	}
 	c.JSON(http.StatusOK, list)
@@ -674,7 +698,7 @@ func (h *FinancesHandler) ListCompres(c *gin.Context) {
 
 	list, err := h.Store.ListFinCompres(c.Request.Context(), estatPag, unitatID, entrenadorID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error intern processant la sol·licitud de finances", err)
 		return
 	}
 	c.JSON(http.StatusOK, list)
@@ -688,7 +712,7 @@ func (h *FinancesHandler) CreateCompra(c *gin.Context) {
 	}
 	cp, err := h.Store.CreateFinCompra(c.Request.Context(), req)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error intern processant la sol·licitud de finances", err)
 		return
 	}
 	c.JSON(http.StatusCreated, cp)
@@ -703,7 +727,7 @@ func (h *FinancesHandler) UpdateCompra(c *gin.Context) {
 	}
 	cp, err := h.Store.UpdateFinCompra(c.Request.Context(), id, req)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error intern processant la sol·licitud de finances", err)
 		return
 	}
 	c.JSON(http.StatusOK, cp)
@@ -712,7 +736,7 @@ func (h *FinancesHandler) UpdateCompra(c *gin.Context) {
 func (h *FinancesHandler) DeleteCompra(c *gin.Context) {
 	id := c.Param("id")
 	if err := h.Store.DeleteFinCompra(c.Request.Context(), id); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error intern processant la sol·licitud de finances", err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"message": "compra eliminada"})
@@ -741,7 +765,7 @@ func (h *FinancesHandler) UploadDocument(c *gin.Context) {
 
 	url, err := h.Uploader.UploadFile(c.Request.Context(), file, "finances")
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "error pujant fitxer: " + err.Error()})
+		respondUploadError(c, "error pujant fitxer", err)
 		return
 	}
 
@@ -755,7 +779,7 @@ func (h *FinancesHandler) ListDespeses(c *gin.Context) {
 
 	list, err := h.Store.ListFinDespeses(c.Request.Context(), estatPag, unitatID, entrenadorID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error intern processant la sol·licitud de finances", err)
 		return
 	}
 	c.JSON(http.StatusOK, list)
@@ -769,7 +793,7 @@ func (h *FinancesHandler) CreateDespesa(c *gin.Context) {
 	}
 	dp, err := h.Store.CreateFinDespesa(c.Request.Context(), req)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error intern processant la sol·licitud de finances", err)
 		return
 	}
 	c.JSON(http.StatusCreated, dp)
@@ -784,7 +808,7 @@ func (h *FinancesHandler) UpdateDespesa(c *gin.Context) {
 	}
 	dp, err := h.Store.UpdateFinDespesa(c.Request.Context(), id, req)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error intern processant la sol·licitud de finances", err)
 		return
 	}
 	c.JSON(http.StatusOK, dp)
@@ -793,7 +817,7 @@ func (h *FinancesHandler) UpdateDespesa(c *gin.Context) {
 func (h *FinancesHandler) DeleteDespesa(c *gin.Context) {
 	id := c.Param("id")
 	if err := h.Store.DeleteFinDespesa(c.Request.Context(), id); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error intern processant la sol·licitud de finances", err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"message": "despesa eliminada"})
@@ -816,7 +840,7 @@ func (h *FinancesHandler) ConciliarDespesa(c *gin.Context) {
 func (h *FinancesHandler) ListRecurrentsSortida(c *gin.Context) {
 	list, err := h.Store.ListFinRecurrentsSortida(c.Request.Context())
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error intern processant la sol·licitud de finances", err)
 		return
 	}
 	c.JSON(http.StatusOK, list)
@@ -830,7 +854,7 @@ func (h *FinancesHandler) CreateRecurrentSortida(c *gin.Context) {
 	}
 	rc, err := h.Store.CreateFinRecurrentSortida(c.Request.Context(), req)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error intern processant la sol·licitud de finances", err)
 		return
 	}
 	c.JSON(http.StatusCreated, rc)
@@ -839,7 +863,7 @@ func (h *FinancesHandler) CreateRecurrentSortida(c *gin.Context) {
 func (h *FinancesHandler) DeleteRecurrentSortida(c *gin.Context) {
 	id := c.Param("id")
 	if err := h.Store.DeleteFinRecurrentSortida(c.Request.Context(), id); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error intern processant la sol·licitud de finances", err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"message": "recurrent eliminat"})
@@ -863,7 +887,7 @@ func (h *FinancesHandler) GetInformeResultats(c *gin.Context) {
 
 	report, err := h.Store.GetFinInformeResultats(c.Request.Context(), dataInici, dataFi, mode)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error intern processant la sol·licitud de finances", err)
 		return
 	}
 	c.JSON(http.StatusOK, report)
@@ -883,7 +907,7 @@ func (h *FinancesHandler) ExportInformeCSV(c *gin.Context) {
 
 	report, err := h.Store.GetFinInformeResultats(c.Request.Context(), dataInici, dataFi, mode)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error intern processant la sol·licitud de finances", err)
 		return
 	}
 
@@ -929,17 +953,44 @@ func (h *FinancesHandler) GetCashflowForecast(c *gin.Context) {
 
 	fc, err := h.Store.GetFinCashflowForecast(c.Request.Context(), horitzo, inclouEndarrerits)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error intern processant la sol·licitud de finances", err)
 		return
 	}
 	c.JSON(http.StatusOK, fc)
 }
 
+func (h *FinancesHandler) canManageAthleteBilling(c *gin.Context, targetUsuariID string) bool {
+	rol := c.GetString("rol")
+	if rol == "admin" {
+		return true
+	}
+	if rol != "entrenador" {
+		return false
+	}
+	callerID := c.GetString("user_id")
+	if u, err := h.Store.GetUsuariByID(c.Request.Context(), callerID); err == nil && u != nil && u.Actiu && u.EsAdministracio {
+		return true
+	}
+	coach, errC := h.Store.GetEntrenadorByUsuariID(c.Request.Context(), callerID)
+	if errC != nil || coach == nil {
+		return false
+	}
+	targetAtleta, errA := h.Store.GetAtletaByUsuariID(c.Request.Context(), targetUsuariID)
+	if errA != nil || targetAtleta == nil {
+		return false
+	}
+	return targetAtleta.EntrenadorID == coach.ID
+}
+
 func (h *FinancesHandler) GetAtletaEconomica(c *gin.Context) {
 	usuariID := c.Param("id")
+	if !h.canManageAthleteBilling(c, usuariID) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "no tens permís per consultar la fitxa econòmica d'aquest atleta"})
+		return
+	}
 	res, err := h.Store.GetAtletaEconomica(c.Request.Context(), usuariID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error intern processant la sol·licitud de finances", err)
 		return
 	}
 	c.JSON(http.StatusOK, res)
@@ -947,6 +998,10 @@ func (h *FinancesHandler) GetAtletaEconomica(c *gin.Context) {
 
 func (h *FinancesHandler) UpdateAtletaEconomica(c *gin.Context) {
 	usuariID := c.Param("id")
+	if !h.canManageAthleteBilling(c, usuariID) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "no tens permís per editar la fitxa econòmica d'aquest atleta"})
+		return
+	}
 	var req models.AtletaEconomicaRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
@@ -954,7 +1009,7 @@ func (h *FinancesHandler) UpdateAtletaEconomica(c *gin.Context) {
 	}
 	res, err := h.Store.UpdateAtletaEconomica(c.Request.Context(), usuariID, req)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error intern processant la sol·licitud de finances", err)
 		return
 	}
 	c.JSON(http.StatusOK, res)
@@ -962,8 +1017,11 @@ func (h *FinancesHandler) UpdateAtletaEconomica(c *gin.Context) {
 
 func (h *FinancesHandler) UpdateAtletaPausaFacturacio(c *gin.Context) {
 	usuariID := c.Param("id")
-	coachID, _ := c.Get("userID")
-	coachIDStr, _ := coachID.(string)
+	if !h.canManageAthleteBilling(c, usuariID) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "no tens permís per modificar la pausa de facturació d'aquest atleta"})
+		return
+	}
+	coachIDStr := c.GetString("user_id")
 
 	var req struct {
 		Pausat bool `json:"pausat"`
@@ -974,7 +1032,7 @@ func (h *FinancesHandler) UpdateAtletaPausaFacturacio(c *gin.Context) {
 	}
 
 	if err := h.Store.UpdateAtletaPausaFacturacio(c.Request.Context(), usuariID, req.Pausat, coachIDStr); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error intern processant la sol·licitud de finances", err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"message": "estat de pausa actualitzat", "pausat": req.Pausat})
@@ -984,7 +1042,7 @@ func (h *FinancesHandler) GetGraellaMes(c *gin.Context) {
 	mes := c.Query("mes")
 	res, err := h.Store.GetGraellaMes(c.Request.Context(), mes)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error intern processant la sol·licitud de finances", err)
 		return
 	}
 	c.JSON(http.StatusOK, res)
@@ -998,7 +1056,7 @@ func (h *FinancesHandler) EmetreGraella(c *gin.Context) {
 	}
 	res, err := h.Store.EmetreGraella(c.Request.Context(), req)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error intern processant la sol·licitud de finances", err)
 		return
 	}
 	c.JSON(http.StatusOK, res)
@@ -1011,7 +1069,7 @@ func (h *FinancesHandler) GenerarDespesesRecurrentsMes(c *gin.Context) {
 	_ = c.ShouldBindJSON(&req)
 	count, err := h.Store.GenerarDespesesRecurrentsMes(c.Request.Context(), req.Mes)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error intern processant la sol·licitud de finances", err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"despeses_creades": count})
@@ -1047,7 +1105,7 @@ func (h *FinancesHandler) ListFacturaCobraments(c *gin.Context) {
 	id := c.Param("id")
 	list, err := h.Store.ListFinFacturaCobraments(c.Request.Context(), id)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error intern processant la sol·licitud de finances", err)
 		return
 	}
 	c.JSON(http.StatusOK, list)
@@ -1087,7 +1145,7 @@ func (h *FinancesHandler) DeleteFacturaCobrament(c *gin.Context) {
 func (h *FinancesHandler) ListEntrenadorComissions(c *gin.Context) {
 	list, err := h.Store.ListFinEntrenadorComissions(c.Request.Context())
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error intern processant la sol·licitud de finances", err)
 		return
 	}
 	c.JSON(http.StatusOK, list)
@@ -1139,7 +1197,7 @@ func (h *FinancesHandler) GetLiquidacioEntrenadors(c *gin.Context) {
 	modeCalcul := c.Query("mode_calcul")
 	res, err := h.Store.GetFinLiquidacioEntrenadors(c.Request.Context(), mes, modeCalcul)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error intern processant la sol·licitud de finances", err)
 		return
 	}
 	c.JSON(http.StatusOK, res)
@@ -1149,7 +1207,7 @@ func (h *FinancesHandler) ListLiquidacionsTancades(c *gin.Context) {
 	mes := c.Query("mes")
 	res, err := h.Store.ListFinLiquidacionsTancades(c.Request.Context(), mes)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error intern processant la sol·licitud de finances", err)
 		return
 	}
 	c.JSON(http.StatusOK, res)
@@ -1227,7 +1285,7 @@ func (h *FinancesHandler) ExportLiquidacioEntrenadorsCSV(c *gin.Context) {
 	}
 	res, err := h.Store.GetFinLiquidacioEntrenadors(c.Request.Context(), mes, modeCalcul)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error intern processant la sol·licitud de finances", err)
 		return
 	}
 
@@ -1297,7 +1355,7 @@ func (h *FinancesHandler) ExecutarAvisosCobrament(c *gin.Context) {
 	}
 	sent, err := jobs.ExecuteBillingReminderAction(c.Request.Context(), h.Store, h.Mail, req.Mode, time.Now())
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error intern processant la sol·licitud de finances", err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"enviats": sent, "mode": req.Mode})
@@ -1486,7 +1544,7 @@ func (h *FinancesHandler) ListMovimentsBancaris(c *gin.Context) {
 	tipus := c.Query("tipus")
 	res, err := h.Store.ListFinMovimentsBancaris(c.Request.Context(), estat, tipus)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error intern processant la sol·licitud de finances", err)
 		return
 	}
 	c.JSON(http.StatusOK, res)
@@ -1512,7 +1570,8 @@ func (h *FinancesHandler) ConciliarMovimentBancari(c *gin.Context) {
 	}
 
 	if creds != nil && h.Mail != nil {
-		go func(cr store.CreatedAthleteCredentials, sendCreds bool) {
+		cr, sendCreds := *creds, req.EnviarEmailBenvinguda
+		h.runAsync("finances.new_athlete_notify", func() {
 			if sendCreds {
 				_ = h.Mail.SendPasswordResetNotification(cr.Email, cr.Nom, cr.PlainPass, "ca")
 			}
@@ -1521,7 +1580,7 @@ func (h *FinancesHandler) ConciliarMovimentBancari(c *gin.Context) {
 					_ = h.Mail.SendNewAthleteNotification(coachUser.Email, coachUser.Nom, cr.Nom, coachUser.Idioma)
 				}
 			}
-		}(*creds, req.EnviarEmailBenvinguda)
+		})
 	}
 
 	c.JSON(http.StatusOK, mov)
@@ -1574,7 +1633,7 @@ func (h *FinancesHandler) DesferConciliacioMovimentBancari(c *gin.Context) {
 func (h *FinancesHandler) ListConciliacioAlies(c *gin.Context) {
 	list, err := h.Store.ListFinConciliacioAlies(c.Request.Context())
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error intern processant la sol·licitud de finances", err)
 		return
 	}
 	c.JSON(http.StatusOK, list)
@@ -1583,7 +1642,7 @@ func (h *FinancesHandler) ListConciliacioAlies(c *gin.Context) {
 func (h *FinancesHandler) DeleteConciliacioAlies(c *gin.Context) {
 	id := c.Param("id")
 	if err := h.Store.DeleteFinConciliacioAlies(c.Request.Context(), id); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error intern processant la sol·licitud de finances", err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"message": "àlies eliminat"})

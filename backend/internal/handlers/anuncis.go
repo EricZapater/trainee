@@ -110,7 +110,7 @@ func (h *Handler) CreateAnunci(c *gin.Context) {
 	_ = h.Store.AddSystemLog(c.Request.Context(), "anunci_created", "INFO", fmt.Sprintf("Creat nou anunci '%s' per l'usuari %s", anunci.Titol, userID), &detallsLog)
 
 	// Send email notification to all active coaches and admins in background
-	go func() {
+	h.runAsync("anuncis.new_notify", func() {
 		ctx := context.Background()
 		users, err := h.Store.ListAllUsuaris(ctx)
 		if err != nil {
@@ -140,7 +140,7 @@ func (h *Handler) CreateAnunci(c *gin.Context) {
 				)
 			}
 		}
-	}()
+	})
 
 	c.JSON(http.StatusCreated, anunci)
 }
@@ -236,7 +236,7 @@ func (h *Handler) UpdateAnunciEstat(c *gin.Context) {
 
 	// If approved, send notification email to all active users
 	if req.Estat == "aprovat" {
-		go func() {
+		h.runAsync("anuncis.approved_notify", func() {
 			ctx := context.Background()
 			anunci, err := h.Store.GetAnunciByID(ctx, id)
 			if err != nil || anunci == nil {
@@ -266,7 +266,7 @@ func (h *Handler) UpdateAnunciEstat(c *gin.Context) {
 					)
 				}
 			}
-		}()
+		})
 	}
 
 	c.JSON(http.StatusOK, gin.H{"message": "Estat updated successfully"})
@@ -304,7 +304,7 @@ func (h *Handler) UploadAnunciImage(c *gin.Context) {
 
 		url, err := h.Uploader.UploadFile(c.Request.Context(), file, "anuncis")
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("Failed to upload file %s: %v", file.Filename, err)})
+			respondUploadError(c, "error pujant el fitxer", err)
 			return
 		}
 

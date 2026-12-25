@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react'
 import { Link } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import {
   GraduationCap,
   Search,
@@ -25,8 +26,10 @@ import {
 } from '../api/academia'
 import { useAuth } from '../context/AuthContext'
 import { InlineMarkdown } from '../components/MarkdownContent'
+import { getApiErrorMessage } from '../utils/errors'
 
 export const AcademiaCatalogPage: React.FC = () => {
+  const { t } = useTranslation()
   const { hasAcademiaEditAccess } = useAuth()
 
   const [categories, setCategories] = useState<AcademiaCategoria[]>([])
@@ -52,14 +55,14 @@ export const AcademiaCatalogPage: React.FC = () => {
         ])
         setCategories(cats || [])
         setLlicons(items || [])
-      } catch (err: any) {
-        setErrorMsg(err.response?.data?.error || "Error carregant el catàleg de l'Acadèmia TrainEE.")
+      } catch (err: unknown) {
+        setErrorMsg(getApiErrorMessage(err, t('academiaCatalog.loadError')))
       } finally {
         setLoading(false)
       }
     }
     void load()
-  }, [hasAcademiaEditAccess])
+  }, [hasAcademiaEditAccess, t])
 
   // Tags disponibles amb comptador
   const availableTags = useMemo(() => {
@@ -78,8 +81,8 @@ export const AcademiaCatalogPage: React.FC = () => {
 
   const toggleTag = (label: string) => {
     setSelectedTags(prev => {
-      const exists = prev.some(t => t.toLowerCase() === label.toLowerCase())
-      if (exists) return prev.filter(t => t.toLowerCase() !== label.toLowerCase())
+      const exists = prev.some(tagItem => tagItem.toLowerCase() === label.toLowerCase())
+      if (exists) return prev.filter(tagItem => tagItem.toLowerCase() !== label.toLowerCase())
       return [...prev, label]
     })
   }
@@ -98,7 +101,7 @@ export const AcademiaCatalogPage: React.FC = () => {
         if (isLessonCompleted(l)) return false
       }
       if (selectedTags.length > 0) {
-        const lTagsLow = (l.tags || []).map(t => t.toLowerCase())
+        const lTagsLow = (l.tags || []).map(tag => tag.toLowerCase())
         const allMatch = selectedTags.every(sel => lTagsLow.includes(sel.toLowerCase()))
         if (!allMatch) return false
       }
@@ -123,7 +126,7 @@ export const AcademiaCatalogPage: React.FC = () => {
       const catId = l.categoria_id || '__none__'
       const catMeta = l.categoria_id ? catOrderMap.get(l.categoria_id) : undefined
       const key = catId
-      const nom = l.categoria_nom || catMeta?.nom || 'Sense categoria'
+      const nom = l.categoria_nom || catMeta?.nom || t('academiaCatalog.noCategory')
       const ordre = catId === '__none__' ? 999999 : catMeta?.ordre ?? 500000
       let g = groups.get(key)
       if (!g) {
@@ -140,7 +143,7 @@ export const AcademiaCatalogPage: React.FC = () => {
       g.items.sort((a, b) => (a.ordre || 0) - (b.ordre || 0) || a.created_at.localeCompare(b.created_at))
     })
     return result
-  }, [filteredLlicons, categories])
+  }, [filteredLlicons, categories, t])
 
   const handleCopyMagicLink = (e: React.MouseEvent, l: AcademiaLlico) => {
     e.preventDefault()
@@ -165,13 +168,13 @@ export const AcademiaCatalogPage: React.FC = () => {
         <div className="space-y-1.5">
           <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-brand-50 text-brand-700 border border-brand-200 text-[11px] font-black uppercase tracking-wider">
             <GraduationCap className="w-3.5 h-3.5" />
-            <span>Acadèmia TrainEE</span>
+            <span>{t('academiaCatalog.badge')}</span>
           </div>
           <h1 className="text-xl sm:text-2xl font-black text-text-primary tracking-tight">
-            Biblioteca Formativa i Píndoles Tècniques
+            {t('academiaCatalog.title')}
           </h1>
           <p className="text-xs sm:text-sm text-text-secondary max-w-2xl">
-            Vídeos tècnics, guies de nutrició, protocols de força i preparació de competicions ordenats pas a pas.
+            {t('academiaCatalog.subtitle')}
           </p>
         </div>
 
@@ -180,7 +183,7 @@ export const AcademiaCatalogPage: React.FC = () => {
             <div className="px-3.5 py-2 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-extrabold flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 text-emerald-600" />
               <span>
-                {stats.completed} / {stats.total} completades
+                {t('academiaCatalog.completedProgress', { completed: stats.completed, total: stats.total })}
               </span>
             </div>
           )}
@@ -192,14 +195,14 @@ export const AcademiaCatalogPage: React.FC = () => {
                 className="px-3.5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-sm transition-colors"
               >
                 <Settings2 className="w-4 h-4" />
-                <span>Backoffice & Analítica</span>
+                <span>{t('academiaCatalog.backofficeBtn')}</span>
               </Link>
               <Link
                 to="/academia/gestio?new=1"
                 className="btn-primary px-3.5 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 shadow-sm"
               >
                 <Plus className="w-4 h-4" />
-                <span>Nova Lliçó</span>
+                <span>{t('academiaCatalog.newLessonBtn')}</span>
               </Link>
             </>
           )}
@@ -216,7 +219,7 @@ export const AcademiaCatalogPage: React.FC = () => {
               type="text"
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
-              placeholder="Cerca lliçons per títol, contingut, categoria o tag..."
+              placeholder={t('academiaCatalog.searchPlaceholder')}
               className="w-full bg-bg-surface border border-border rounded-xl pl-10 pr-4 py-2.5 text-xs sm:text-sm text-text-primary placeholder-text-muted focus:outline-none focus:border-brand-500"
             />
           </div>
@@ -229,7 +232,7 @@ export const AcademiaCatalogPage: React.FC = () => {
               onChange={e => setSelectedCategoryId(e.target.value)}
               className="w-full bg-bg-surface border border-border rounded-xl pl-10 pr-3 py-2.5 text-xs sm:text-sm font-bold text-text-primary focus:outline-none focus:border-brand-500"
             >
-              <option value="ALL">Totes les categories</option>
+              <option value="ALL">{t('academiaCatalog.allCategories')}</option>
               {categories.map(c => (
                 <option key={c.id} value={c.id}>
                   {c.nom} ({c.num_llicons})
@@ -247,7 +250,7 @@ export const AcademiaCatalogPage: React.FC = () => {
                 statusFilter === 'ALL' ? 'bg-brand-500 text-white shadow-xs' : 'text-text-secondary hover:bg-bg-hover'
               }`}
             >
-              Totes
+              {t('academiaCatalog.filterAll')}
             </button>
             <button
               type="button"
@@ -258,7 +261,7 @@ export const AcademiaCatalogPage: React.FC = () => {
                   : 'text-text-secondary hover:bg-bg-hover'
               }`}
             >
-              Pendents
+              {t('academiaCatalog.filterPending')}
             </button>
             {hasAcademiaEditAccess && (
               <button
@@ -270,7 +273,7 @@ export const AcademiaCatalogPage: React.FC = () => {
                     : 'text-text-secondary hover:bg-bg-hover'
                 }`}
               >
-                Esborranys
+                {t('academiaCatalog.filterDrafts')}
               </button>
             )}
           </div>
@@ -280,22 +283,22 @@ export const AcademiaCatalogPage: React.FC = () => {
         {availableTags.length > 0 && (
           <div className="flex items-center gap-1.5 flex-wrap pt-1 border-t border-border">
             <span className="text-[11px] font-bold text-text-muted flex items-center gap-1 mr-1">
-              <Tag className="w-3 h-3" /> Tags:
+              <Tag className="w-3 h-3" /> {t('academiaCatalog.tagsLabel')}
             </span>
-            {availableTags.map(t => {
-              const active = selectedTags.some(s => s.toLowerCase() === t.label.toLowerCase())
+            {availableTags.map(tagItem => {
+              const active = selectedTags.some(s => s.toLowerCase() === tagItem.label.toLowerCase())
               return (
                 <button
-                  key={t.label}
+                  key={tagItem.label}
                   type="button"
-                  onClick={() => toggleTag(t.label)}
+                  onClick={() => toggleTag(tagItem.label)}
                   className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition ${
                     active
                       ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
                       : 'bg-bg-surface text-text-secondary border-border hover:border-indigo-300 hover:text-indigo-700'
                   }`}
                 >
-                  {t.label} <span className="opacity-70">({t.count})</span>
+                  {tagItem.label} <span className="opacity-70">({tagItem.count})</span>
                 </button>
               )
             })}
@@ -305,7 +308,7 @@ export const AcademiaCatalogPage: React.FC = () => {
                 onClick={() => setSelectedTags([])}
                 className="text-[11px] font-bold text-rose-600 hover:underline ml-1"
               >
-                Netejar tags
+                {t('academiaCatalog.clearTags')}
               </button>
             )}
           </div>
@@ -316,16 +319,16 @@ export const AcademiaCatalogPage: React.FC = () => {
       {loading ? (
         <div className="glass-card p-12 flex flex-col items-center justify-center text-text-muted gap-3">
           <Loader2 className="w-8 h-8 animate-spin text-brand-500" />
-          <p className="text-xs sm:text-sm font-semibold">Carregant lliçons de l’Acadèmia...</p>
+          <p className="text-xs sm:text-sm font-semibold">{t('academiaCatalog.loading')}</p>
         </div>
       ) : errorMsg ? (
         <div className="glass-card p-6 border-rose-200 bg-rose-50 text-rose-700 text-sm font-bold">{errorMsg}</div>
       ) : filteredLlicons.length === 0 ? (
         <div className="glass-card p-12 text-center space-y-3">
           <GraduationCap className="w-10 h-10 text-text-muted mx-auto" />
-          <p className="text-base font-extrabold text-text-primary">Cap lliçó disponible amb aquests filtres</p>
+          <p className="text-base font-extrabold text-text-primary">{t('academiaCatalog.emptyTitle')}</p>
           <p className="text-xs text-text-muted">
-            Prova de canviar la categoria o netejar els filtres de cerca.
+            {t('academiaCatalog.emptyDesc')}
           </p>
         </div>
       ) : (
@@ -341,11 +344,11 @@ export const AcademiaCatalogPage: React.FC = () => {
                       {group.nom}
                     </h2>
                     <span className="px-2.5 py-0.5 rounded-full bg-bg-surface border border-border text-[11px] font-bold text-text-secondary">
-                      {group.items.length} {group.items.length === 1 ? 'lliçó' : 'lliçons'}
+                      {t('academiaCatalog.lessonsCount', { count: group.items.length })}
                     </span>
                   </div>
                   <span className="text-xs font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full">
-                    {catCompleted} / {group.items.length} completades
+                    {t('academiaCatalog.completedProgress', { completed: catCompleted, total: group.items.length })}
                   </span>
                 </div>
 
@@ -389,19 +392,21 @@ export const AcademiaCatalogPage: React.FC = () => {
 
                             {!l.publicada ? (
                               <span className="px-2.5 py-0.5 rounded-full bg-amber-400 text-amber-950 text-[11px] font-black shadow-xs">
-                                Esborrany
+                                {t('academiaCatalog.statusDraft')}
                               </span>
                             ) : isCompleted ? (
                               <span className="px-2.5 py-0.5 rounded-full bg-emerald-500 text-white text-[11px] font-extrabold flex items-center gap-1 shadow-xs">
-                                <CheckCircle2 className="w-3 h-3" /> Completada
+                                <CheckCircle2 className="w-3 h-3" /> {t('academiaCatalog.statusCompleted')}
                               </span>
                             ) : isInProgress ? (
                               <span className="px-2.5 py-0.5 rounded-full bg-sky-500 text-white text-[11px] font-extrabold shadow-xs">
-                                {l.videos_count > 0 ? `En curs ${l.meu_percentatge}%` : 'Vista (pendent)'}
+                                {l.videos_count > 0
+                                  ? t('academiaCatalog.statusInProgress', { pct: l.meu_percentatge })
+                                  : t('academiaCatalog.statusViewedPending')}
                               </span>
                             ) : (
                               <span className="px-2.5 py-0.5 rounded-full bg-brand-500 text-white text-[11px] font-extrabold flex items-center gap-1 shadow-xs">
-                                <Sparkles className="w-3 h-3" /> Nova
+                                <Sparkles className="w-3 h-3" /> {t('academiaCatalog.statusNew')}
                               </span>
                             )}
                           </div>
@@ -449,18 +454,17 @@ export const AcademiaCatalogPage: React.FC = () => {
                             <div className="flex items-center gap-3">
                               {l.videos_count > 0 && (
                                 <span className="inline-flex items-center gap-1 text-brand-700">
-                                  <Video className="w-3.5 h-3.5" /> {l.videos_count}{' '}
-                                  {l.videos_count === 1 ? 'vídeo' : 'vídeos'}
+                                  <Video className="w-3.5 h-3.5" /> {t('academiaCatalog.videosCount', { count: l.videos_count })}
                                 </span>
                               )}
                               {l.documents && l.documents.length > 0 && (
                                 <span className="inline-flex items-center gap-1 text-indigo-700">
-                                  <FileText className="w-3.5 h-3.5" /> {l.documents.length} PDF
+                                  <FileText className="w-3.5 h-3.5" /> {t('academiaCatalog.pdfCount', { count: l.documents.length })}
                                 </span>
                               )}
                               {l.es_publica && (
-                                <span className="inline-flex items-center gap-1 text-emerald-700" title="Lliçó oberta amb Magic Link">
-                                  <Globe className="w-3.5 h-3.5" /> Pública
+                                <span className="inline-flex items-center gap-1 text-emerald-700" title={t('academiaCatalog.publicTooltip')}>
+                                  <Globe className="w-3.5 h-3.5" /> {t('academiaCatalog.publicBadge')}
                                 </span>
                               )}
                             </div>
@@ -470,15 +474,15 @@ export const AcademiaCatalogPage: React.FC = () => {
                                 <button
                                   type="button"
                                   onClick={e => handleCopyMagicLink(e, l)}
-                                  title="Copiar Magic Link públic"
+                                  title={t('academiaCatalog.copyMagicTitle')}
                                   className="px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 inline-flex items-center gap-1 transition"
                                 >
                                   {copiedTokenId === l.id ? <Check className="w-3 h-3" /> : <Link2 className="w-3 h-3" />}
-                                  <span>{copiedTokenId === l.id ? 'Copiat' : 'Link'}</span>
+                                  <span>{copiedTokenId === l.id ? t('academiaCatalog.copied') : t('academiaCatalog.linkShort')}</span>
                                 </button>
                               )}
                               <span className="inline-flex items-center gap-1 text-brand-600 group-hover:translate-x-0.5 transition-transform">
-                                <Play className="w-3.5 h-3.5" /> Obrir
+                                <Play className="w-3.5 h-3.5" /> {t('academiaCatalog.openBtn')}
                               </span>
                             </div>
                           </div>

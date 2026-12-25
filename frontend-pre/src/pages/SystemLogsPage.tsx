@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useMemo } from 'react'
+import React, { useState, useEffect, useMemo, useCallback } from 'react'
+import { useTranslation } from 'react-i18next'
 import { 
   Terminal, 
   Search, 
@@ -13,12 +14,13 @@ import {
 import { getSystemLogs, type SystemLog } from '../api/logs'
 
 export const SystemLogsPage: React.FC = () => {
+  const { t, i18n } = useTranslation()
   const [logs, setLogs] = useState<SystemLog[]>([])
   const [loading, setLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState('')
   const [levelFilter, setLevelFilter] = useState('all')
 
-  const loadLogs = async () => {
+  const loadLogs = useCallback(async () => {
     setLoading(true)
     try {
       const data = await getSystemLogs(200, 0)
@@ -28,11 +30,17 @@ export const SystemLogsPage: React.FC = () => {
     } finally {
       setLoading(false)
     }
-  }
+  }, [])
 
   useEffect(() => {
-    loadLogs()
-  }, [])
+    let cancelled = false
+    void Promise.resolve().then(() => {
+      if (!cancelled) return loadLogs()
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [loadLogs])
 
   const filteredLogs = useMemo(() => {
     return logs.filter(l => {
@@ -84,9 +92,9 @@ export const SystemLogsPage: React.FC = () => {
             <Terminal className="w-5 h-5" />
           </div>
           <div>
-            <h1 className="text-xl sm:text-2xl font-black text-text-primary tracking-tight">Registre d'Auditoria del Sistema</h1>
+            <h1 className="text-xl sm:text-2xl font-black text-text-primary tracking-tight">{t('systemLogs.title')}</h1>
             <p className="text-xs sm:text-sm text-text-muted mt-0.5">
-              Logs d'accions clau, generació de tasques cron, accessos i esdeveniments tècnics.
+              {t('systemLogs.subtitle')}
             </p>
           </div>
         </div>
@@ -97,7 +105,7 @@ export const SystemLogsPage: React.FC = () => {
           className="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-bg-surface hover:bg-bg-hover text-text-primary border border-border shadow-sm flex items-center justify-center gap-2 transition-all shrink-0"
         >
           <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-          Recarregar Logs
+          {t('systemLogs.reload')}
         </button>
       </div>
 
@@ -107,7 +115,7 @@ export const SystemLogsPage: React.FC = () => {
           <Search className="w-4 h-4 text-text-muted absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
-            placeholder="Cercar per acció, missatge o detalls..."
+            placeholder={t('systemLogs.searchPlaceholder')}
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
             className="w-full pl-9 pr-8 py-2 bg-bg-surface border border-border rounded-xl text-xs sm:text-sm focus:outline-none"
@@ -123,13 +131,13 @@ export const SystemLogsPage: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2 self-start sm:self-auto">
-          <span className="font-bold text-text-muted">Nivell:</span>
+          <span className="font-bold text-text-muted">{t('systemLogs.levelLabel')}</span>
           <select
             value={levelFilter}
             onChange={e => setLevelFilter(e.target.value)}
             className="px-2.5 py-1.5 bg-bg-surface border border-border rounded-lg text-xs font-semibold focus:outline-none"
           >
-            <option value="all">Tots els nivells</option>
+            <option value="all">{t('systemLogs.allLevels')}</option>
             <option value="info">INFO</option>
             <option value="warn">WARN</option>
             <option value="error">ERROR</option>
@@ -141,14 +149,14 @@ export const SystemLogsPage: React.FC = () => {
       {loading ? (
         <div className="glass-card p-12 text-center text-text-muted">
           <Loader2 className="w-8 h-8 animate-spin mx-auto text-brand-500 mb-3" />
-          <p className="text-sm font-semibold">Carregant registre de logs...</p>
+          <p className="text-sm font-semibold">{t('systemLogs.loading')}</p>
         </div>
       ) : filteredLogs.length === 0 ? (
         <div className="glass-card p-12 text-center text-text-muted">
           <Terminal className="w-12 h-12 mx-auto text-text-muted/40 mb-3" />
-          <h3 className="text-base font-bold text-text-primary">Cap registre trobat</h3>
+          <h3 className="text-base font-bold text-text-primary">{t('systemLogs.emptyTitle')}</h3>
           <p className="text-xs text-text-muted mt-1">
-            {searchQuery ? 'No hi ha logs que coincideixin amb la cerca.' : 'El sistema no té registres recents d\'auditoria.'}
+            {searchQuery ? t('systemLogs.emptySearch') : t('systemLogs.emptyDefault')}
           </p>
         </div>
       ) : (
@@ -165,7 +173,7 @@ export const SystemLogsPage: React.FC = () => {
 
                 <span className="text-[11px] text-text-muted flex items-center gap-1 font-medium">
                   <Clock className="w-3 h-3" />
-                  {new Date(log.created_at).toLocaleString('ca-ES')}
+                  {new Date(log.created_at).toLocaleString(i18n.language === 'en' ? 'en-GB' : i18n.language === 'es' ? 'es-ES' : 'ca-ES')}
                 </span>
               </div>
 

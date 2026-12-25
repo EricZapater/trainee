@@ -22,7 +22,7 @@ func (h *Handler) SubmitWellness(c *gin.Context) {
 	}
 
 	if err := h.Store.SubmitWellness(c.Request.Context(), atleta.ID, req); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "error guardant wellness: " + err.Error()})
+		respondInternalError(c, "error guardant wellness", err)
 		return
 	}
 
@@ -45,7 +45,7 @@ func (h *Handler) GetMyWellness(c *gin.Context) {
 
 	wellness, err := h.Store.GetWellnessByAtletaAndWeek(c.Request.Context(), atleta.ID, weekStart)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error carregant wellness", err)
 		return
 	}
 
@@ -68,7 +68,7 @@ func (h *Handler) GetEntrenadorWellnessOverview(c *gin.Context) {
 
 	overview, err := h.Store.GetEntrenadorWellnessOverview(c.Request.Context(), entrenador.ID, weekStart)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error carregant resum de wellness", err)
 		return
 	}
 

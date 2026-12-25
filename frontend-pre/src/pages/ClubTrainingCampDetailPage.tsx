@@ -1,5 +1,9 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { useParams, useSearchParams, Link } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
+import { useDialog } from '../context/DialogContext'
+import { safeExternalUrl } from '../utils/url'
+import { getApiErrorMessage } from '../utils/errors'
 import {
   Mountain,
   Calendar,
@@ -37,8 +41,11 @@ import { useAuth } from '../context/AuthContext'
 import { ClubGpxMapAndProfile } from '../components/ClubGpxMapAndProfile'
 import { ClubHoffmanAlbum } from '../components/ClubHoffmanAlbum'
 import { MarkdownBlock } from '../components/MarkdownContent'
+import { LanguageSwitcher } from '../components/LanguageSwitcher'
 
 export const ClubTrainingCampDetailPage: React.FC = () => {
+  const { t } = useTranslation()
+  const { confirm } = useDialog()
   const { id, token } = useParams<{ id?: string; token?: string }>()
   const [searchParams] = useSearchParams()
   const { isAuthenticated, isEntrenador, isAdmin } = useAuth()
@@ -81,7 +88,7 @@ export const ClubTrainingCampDetailPage: React.FC = () => {
         ? await getClubCamp(id)
         : null
       if (!data) {
-        setErrorMsg('Training camp no trobat.')
+        setErrorMsg(t('clubCampDetail.notFound'))
         return
       }
       setDetail(data)
@@ -98,15 +105,21 @@ export const ClubTrainingCampDetailPage: React.FC = () => {
       } else {
         setNivellId(prev => prev || data.camp.nivells?.[0]?.id || '')
       }
-    } catch (err: any) {
-      setErrorMsg(err.response?.data?.error || 'No s’ha pogut carregar aquest training camp.')
+    } catch (err: unknown) {
+      setErrorMsg(getApiErrorMessage(err, t('clubCampDetail.loadError')))
     } finally {
       setLoading(false)
     }
-  }, [id, token, isPublicRoute, effectiveManageToken])
+  }, [id, token, isPublicRoute, effectiveManageToken, t])
 
   useEffect(() => {
-    void loadCamp()
+    let cancelled = false
+    void Promise.resolve().then(() => {
+      if (!cancelled) return loadCamp()
+    })
+    return () => {
+      cancelled = true
+    }
   }, [loadCamp])
 
   const camp = detail?.camp
@@ -121,19 +134,19 @@ export const ClubTrainingCampDetailPage: React.FC = () => {
 
     if (!isAuthenticated || isPublicRoute) {
       if (!nom.trim()) {
-        setFormMsg({ type: 'err', text: 'Cal indicar el teu nom per fer la inscripció.' })
+        setFormMsg({ type: 'err', text: t('clubCampDetail.nameRequired') })
         return
       }
       if (!email.trim() || !email.includes('@')) {
-        setFormMsg({ type: 'err', text: 'Cal indicar un correu electrònic vàlid.' })
+        setFormMsg({ type: 'err', text: t('clubCampDetail.emailRequired') })
         return
       }
       if (!telefon.trim()) {
-        setFormMsg({ type: 'err', text: 'Cal indicar un telèfon de contacte.' })
+        setFormMsg({ type: 'err', text: t('clubCampDetail.phoneRequired') })
         return
       }
       if (!poblacio.trim()) {
-        setFormMsg({ type: 'err', text: 'Cal indicar la teva població d’origen.' })
+        setFormMsg({ type: 'err', text: t('clubCampDetail.townRequired') })
         return
       }
     }
@@ -141,7 +154,7 @@ export const ClubTrainingCampDetailPage: React.FC = () => {
     // Validar preguntes obligatòries del formulari del camp
     for (const q of questions) {
       if (q.obligatori && !(respostes[q.id] || '').trim()) {
-        setFormMsg({ type: 'err', text: `Cal respondre la pregunta obligatòria: "${q.pregunta}"` })
+        setFormMsg({ type: 'err', text: t('clubCampDetail.requiredQuestion', { question: q.pregunta }) })
         return
       }
     }
@@ -157,8 +170,8 @@ export const ClubTrainingCampDetailPage: React.FC = () => {
         setFormMsg({
           type: 'ok',
           text: detail?.meva_inscripcio
-            ? 'Inscripció i qüestionari mèdic actualitzats correctament!'
-            : 'Inscripció confirmada al Training Camp!'
+            ? t('clubCampDetail.updatedSuccess')
+            : t('clubCampDetail.joinedSuccess')
         })
       } else if (token || camp.public_token) {
         const pubToken = token || camp.public_token
@@ -178,14 +191,14 @@ export const ClubTrainingCampDetailPage: React.FC = () => {
         }
         setFormMsg({
           type: 'ok',
-          text: 'Inscripció enregistrada! Rebràs un correu de confirmació amb l’enllaç de gestió.'
+          text: t('clubCampDetail.publicJoinedSuccess')
         })
       }
       await loadCamp()
-    } catch (err: any) {
+    } catch (err: unknown) {
       setFormMsg({
         type: 'err',
-        text: err.response?.data?.error || 'Error enviant la inscripció.'
+        text: getApiErrorMessage(err, t('clubCampDetail.submitError'))
       })
     } finally {
       setSubmitting(false)
@@ -194,7 +207,7 @@ export const ClubTrainingCampDetailPage: React.FC = () => {
 
   const handleCancelar = async () => {
     if (!camp) return
-    if (!window.confirm('Segur que vols cancel·lar la teva inscripció al training camp?')) return
+    if (!(await confirm({ message: t('clubCampDetail.confirmCancel'), variant: 'danger' }))) return
     setSubmitting(true)
     setFormMsg(null)
     try {
@@ -203,10 +216,10 @@ export const ClubTrainingCampDetailPage: React.FC = () => {
       } else if ((token || camp.public_token) && effectiveManageToken) {
         await cancelarPublicClubCampExtern(token || camp.public_token, effectiveManageToken)
       }
-      setFormMsg({ type: 'ok', text: 'Inscripció cancel·lada correctament.' })
+      setFormMsg({ type: 'ok', text: t('clubCampDetail.cancelledSuccess') })
       await loadCamp()
-    } catch (err: any) {
-      setFormMsg({ type: 'err', text: err.response?.data?.error || 'Error cancel·lant la inscripció.' })
+    } catch (err: unknown) {
+      setFormMsg({ type: 'err', text: getApiErrorMessage(err, t('clubCampDetail.cancelError')) })
     } finally {
       setSubmitting(false)
     }
@@ -224,7 +237,7 @@ export const ClubTrainingCampDetailPage: React.FC = () => {
     return (
       <div className="min-h-[60vh] flex items-center justify-center gap-3 text-text-muted">
         <Loader2 className="w-7 h-7 animate-spin text-indigo-600" />
-        <span className="text-sm font-bold">Carregant Training Camp...</span>
+        <span className="text-sm font-bold">{t('clubCampDetail.loading')}</span>
       </div>
     )
   }
@@ -234,14 +247,14 @@ export const ClubTrainingCampDetailPage: React.FC = () => {
       <div className="max-w-3xl mx-auto p-6">
         <div className="glass-card p-8 text-center space-y-4">
           <Mountain className="w-12 h-12 text-rose-500 mx-auto" />
-          <h1 className="text-xl font-black text-text-primary">Training Camp no disponible</h1>
+          <h1 className="text-xl font-black text-text-primary">{t('clubCampDetail.unavailableTitle')}</h1>
           <p className="text-sm text-text-secondary">{errorMsg}</p>
           {isAuthenticated && (
             <Link
               to="/club/camps"
               className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold"
             >
-              <ArrowLeft className="w-4 h-4" /> Tornar als Training Camps
+              <ArrowLeft className="w-4 h-4" /> {t('clubCampDetail.backToCamps')}
             </Link>
           )}
         </div>
@@ -258,21 +271,22 @@ export const ClubTrainingCampDetailPage: React.FC = () => {
             to="/club/camps"
             className="inline-flex items-center gap-1.5 text-xs font-extrabold text-text-secondary hover:text-text-primary"
           >
-            <ArrowLeft className="w-4 h-4" /> Tots els Training Camps
+            <ArrowLeft className="w-4 h-4" /> {t('clubCampDetail.allCamps')}
           </Link>
         ) : (
           <div className="inline-flex items-center gap-2 text-xs font-black text-indigo-700 uppercase tracking-wider">
-            <Mountain className="w-4 h-4" /> Trainee Club · Inscripció Training Camp
+            <Mountain className="w-4 h-4" /> {t('clubCampDetail.publicKicker')}
           </div>
         )}
 
         <div className="flex flex-wrap items-center gap-2">
+          {!isAuthenticated && <LanguageSwitcher compact />}
           {isAuthenticated && (
             <Link
               to={`/club/cotxes?tipus=training_camp&eventId=${camp.id}`}
               className="px-3.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-xs font-extrabold inline-flex items-center gap-1.5 transition"
             >
-              <Car className="w-3.5 h-3.5" /> Compartir Cotxe ({camp.places_cotxe_lliures} places)
+              <Car className="w-3.5 h-3.5" /> {t('clubCampDetail.carpoolBtn', { count: camp.places_cotxe_lliures })}
             </Link>
           )}
           <button
@@ -281,7 +295,7 @@ export const ClubTrainingCampDetailPage: React.FC = () => {
             className="px-3.5 py-2 rounded-xl bg-bg-surface hover:bg-bg-hover border border-border text-text-primary text-xs font-extrabold inline-flex items-center gap-1.5 transition"
           >
             {copiedPublic ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Share2 className="w-3.5 h-3.5" />}
-            <span>{copiedPublic ? 'Enllaç copiat!' : 'Enllaç públic'}</span>
+            <span>{copiedPublic ? t('clubCampDetail.linkCopied') : t('clubCampDetail.publicLink')}</span>
           </button>
         </div>
       </div>
@@ -301,14 +315,14 @@ export const ClubTrainingCampDetailPage: React.FC = () => {
           <div className="relative z-10 w-full p-5 sm:p-8 text-white space-y-3">
             <div className="flex flex-wrap items-center gap-2">
               <span className="px-3 py-1 rounded-full bg-indigo-500 text-white text-[11px] font-black uppercase">
-                Training Camp ·{' '}
+                {t('clubCampDetail.heroStatusPrefix')}{' '}
                 {camp.estat === 'oberta'
-                  ? 'Obert'
+                  ? t('clubCampDetail.status.oberta')
                   : camp.estat === 'tancada'
-                  ? 'Tancat / Ple'
+                  ? t('clubCampDetail.status.tancada')
                   : camp.estat === 'realitzada'
-                  ? 'Realitzat'
-                  : 'Esborrany'}
+                  ? t('clubCampDetail.status.realitzada')
+                  : t('clubCampDetail.status.esborrany')}
               </span>
               {camp.esport && (
                 <span className="px-3 py-1 rounded-full bg-white/90 text-slate-900 text-[11px] font-black uppercase">
@@ -322,13 +336,13 @@ export const ClubTrainingCampDetailPage: React.FC = () => {
                 if (pvp <= 0) return null
                 return (
                   <span className="px-3 py-1 rounded-full bg-emerald-500 text-white text-[11px] font-black inline-flex items-center gap-1">
-                    <Euro className="w-3.5 h-3.5" /> {pvp.toFixed(2)} € (IVA inclòs)
+                    <Euro className="w-3.5 h-3.5" /> {t('clubCampDetail.vatIncluded', { price: pvp.toFixed(2) })}
                   </span>
                 )
               })()}
               {detail.meva_inscripcio && (
                 <span className="px-3 py-1 rounded-full bg-teal-400 text-slate-950 text-[11px] font-black inline-flex items-center gap-1">
-                  <CheckCircle2 className="w-3.5 h-3.5" /> Estàs inscrit/a
+                  <CheckCircle2 className="w-3.5 h-3.5" /> {t('clubCampDetail.joinedBadge')}
                 </span>
               )}
             </div>
@@ -344,22 +358,26 @@ export const ClubTrainingCampDetailPage: React.FC = () => {
                 <span className="inline-flex items-center gap-1.5">
                   <MapPin className="w-4 h-4 text-rose-300" />
                   {camp.ubicacio}
-                  {camp.google_maps_url && (
+                  {safeExternalUrl(camp.google_maps_url) && (
                     <a
-                      href={camp.google_maps_url}
+                      href={safeExternalUrl(camp.google_maps_url)}
                       target="_blank"
-                      rel="noreferrer"
+                      rel="noopener noreferrer"
                       className="underline inline-flex items-center gap-0.5 text-indigo-200 hover:text-white ml-1"
                     >
-                      Maps <ExternalLink className="w-3 h-3" />
+                      {t('clubCampDetail.mapsLink')} <ExternalLink className="w-3 h-3" />
                     </a>
                   )}
                 </span>
               )}
               <span className="inline-flex items-center gap-1.5">
                 <Users className="w-4 h-4 text-emerald-300" />
-                {camp.total_inscrits} inscrits ({camp.inscrits_interns} trainees · {camp.inscrits_externs} externs)
-                {camp.limit_places ? ` · màx. ${camp.limit_places}` : ''}
+                {t('clubCampDetail.registeredSummary', {
+                  total: camp.total_inscrits,
+                  interns: camp.inscrits_interns,
+                  externs: camp.inscrits_externs
+                })}
+                {camp.limit_places ? t('clubCampDetail.maxLimit', { max: camp.limit_places }) : ''}
               </span>
             </div>
           </div>
@@ -376,7 +394,7 @@ export const ClubTrainingCampDetailPage: React.FC = () => {
                 : 'text-text-secondary hover:bg-bg-hover'
             }`}
           >
-            <ClipboardList className="w-3.5 h-3.5" /> Fitxa, Tracks i Inscripció
+            <ClipboardList className="w-3.5 h-3.5" /> {t('clubCampDetail.tabInfo')}
           </button>
           <button
             type="button"
@@ -387,7 +405,7 @@ export const ClubTrainingCampDetailPage: React.FC = () => {
                 : 'text-text-secondary hover:bg-bg-hover'
             }`}
           >
-            <Camera className="w-3.5 h-3.5" /> Àlbum de Fotos ({detail.fotos.length})
+            <Camera className="w-3.5 h-3.5" /> {t('clubCampDetail.tabAlbum', { count: detail.fotos.length })}
           </button>
         </div>
       </div>
@@ -401,7 +419,7 @@ export const ClubTrainingCampDetailPage: React.FC = () => {
           isAuthenticated={isAuthenticated}
           canManageAlbum={canManageAlbum}
           allowUpload={isAuthenticated}
-          entityLabel="training camp"
+          entityLabel={t('clubCampDetail.entityLabel')}
           fotos={detail.fotos}
           onFotosChanged={nextFotos =>
             setDetail(prev => (prev ? { ...prev, fotos: nextFotos } : prev))
@@ -418,13 +436,13 @@ export const ClubTrainingCampDetailPage: React.FC = () => {
           <div className="lg:col-span-7 space-y-6">
             {camp.descripcio && (
               <div className="glass-card p-5 sm:p-6 space-y-3">
-                <h2 className="text-lg font-black text-text-primary">Informació del Training Camp</h2>
+                <h2 className="text-lg font-black text-text-primary">{t('clubCampDetail.infoTitle')}</h2>
                 <div className="text-sm text-text-secondary leading-relaxed">
                   <MarkdownBlock content={camp.descripcio} />
                 </div>
                 {camp.entrenadors && camp.entrenadors.length > 0 && (
                   <div className="pt-3 border-t border-border/60 flex flex-wrap items-center gap-2 text-xs">
-                    <span className="font-black text-text-muted uppercase tracking-wider">Equip tècnic:</span>
+                    <span className="font-black text-text-muted uppercase tracking-wider">{t('clubCampDetail.coachesLabel')}</span>
                     {camp.entrenadors.map(en => (
                       <span
                         key={en.id}
@@ -441,7 +459,7 @@ export const ClubTrainingCampDetailPage: React.FC = () => {
             {/* Nivells + Mapa GPX interactiu */}
             {camp.nivells && camp.nivells.length > 0 && (
               <div className="glass-card p-5 sm:p-6 space-y-4">
-                <h2 className="text-lg font-black text-text-primary">Nivells i Recorreguts GPX</h2>
+                <h2 className="text-lg font-black text-text-primary">{t('clubCampDetail.levelsTitle')}</h2>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {camp.nivells.map(n => (
                     <div
@@ -457,7 +475,7 @@ export const ClubTrainingCampDetailPage: React.FC = () => {
                           <span>{n.nom}</span>
                         </div>
                         <span className="text-[11px] font-bold text-text-muted">
-                          {n.total_inscrits} inscrits
+                          {t('clubCampDetail.registeredCount', { count: n.total_inscrits })}
                         </span>
                       </div>
                       <div className="text-xs font-extrabold text-indigo-700">
@@ -471,7 +489,7 @@ export const ClubTrainingCampDetailPage: React.FC = () => {
 
                 <ClubGpxMapAndProfile
                   modalitats={camp.nivells}
-                  emptyMessage="Aquest training camp encara no té tracks GPX pujats."
+                  emptyMessage={t('clubCampDetail.emptyGpx')}
                   customFetchGpx={nivId =>
                     isPublicRoute && token
                       ? getPublicClubCampNivellGPXText(token, nivId)
@@ -486,21 +504,21 @@ export const ClubTrainingCampDetailPage: React.FC = () => {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-lg font-black text-text-primary flex items-center gap-2">
                   <Users className="w-5 h-5 text-indigo-600" />
-                  <span>Participants Inscrits ({detail.participants.length})</span>
+                  <span>{t('clubCampDetail.participantsTitle', { count: detail.participants.length })}</span>
                 </h2>
                 <div className="flex items-center gap-2 text-xs font-extrabold">
                   <span className="px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
-                    Trainees: {camp.inscrits_interns}
+                    {t('clubCampDetail.traineesCount', { count: camp.inscrits_interns })}
                   </span>
                   <span className="px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
-                    Externs: {camp.inscrits_externs}
+                    {t('clubCampDetail.externsCount', { count: camp.inscrits_externs })}
                   </span>
                 </div>
               </div>
 
               {detail.participants.length === 0 ? (
                 <p className="text-xs text-text-muted py-4 text-center">
-                  Encara no hi ha participants inscrits. Sigues el primer o la primera!
+                  {t('clubCampDetail.noParticipants')}
                 </p>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -521,7 +539,7 @@ export const ClubTrainingCampDetailPage: React.FC = () => {
                                 : 'bg-amber-100 text-amber-800'
                             }`}
                           >
-                            {p.tipus === 'intern' ? 'Trainee' : 'Extern'}
+                            {p.tipus === 'intern' ? t('clubCampDetail.badgeTrainee') : t('clubCampDetail.badgeExtern')}
                           </span>
                         </div>
                         {p.poblacio && (
@@ -549,20 +567,18 @@ export const ClubTrainingCampDetailPage: React.FC = () => {
                     <UserPlus className="w-5 h-5 text-indigo-600" />
                     <span>
                       {detail.meva_inscripcio
-                        ? 'La teva inscripció'
-                        : 'Inscriure’m al Training Camp'}
+                        ? t('clubCampDetail.myRegistrationTitle')
+                        : t('clubCampDetail.registerTitle')}
                     </span>
                   </h2>
                   {detail.meva_inscripcio && (
                     <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black uppercase">
-                      Confirmada
+                      {t('clubCampDetail.confirmedBadge')}
                     </span>
                   )}
                 </div>
                 <p className="text-xs text-text-secondary">
-                  {isInternMode
-                    ? 'Com a trainee només cal escollir el nivell i completar el qüestionari de seguretat i autoritzacions.'
-                    : 'Omple les teves dades de contacte i el qüestionari obligatori de seguretat per reservar plaça.'}
+                  {isInternMode ? t('clubCampDetail.internSubtitle') : t('clubCampDetail.externSubtitle')}
                 </p>
               </div>
 
@@ -588,15 +604,15 @@ export const ClubTrainingCampDetailPage: React.FC = () => {
                 >
                   <p>
                     {camp.estat === 'esborrany'
-                      ? 'Aquest Training Camp està en estat «Esborrany» — les inscripcions encara no estan obertes. Canvia l’estat a «Obert» des de Gestió de Training Camps per obrir les inscripcions.'
-                      : 'Les inscripcions per a aquest Training Camp estan tancades.'}
+                      ? t('clubCampDetail.draftNotice')
+                      : t('clubCampDetail.closedNotice')}
                   </p>
                   {camp.estat === 'esborrany' && (isEntrenador || isAdmin) && (
                     <Link
                       to="/club/camps/gestio"
                       className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-black transition"
                     >
-                      Obrir Gestió Training Camps
+                      {t('clubCampDetail.openManagerBtn')}
                     </Link>
                   )}
                 </div>
@@ -605,7 +621,7 @@ export const ClubTrainingCampDetailPage: React.FC = () => {
                 {camp.nivells && camp.nivells.length > 0 && (
                   <div className="space-y-1.5">
                     <label className="block text-xs font-black text-text-primary">
-                      Nivell / Grup *
+                      {t('clubCampDetail.levelLabel')}
                     </label>
                     <select
                       value={nivellId}
@@ -627,7 +643,7 @@ export const ClubTrainingCampDetailPage: React.FC = () => {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="block text-[11px] font-black text-text-secondary mb-1">
-                        Nom *
+                        {t('clubCampDetail.firstNameLabel')}
                       </label>
                       <input
                         type="text"
@@ -639,7 +655,7 @@ export const ClubTrainingCampDetailPage: React.FC = () => {
                     </div>
                     <div>
                       <label className="block text-[11px] font-black text-text-secondary mb-1">
-                        Cognoms
+                        {t('clubCampDetail.lastNameLabel')}
                       </label>
                       <input
                         type="text"
@@ -650,7 +666,7 @@ export const ClubTrainingCampDetailPage: React.FC = () => {
                     </div>
                     <div>
                       <label className="block text-[11px] font-black text-text-secondary mb-1">
-                        Correu electrònic *
+                        {t('clubCampDetail.emailLabel')}
                       </label>
                       <input
                         type="email"
@@ -662,7 +678,7 @@ export const ClubTrainingCampDetailPage: React.FC = () => {
                     </div>
                     <div>
                       <label className="block text-[11px] font-black text-text-secondary mb-1">
-                        Telèfon *
+                        {t('clubCampDetail.phoneLabel')}
                       </label>
                       <input
                         type="tel"
@@ -674,14 +690,14 @@ export const ClubTrainingCampDetailPage: React.FC = () => {
                     </div>
                     <div className="sm:col-span-2">
                       <label className="block text-[11px] font-black text-text-secondary mb-1">
-                        Població d’origen *
+                        {t('clubCampDetail.townLabel')}
                       </label>
                       <input
                         type="text"
                         required
                         value={poblacio}
                         onChange={e => setPoblacio(e.target.value)}
-                        placeholder="Ex: Girona, Olot, Vic..."
+                        placeholder={t('clubCampDetail.townPlaceholder')}
                         className="w-full bg-bg-surface border border-border rounded-xl px-3 py-2 text-xs"
                       />
                     </div>
@@ -693,20 +709,20 @@ export const ClubTrainingCampDetailPage: React.FC = () => {
                         className="mt-0.5 rounded border-border"
                       />
                       <span>
-                        Vull rebre correus informatius del club sobre propers training camps i activitats.
+                        {t('clubCampDetail.marketingOptIn')}
                       </span>
                     </label>
                   </div>
                 ) : (
                   <div>
                     <label className="block text-[11px] font-black text-text-secondary mb-1">
-                      Població des d’on vens (opcional)
+                      {t('clubCampDetail.optionalTownLabel')}
                     </label>
                     <input
                       type="text"
                       value={poblacio}
                       onChange={e => setPoblacio(e.target.value)}
-                      placeholder="Ex: Girona, Barcelona..."
+                      placeholder={t('clubCampDetail.optionalTownPlaceholder')}
                       className="w-full bg-bg-surface border border-border rounded-xl px-3 py-2 text-xs"
                     />
                   </div>
@@ -716,7 +732,7 @@ export const ClubTrainingCampDetailPage: React.FC = () => {
                 {questions.length > 0 && (
                   <div className="pt-3 border-t border-border/70 space-y-3.5">
                     <div className="flex items-center gap-1.5 text-xs font-black text-indigo-700 uppercase tracking-wider">
-                      <ShieldCheck className="w-4 h-4" /> Qüestionari Mèdic i Condicions
+                      <ShieldCheck className="w-4 h-4" /> {t('clubCampDetail.medicalHeading')}
                     </div>
 
                     {questions.map(q => {
@@ -756,7 +772,7 @@ export const ClubTrainingCampDetailPage: React.FC = () => {
                               }
                               className="w-full bg-bg-surface border border-border rounded-xl px-3 py-2 text-xs font-bold"
                             >
-                              <option value="">Selecciona una opció...</option>
+                              <option value="">{t('clubCampDetail.selectOption')}</option>
                               {opts.map(op => (
                                 <option key={op} value={op}>
                                   {op}
@@ -778,7 +794,7 @@ export const ClubTrainingCampDetailPage: React.FC = () => {
                                       : 'bg-bg-surface border-border text-text-secondary hover:bg-bg-hover'
                                   }`}
                                 >
-                                  {opt === 'SI' ? 'Sí' : 'No'}
+                                  {opt === 'SI' ? t('clubCampDetail.yes') : t('clubCampDetail.no')}
                                 </button>
                               ))}
                             </div>
@@ -834,8 +850,8 @@ export const ClubTrainingCampDetailPage: React.FC = () => {
                     )}
                     <span>
                       {detail.meva_inscripcio
-                        ? 'Actualitzar inscripció i qüestionari'
-                        : 'Confirmar inscripció al Training Camp'}
+                        ? t('clubCampDetail.updateBtn')
+                        : t('clubCampDetail.confirmBtn')}
                     </span>
                   </button>
 
@@ -846,7 +862,7 @@ export const ClubTrainingCampDetailPage: React.FC = () => {
                       onClick={handleCancelar}
                       className="w-full py-2.5 px-4 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition"
                     >
-                      <XCircle className="w-4 h-4" /> Cancel·lar la meva inscripció
+                      <XCircle className="w-4 h-4" /> {t('clubCampDetail.cancelBtn')}
                     </button>
                   )}
                 </div>

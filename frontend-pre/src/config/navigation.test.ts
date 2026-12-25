@@ -1,0 +1,106 @@
+import { describe, it, expect } from 'vitest'
+import {
+  NAV_GROUPS,
+  getVisibleNavGroups,
+  isNavGroupActive,
+  isNavItemActive,
+  type NavVisibilityContext
+} from './navigation'
+
+const baseCtx: NavVisibilityContext = {
+  isAtleta: false,
+  isEntrenador: false,
+  isAdmin: false,
+  hasFinanceAccess: false,
+  hasAcademiaEditAccess: false,
+  hasStatisticsAccess: false
+}
+
+describe('navigation config', () => {
+  it('shows only athlete-safe groups and items for a pure athlete', () => {
+    const groups = getVisibleNavGroups({ ...baseCtx, isAtleta: true })
+    const ids = groups.map(g => g.id)
+    expect(ids).toEqual(['training', 'club', 'academia'])
+
+    const club = groups.find(g => g.id === 'club')!
+    const clubPaths = club.visibleItems.map(i => i.to)
+    expect(clubPaths).toContain('/club/sortides')
+    expect(clubPaths).toContain('/missatges')
+    expect(clubPaths).not.toContain('/club/sortides/gestio')
+    expect(clubPaths).not.toContain('/club/camps/gestio')
+    expect(clubPaths).not.toContain('/club/externs')
+
+    const academia = groups.find(g => g.id === 'academia')!
+    expect(academia.directLinkWhen?.({ ...baseCtx, isAtleta: true })).toBe('/academia')
+    expect(academia.visibleItems.map(i => i.to)).toEqual(['/academia'])
+  })
+
+  it('shows coach planning, coach management, and club management items for a coach', () => {
+    const ctx: NavVisibilityContext = { ...baseCtx, isEntrenador: true }
+    const groups = getVisibleNavGroups(ctx)
+    const ids = groups.map(g => g.id)
+    expect(ids).toEqual(['club', 'academia', 'planning', 'coach'])
+
+    const club = groups.find(g => g.id === 'club')!
+    const clubPaths = club.visibleItems.map(i => i.to)
+    expect(clubPaths).toContain('/club/sortides/gestio')
+    expect(clubPaths).toContain('/club/camps/gestio')
+    expect(clubPaths).toContain('/club/externs')
+  })
+
+  it('shows admin, finance, and academy management items when authorized', () => {
+    const ctx: NavVisibilityContext = {
+      ...baseCtx,
+      isAdmin: true,
+      hasFinanceAccess: true,
+      hasAcademiaEditAccess: true,
+      hasStatisticsAccess: true
+    }
+    const groups = getVisibleNavGroups(ctx)
+    const ids = groups.map(g => g.id)
+    expect(ids).toEqual(['club', 'academia', 'planning', 'coach', 'finances', 'admin'])
+
+    const academia = groups.find(g => g.id === 'academia')!
+    expect(academia.directLinkWhen?.(ctx)).toBeNull()
+    expect(academia.visibleItems.map(i => i.to)).toEqual(['/academia', '/academia/gestio'])
+
+    const finances = groups.find(g => g.id === 'finances')!
+    expect(finances.visibleItems).toHaveLength(10)
+
+    const admin = groups.find(g => g.id === 'admin')!
+    expect(admin.visibleItems).toHaveLength(8)
+  })
+
+  it('matches active items by exact path, matchPaths, and query string', () => {
+    const coachGroup = NAV_GROUPS.find(g => g.id === 'coach')!
+    const formsItem = coachGroup.items.find(i => i.to === '/entrenador/forms')!
+    expect(isNavItemActive(formsItem, '/entrenador/forms', '')).toBe(true)
+    expect(isNavItemActive(formsItem, '/forms', '')).toBe(true)
+    expect(isNavItemActive(formsItem, '/admin', '')).toBe(false)
+
+    const financesGroup = NAV_GROUPS.find(g => g.id === 'finances')!
+    const graellaItem = financesGroup.items.find(i => i.to === '/finances?tab=graella')!
+    const campsItem = financesGroup.items.find(i => i.to === '/club/camps/gestio')!
+
+    expect(isNavItemActive(graellaItem, '/finances', '?tab=graella')).toBe(true)
+    expect(isNavItemActive(graellaItem, '/finances', '?tab=vendes')).toBe(false)
+    expect(isNavItemActive(campsItem, '/club/camps/gestio', '')).toBe(true)
+    expect(isNavItemActive(campsItem, '/club/camps', '')).toBe(false)
+  })
+
+  it('matches active groups by exact paths and prefixes', () => {
+    const clubGroup = NAV_GROUPS.find(g => g.id === 'club')!
+    const academiaGroup = NAV_GROUPS.find(g => g.id === 'academia')!
+    const planningGroup = NAV_GROUPS.find(g => g.id === 'planning')!
+
+    expect(isNavGroupActive(clubGroup, '/club/sortides/123')).toBe(true)
+    expect(isNavGroupActive(clubGroup, '/team-races')).toBe(true)
+    expect(isNavGroupActive(clubGroup, '/dashboard')).toBe(false)
+
+    expect(isNavGroupActive(academiaGroup, '/academia/curs/42')).toBe(true)
+    expect(isNavGroupActive(academiaGroup, '/calendar')).toBe(false)
+
+    expect(isNavGroupActive(planningGroup, '/weeks')).toBe(true)
+    expect(isNavGroupActive(planningGroup, '/weeks/extra')).toBe(false)
+  })
+})

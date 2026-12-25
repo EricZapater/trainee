@@ -59,6 +59,10 @@ func (s *PostgresStore) ListClubCarpoolEvents(ctx context.Context, usuariID, fil
 			}
 			items = append(items, it)
 		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return nil, err
+		}
 		rows.Close()
 	}
 
@@ -106,6 +110,10 @@ func (s *PostgresStore) ListClubCarpoolEvents(ctx context.Context, usuariID, fil
 			}
 			items = append(items, it)
 		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return nil, err
+		}
 		rows.Close()
 	}
 
@@ -152,6 +160,10 @@ func (s *PostgresStore) ListClubCarpoolEvents(ctx context.Context, usuariID, fil
 				return nil, err
 			}
 			items = append(items, it)
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return nil, err
 		}
 		rows.Close()
 	}
@@ -377,6 +389,10 @@ func (s *PostgresStore) GetClubCarpoolEventDetail(ctx context.Context, tipus, ev
 				EstatSolicitud: r.EstatSol,
 			})
 		}
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, err
 	}
 	rows.Close()
 

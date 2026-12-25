@@ -6,8 +6,11 @@ import (
 	"fmt"
 	"html/template"
 	"log"
+	"net"
 	"net/smtp"
 	"os"
+	"strings"
+	"time"
 
 	_ "embed"
 	"trainee-backend/internal/models"
@@ -99,6 +102,7 @@ type Mailer interface {
 	SendNewAthleteNotification(entrenadorEmail, entrenadorNom, atletaNom, idioma string) error
 	SendNewCompetitionNotification(entrenadorEmail, entrenadorNom, atletaNom, competicioNom, idioma string) error
 	SendPasswordResetNotification(toEmail, toName, newPassword, idioma string) error
+	SendPasswordResetLinkEmail(toEmail, toName, resetURL, idioma string) error
 	SendFeedbackReplyNotification(toEmail, toName, resum, resposta, estat, idioma string, respostaImatges []string) error
 	SendWeekPlannedNotification(toEmail, toName, weekStart, idioma string) error
 	SendNewFeedbackNotification(toEmail, toName, informadorNom, tipus, resum, descripcio string, imatges []string, idioma string) error
@@ -116,7 +120,7 @@ type Mailer interface {
 type LogMailer struct{}
 
 func (m *LogMailer) SendReminder(toEmail, toName, magicToken, weekStart, idioma string) error {
-	log.Printf("[MAILER LOG] Enviant recordatori a: %s (%s) per setmana %s. Token: %s. Idioma: %s\n", toName, toEmail, weekStart, magicToken, idioma)
+	log.Printf("[MAILER LOG] Enviant recordatori a: %s (%s) per setmana %s. Token: [REDACTED]. Idioma: %s\n", toName, toEmail, weekStart, idioma)
 	return nil
 }
 
@@ -132,6 +136,11 @@ func (m *LogMailer) SendNewCompetitionNotification(entrenadorEmail, entrenadorNo
 
 func (m *LogMailer) SendPasswordResetNotification(toEmail, toName, newPassword, idioma string) error {
 	log.Printf("[MAILER LOG] Enviant nova contrasenya a: %s (%s). Idioma: %s\n", toName, toEmail, idioma)
+	return nil
+}
+
+func (m *LogMailer) SendPasswordResetLinkEmail(toEmail, toName, resetURL, idioma string) error {
+	log.Printf("[MAILER LOG] Enviant enllaç de restabliment a: %s (%s). Token: [REDACTED]. Idioma: %s\n", toName, toEmail, idioma)
 	return nil
 }
 
@@ -300,11 +309,20 @@ const weekPlannedENGHTML = `
 </html>
 `
 
+func sanitizeEmailHeader(v string) string {
+	r := strings.NewReplacer("\r", "", "\n", "")
+	return strings.TrimSpace(r.Replace(v))
+}
+
 func (m *SMTPMailer) sendRawEmail(toEmail, subject, bodyHTML string) error {
+	safeTo := sanitizeEmailHeader(toEmail)
+	safeSubject := sanitizeEmailHeader(subject)
+	safeFrom := sanitizeEmailHeader(m.Username)
+
 	var message bytes.Buffer
-	message.WriteString(fmt.Sprintf("From: \"Entrenador Trail\" <%s>\r\n", m.Username))
-	message.WriteString(fmt.Sprintf("To: %s\r\n", toEmail))
-	message.WriteString(fmt.Sprintf("Subject: %s\r\n", subject))
+	message.WriteString(fmt.Sprintf("From: \"Entrenador Trail\" <%s>\r\n", safeFrom))
+	message.WriteString(fmt.Sprintf("To: %s\r\n", safeTo))
+	message.WriteString(fmt.Sprintf("Subject: %s\r\n", safeSubject))
 	message.WriteString("MIME-Version: 1.0\r\n")
 	message.WriteString("Content-Type: text/html; charset=\"UTF-8\"\r\n")
 	message.WriteString("\r\n")
@@ -314,22 +332,24 @@ func (m *SMTPMailer) sendRawEmail(toEmail, subject, bodyHTML string) error {
 	addr := fmt.Sprintf("%s:%s", m.Host, m.Port)
 
 	tlsconfig := &tls.Config{
-		InsecureSkipVerify: true,
-		ServerName:         m.Host,
+		MinVersion: tls.VersionTLS12,
+		ServerName: m.Host,
 	}
 
-	conn, err := tls.Dial("tcp", addr, tlsconfig)
+	dialer := &net.Dialer{Timeout: 10 * time.Second}
+	conn, err := tls.DialWithDialer(dialer, "tcp", addr, tlsconfig)
 	if err != nil {
 		// Fallback to non-TLS / STARTTLS
-		err = smtp.SendMail(addr, auth, m.Username, []string{toEmail}, message.Bytes())
+		err = smtp.SendMail(addr, auth, m.Username, []string{safeTo}, message.Bytes())
 		if err != nil {
-			log.Printf("[SMTP ERROR] Error enviant correu a %s: %v", toEmail, err)
+			log.Printf("[SMTP ERROR] Error enviant correu a %s: %v", safeTo, err)
 			return err
 		}
-		log.Printf("[MAILER SMTP] Correu enviat a %s", toEmail)
+		log.Printf("[MAILER SMTP] Correu enviat a %s", safeTo)
 		return nil
 	}
 	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(30 * time.Second))
 
 	client, err := smtp.NewClient(conn, m.Host)
 	if err != nil {

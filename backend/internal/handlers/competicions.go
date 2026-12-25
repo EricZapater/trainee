@@ -40,7 +40,7 @@ func (h *Handler) CreateCompeticio(c *gin.Context) {
 
 		url, err := h.Uploader.UploadFile(c.Request.Context(), file, "gpx")
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "error al pujar el fitxer gpx"})
+			respondUploadError(c, "error al pujar el fitxer gpx", err)
 			return
 		}
 		req.TrackGpxPath = &url
@@ -56,7 +56,8 @@ func (h *Handler) CreateCompeticio(c *gin.Context) {
 	}
 
 	// Enviar notificació a l'entrenador de manera asíncrona
-	go func(entrenadorID, atletaID, competicioNom string) {
+	entrenadorID, atletaID, competicioNom := atletaInfo.EntrenadorID, atletaInfo.UsuariID, req.Nom
+	h.runAsync("competicions.new_notify", func() {
 		ctx := context.Background()
 		entrenadorUsuari, err := h.Store.GetUsuariByEntrenadorID(ctx, entrenadorID)
 		if err == nil && entrenadorUsuari != nil {
@@ -67,7 +68,7 @@ func (h *Handler) CreateCompeticio(c *gin.Context) {
 			}
 			_ = h.Mailer.SendNewCompetitionNotification(entrenadorUsuari.Email, entrenadorUsuari.Nom, atletaNom, competicioNom, entrenadorUsuari.Idioma)
 		}
-	}(atletaInfo.EntrenadorID, atletaInfo.UsuariID, req.Nom)
+	})
 
 	c.JSON(http.StatusCreated, comp)
 }
@@ -104,7 +105,7 @@ func (h *Handler) UpdateCompeticio(c *gin.Context) {
 		}
 		url, err := h.Uploader.UploadFile(c.Request.Context(), file, "gpx")
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "error al pujar el fitxer gpx"})
+			respondUploadError(c, "error al pujar el fitxer gpx", err)
 			return
 		}
 		req.TrackGpxPath = &url
@@ -199,7 +200,7 @@ func (h *Handler) TraspassarCompeticio(c *gin.Context) {
 
 	err = h.Store.TraspassarCompeticio(c.Request.Context(), entrenadorInfo.ID, competicioID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error traspassant la competició", err)
 		return
 	}
 
@@ -285,6 +286,9 @@ func (h *Handler) GetCompeticio(c *gin.Context) {
 			c.JSON(http.StatusForbidden, gin.H{"error": "no tens permís per veure aquesta competició"})
 			return
 		}
+	} else {
+		c.JSON(http.StatusForbidden, gin.H{"error": "no tens permís per veure aquesta competició"})
+		return
 	}
 
 	c.JSON(http.StatusOK, comp)

@@ -1,5 +1,10 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useCallback } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
+import { useDialog } from '../context/DialogContext'
+import { getDateLocale } from '../i18n'
+import { safeExternalUrl } from '../utils/url'
+import { getApiErrorMessage } from '../utils/errors'
 import {
   ArrowLeft,
   Calendar,
@@ -30,10 +35,13 @@ import { MarkdownBlock } from '../components/MarkdownContent'
 import { ClubGpxMapAndProfile } from '../components/ClubGpxMapAndProfile'
 import { ClubCarpoolSelector } from '../components/ClubCarpoolSelector'
 import { ClubHoffmanAlbum } from '../components/ClubHoffmanAlbum'
+import { LanguageSwitcher } from '../components/LanguageSwitcher'
 
 const CLUB_EXTERN_STORAGE_PREFIX = 'trainee_club_extern_'
 
 export const ClubSortidaDetailPage: React.FC<{ isPublicMode?: boolean }> = ({ isPublicMode = false }) => {
+  const { t, i18n } = useTranslation()
+  const { confirm } = useDialog()
   const { id, token } = useParams<{ id?: string; token?: string }>()
   const [searchParams] = useSearchParams()
   const { user, isAuthenticated, isEntrenador, isAdmin } = useAuth()
@@ -68,7 +76,7 @@ export const ClubSortidaDetailPage: React.FC<{ isPublicMode?: boolean }> = ({ is
 
   const effectivePublic = isPublicMode && !isAuthenticated
 
-  const loadDetail = async () => {
+  const loadDetail = useCallback(async () => {
     setLoading(true)
     setErrorMsg('')
     try {
@@ -81,11 +89,11 @@ export const ClubSortidaDetailPage: React.FC<{ isPublicMode?: boolean }> = ({ is
           const parsed = JSON.parse(savedRaw)
           if (!savedManage && parsed?.manage_token) savedManage = parsed.manage_token
           if (parsed?.email) savedEmail = parsed.email
-          if (parsed?.nom && !extNom) setExtNom(parsed.nom)
-          if (parsed?.cognoms && !extCognoms) setExtCognoms(parsed.cognoms)
-          if (parsed?.telefon && !extTelefon) setExtTelefon(parsed.telefon)
-          if (parsed?.poblacio && !extPoblacio) setExtPoblacio(parsed.poblacio)
-          if (parsed?.email && !extEmail) setExtEmail(parsed.email)
+          if (parsed?.nom) setExtNom(prev => prev || parsed.nom)
+          if (parsed?.cognoms) setExtCognoms(prev => prev || parsed.cognoms)
+          if (parsed?.telefon) setExtTelefon(prev => prev || parsed.telefon)
+          if (parsed?.poblacio) setExtPoblacio(prev => prev || parsed.poblacio)
+          if (parsed?.email) setExtEmail(prev => prev || parsed.email)
         } catch {
           // ignore
         }
@@ -98,7 +106,7 @@ export const ClubSortidaDetailPage: React.FC<{ isPublicMode?: boolean }> = ({ is
           ? await getClubSortida(id)
           : null
 
-      if (!data) throw new Error('Sortida no trobada')
+      if (!data) throw new Error(t('clubSortidaDetail.notFound'))
       setDetail(data)
 
       // Preomplir estat si ja hi ha inscripció pròpia
@@ -120,22 +128,28 @@ export const ClubSortidaDetailPage: React.FC<{ isPublicMode?: boolean }> = ({ is
       } else {
         setModalitatId(data.sortida.modalitats?.[0]?.id || '')
       }
-    } catch (err: any) {
-      setErrorMsg(err.response?.data?.error || 'No s’ha pogut carregar aquesta sortida del club.')
+    } catch (err: unknown) {
+      setErrorMsg(getApiErrorMessage(err, t('clubSortidaDetail.loadError')))
     } finally {
       setLoading(false)
     }
-  }
+  }, [id, isPublicMode, searchParams, t, token])
 
   useEffect(() => {
-    void loadDetail()
-  }, [id, token, isPublicMode])
+    let cancelled = false
+    void Promise.resolve().then(() => {
+      if (!cancelled) return loadDetail()
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [loadDetail])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!detail) return
     if ((transportTipus === 'ofereix_cotxe' || transportTipus === 'pendent_cotxe') && !cotxeOrigen.trim()) {
-      setSubmitErr("Cal indicar des d'on surts o busques cotxe.")
+      setSubmitErr(t('clubSortidaDetail.originRequired'))
       return
     }
     setSubmitting(true)
@@ -154,8 +168,8 @@ export const ClubSortidaDetailPage: React.FC<{ isPublicMode?: boolean }> = ({ is
         })
         setSubmitMsg(
           detail.meva_inscripcio
-            ? 'Inscripció i cotxe actualitzats correctament!'
-            : 'T’hi has apuntat correctament! Ens veiem a la sortida.'
+            ? t('clubSortidaDetail.updatedSuccess')
+            : t('clubSortidaDetail.joinedSuccess')
         )
       } else if (token) {
         const res = await inscriurePublicClubExtern(token, {
@@ -186,13 +200,11 @@ export const ClubSortidaDetailPage: React.FC<{ isPublicMode?: boolean }> = ({ is
             manage_token: res.manage_token || manageToken
           })
         )
-        setSubmitMsg(
-          'Inscripció confirmada! T’hem enviat un correu electrònic amb tots els detalls i el teu enllaç de gestió.'
-        )
+        setSubmitMsg(t('clubSortidaDetail.publicJoinedSuccess'))
       }
       await loadDetail()
-    } catch (err: any) {
-      setSubmitErr(err.response?.data?.error || 'Error confirmant la inscripció. Revisa les dades.')
+    } catch (err: unknown) {
+      setSubmitErr(getApiErrorMessage(err, t('clubSortidaDetail.submitError')))
     } finally {
       setSubmitting(false)
     }
@@ -200,7 +212,7 @@ export const ClubSortidaDetailPage: React.FC<{ isPublicMode?: boolean }> = ({ is
 
   const handleCancel = async () => {
     if (!detail) return
-    if (!window.confirm('Segur que vols cancel·lar la teva plaça a aquesta sortida?')) return
+    if (!(await confirm({ message: t('clubSortidaDetail.confirmCancel'), variant: 'danger' }))) return
     setSubmitting(true)
     setSubmitErr('')
     setSubmitMsg('')
@@ -214,10 +226,10 @@ export const ClubSortidaDetailPage: React.FC<{ isPublicMode?: boolean }> = ({ is
       }
       setTransportTipus('propi')
       setCotxeInscripcioId(null)
-      setSubmitMsg('La teva inscripció s’ha cancel·lat correctament.')
+      setSubmitMsg(t('clubSortidaDetail.cancelledSuccess'))
       await loadDetail()
-    } catch (err: any) {
-      setSubmitErr(err.response?.data?.error || 'No s’ha pogut cancel·lar la inscripció.')
+    } catch (err: unknown) {
+      setSubmitErr(getApiErrorMessage(err, t('clubSortidaDetail.cancelError')))
     } finally {
       setSubmitting(false)
     }
@@ -234,13 +246,13 @@ export const ClubSortidaDetailPage: React.FC<{ isPublicMode?: boolean }> = ({ is
   const content = loading ? (
     <div className="glass-card p-12 flex flex-col items-center justify-center gap-3 text-text-muted">
       <Loader2 className="w-9 h-9 animate-spin text-brand-500" />
-      <p className="text-sm font-semibold">Carregant sortida del club...</p>
+      <p className="text-sm font-semibold">{t('clubSortidaDetail.loading')}</p>
     </div>
   ) : errorMsg || !detail ? (
     <div className="max-w-lg mx-auto glass-card p-8 text-center space-y-4">
       <AlertCircle className="w-10 h-10 text-rose-500 mx-auto" />
-      <h2 className="text-lg font-black text-text-primary">Sortida No Disponible</h2>
-      <p className="text-xs sm:text-sm text-text-muted">{errorMsg || 'Enllaç no vàlid'}</p>
+      <h2 className="text-lg font-black text-text-primary">{t('clubSortidaDetail.unavailableTitle')}</h2>
+      <p className="text-xs sm:text-sm text-text-muted">{errorMsg || t('clubSortidaDetail.invalidLink')}</p>
     </div>
   ) : (
     <div className="space-y-6">
@@ -251,7 +263,7 @@ export const ClubSortidaDetailPage: React.FC<{ isPublicMode?: boolean }> = ({ is
             to="/club/sortides"
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-bg-surface border border-border hover:bg-bg-hover text-xs font-extrabold text-text-secondary"
           >
-            <ArrowLeft className="w-4 h-4" /> Tornar a Sortides del Club
+            <ArrowLeft className="w-4 h-4" /> {t('clubSortidaDetail.backToList')}
           </Link>
 
           {canManage && (
@@ -262,13 +274,13 @@ export const ClubSortidaDetailPage: React.FC<{ isPublicMode?: boolean }> = ({ is
                 className="px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-extrabold inline-flex items-center gap-1.5"
               >
                 {copiedLink ? <Check className="w-3.5 h-3.5" /> : <Link2 className="w-3.5 h-3.5" />}
-                <span>{copiedLink ? 'Enllaç públic copiat!' : 'Copiar enllaç per externs'}</span>
+                <span>{copiedLink ? t('clubSortidaDetail.publicLinkCopied') : t('clubSortidaDetail.copyPublicLink')}</span>
               </button>
               <Link
                 to={`/club/sortides/gestio?coord=${detail.sortida.id}`}
                 className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold inline-flex items-center gap-1.5"
               >
-                <Settings2 className="w-3.5 h-3.5" /> Coordinació Cotxes &amp; Editar
+                <Settings2 className="w-3.5 h-3.5" /> {t('clubSortidaDetail.coordEditBtn')}
               </Link>
             </div>
           )}
@@ -304,19 +316,19 @@ export const ClubSortidaDetailPage: React.FC<{ isPublicMode?: boolean }> = ({ is
                 }`}
               >
                 {detail.sortida.estat === 'oberta'
-                  ? 'Inscripcions Obertes'
+                  ? t('clubSortidaDetail.status.oberta')
                   : detail.sortida.estat === 'realitzada'
-                  ? 'Sortida Realitzada'
+                  ? t('clubSortidaDetail.status.realitzada')
                   : detail.sortida.estat === 'tancada'
-                  ? 'Inscripcions Tancades'
-                  : 'Esborrany'}
+                  ? t('clubSortidaDetail.status.tancada')
+                  : t('clubSortidaDetail.status.esborrany')}
               </span>
             </div>
 
             <div className="text-white space-y-1.5">
               <p className="text-xs font-bold text-orange-300 flex items-center gap-1.5">
                 <Calendar className="w-4 h-4" />
-                {new Date(detail.sortida.data_hora).toLocaleDateString('ca-ES', {
+                {new Date(detail.sortida.data_hora).toLocaleDateString(getDateLocale(i18n.language), {
                   weekday: 'long',
                   day: '2-digit',
                   month: 'long',
@@ -331,14 +343,14 @@ export const ClubSortidaDetailPage: React.FC<{ isPublicMode?: boolean }> = ({ is
                   <span className="inline-flex items-center gap-1">
                     <MapPin className="w-3.5 h-3.5 text-orange-300" /> {detail.sortida.punt_trobada}
                   </span>
-                  {detail.sortida.google_maps_url && (
+                  {safeExternalUrl(detail.sortida.google_maps_url) && (
                     <a
-                      href={detail.sortida.google_maps_url}
+                      href={safeExternalUrl(detail.sortida.google_maps_url)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="underline text-orange-300 font-bold inline-flex items-center gap-0.5"
                     >
-                      Google Maps <ExternalLink className="w-3 h-3" />
+                      {t('clubSortidaDetail.googleMaps')} <ExternalLink className="w-3 h-3" />
                     </a>
                   )}
                 </p>
@@ -350,11 +362,14 @@ export const ClubSortidaDetailPage: React.FC<{ isPublicMode?: boolean }> = ({ is
         <div className="lg:col-span-7 p-5 sm:p-7 flex flex-col justify-between space-y-5">
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-black uppercase tracking-wider text-text-muted">Informació &amp; Modalitats</span>
+              <span className="text-xs font-black uppercase tracking-wider text-text-muted">{t('clubSortidaDetail.infoModalities')}</span>
               <span className="px-3 py-1 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200 text-xs font-extrabold inline-flex items-center gap-1.5">
                 <Users className="w-3.5 h-3.5" />
-                {detail.sortida.total_inscrits} inscrits ({detail.sortida.inscrits_interns} interns ·{' '}
-                {detail.sortida.inscrits_externs} externs)
+                {t('clubSortidaDetail.registeredSummary', {
+                  total: detail.sortida.total_inscrits,
+                  interns: detail.sortida.inscrits_interns,
+                  externs: detail.sortida.inscrits_externs
+                })}
               </span>
             </div>
             {detail.sortida.descripcio && <MarkdownBlock content={detail.sortida.descripcio} />}
@@ -375,14 +390,14 @@ export const ClubSortidaDetailPage: React.FC<{ isPublicMode?: boolean }> = ({ is
                         className="px-2 py-0.5 rounded-full text-[11px] font-black text-white"
                         style={{ backgroundColor: color }}
                       >
-                        {m.etiqueta || `Modalitat ${idx + 1}`}
+                        {m.etiqueta || t('clubSortidaDetail.modalityFallback', { num: idx + 1 })}
                       </span>
                       {m.nivell && <span className="text-[11px] font-bold text-text-muted">{m.nivell}</span>}
                     </div>
                     <p className="text-sm font-black text-text-primary">{m.nom}</p>
                     <p className="text-xs font-bold text-text-secondary">
-                      {m.distancia_km > 0 ? `${m.distancia_km} km` : 'Distància pendent'} ·{' '}
-                      {m.desnivell_positiu > 0 ? `+${m.desnivell_positiu} m D+` : ''} · {m.total_inscrits} inscrits
+                      {m.distancia_km > 0 ? `${m.distancia_km} km` : t('clubSortidaDetail.distancePending')} ·{' '}
+                      {m.desnivell_positiu > 0 ? `+${m.desnivell_positiu} m D+` : ''} · {t('clubSortidaDetail.modalityRegistered', { count: m.total_inscrits })}
                     </p>
                   </div>
                 )
@@ -408,15 +423,15 @@ export const ClubSortidaDetailPage: React.FC<{ isPublicMode?: boolean }> = ({ is
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-black text-text-primary flex items-center gap-2">
                 <Users className="w-4 h-4 text-indigo-600" />
-                Qui ja hi és apuntat ({detail.participants.length})
+                {t('clubSortidaDetail.participantsTitle', { count: detail.participants.length })}
               </h3>
               <span className="text-xs font-bold text-emerald-700 inline-flex items-center gap-1">
-                <Car className="w-3.5 h-3.5" /> {detail.cotxes.length} cotxes oferts
+                <Car className="w-3.5 h-3.5" /> {t('clubSortidaDetail.carsOfferedCount', { count: detail.cotxes.length })}
               </span>
             </div>
 
             {detail.participants.length === 0 ? (
-              <p className="text-xs text-text-muted italic">Encara no s’ha inscrit ningú. Sigues el primer!</p>
+              <p className="text-xs text-text-muted italic">{t('clubSortidaDetail.noParticipants')}</p>
             ) : (
               <div className="flex flex-wrap gap-2">
                 {detail.participants.map((p, idx) => (
@@ -431,17 +446,21 @@ export const ClubSortidaDetailPage: React.FC<{ isPublicMode?: boolean }> = ({ is
                           : 'bg-amber-100 text-amber-800'
                       }`}
                     >
-                      {p.tipus === 'intern' ? 'Trainee' : 'Extern'}
+                      {p.tipus === 'intern' ? t('clubSortidaDetail.badgeTrainee') : t('clubSortidaDetail.badgeExtern')}
                     </span>
                     <span>{p.nom_curt}</span>
                     {p.modalitat_nom && <span className="text-[10px] text-text-muted">({p.modalitat_nom})</span>}
-                    {p.transport_tipus === 'ofereix_cotxe' && <span title="Ofereix cotxe">🚗</span>}
+                    {p.transport_tipus === 'ofereix_cotxe' && <span title={t('clubSortidaDetail.offersCarTitle')}>🚗</span>}
                     {p.transport_tipus === 'pendent_cotxe' && (
                       <span
-                        title={p.cotxe_origen ? `Busca cotxe des de ${p.cotxe_origen}` : 'Busca cotxe'}
+                        title={
+                          p.cotxe_origen
+                            ? t('clubSortidaDetail.seeksCarFromTitle', { origin: p.cotxe_origen })
+                            : t('clubSortidaDetail.seeksCarTitle')
+                        }
                         className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold"
                       >
-                        🔍 {p.cotxe_origen || 'Busca cotxe'}
+                        🔍 {p.cotxe_origen || t('clubSortidaDetail.seeksCarTitle')}
                       </span>
                     )}
                   </span>
@@ -457,15 +476,15 @@ export const ClubSortidaDetailPage: React.FC<{ isPublicMode?: boolean }> = ({ is
             <div>
               <h3 className="text-base font-black text-text-primary">
                 {detail.meva_inscripcio
-                  ? '✓ Estàs inscrit a aquesta sortida'
+                  ? t('clubSortidaDetail.alreadyJoinedTitle')
                   : effectivePublic
-                  ? 'Inscripció Oberta (Externs)'
-                  : 'Apunta’t amb 1 clic'}
+                  ? t('clubSortidaDetail.publicSignupTitle')
+                  : t('clubSortidaDetail.oneClickTitle')}
               </h3>
               <p className="text-xs text-text-muted">
                 {effectivePublic
-                  ? 'Rebràs confirmació per correu electrònic'
-                  : `Sessió: ${user?.nom} ${user?.cognoms}`}
+                  ? t('clubSortidaDetail.publicSignupSubtitle')
+                  : t('clubSortidaDetail.sessionSubtitle', { name: `${user?.nom ?? ''} ${user?.cognoms ?? ''}`.trim() })}
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -474,12 +493,12 @@ export const ClubSortidaDetailPage: React.FC<{ isPublicMode?: boolean }> = ({ is
                   to={`/club/cotxes?tipus=sortida&eventId=${detail.sortida.id}`}
                   className="px-2.5 py-1 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-extrabold inline-flex items-center gap-1"
                 >
-                  <Car className="w-3.5 h-3.5" /> Cotxes
+                  <Car className="w-3.5 h-3.5" /> {t('clubSortidaDetail.carsShortcut')}
                 </Link>
               )}
               {detail.meva_inscripcio?.alerta_sense_cotxe && (
                 <span className="px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 text-[11px] font-black">
-                  ⏳ Cotxe pendent!
+                  {t('clubSortidaDetail.carPendingBadge')}
                 </span>
               )}
             </div>
@@ -487,7 +506,7 @@ export const ClubSortidaDetailPage: React.FC<{ isPublicMode?: boolean }> = ({ is
 
           {detail.meva_inscripcio?.alerta_sense_cotxe && (
             <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs font-bold">
-              El conductor amb qui anaves ha canviat de plans. Tria un altre cotxe disponible o deixa-ho com a pendent d'assignar!
+              {t('clubSortidaDetail.carAlertDesc')}
             </div>
           )}
 
@@ -505,7 +524,7 @@ export const ClubSortidaDetailPage: React.FC<{ isPublicMode?: boolean }> = ({ is
 
           {detail.sortida.estat !== 'oberta' && !detail.meva_inscripcio ? (
             <div className="p-4 rounded-2xl bg-slate-100 text-slate-700 text-xs font-bold text-center">
-              Aquesta sortida ja té les inscripcions tancades. Pots veure els tracks GPX i l’àlbum de fotos aquí sota!
+              {t('clubSortidaDetail.closedNotice')}
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
@@ -513,7 +532,7 @@ export const ClubSortidaDetailPage: React.FC<{ isPublicMode?: boolean }> = ({ is
               {effectivePublic && (
                 <div className="space-y-2.5 bg-slate-50 p-3.5 rounded-2xl border border-slate-200">
                   <p className="text-[11px] font-black uppercase tracking-wider text-indigo-700">
-                    Les teves dades (No es publiquen a internet)
+                    {t('clubSortidaDetail.privateDataHeading')}
                   </p>
                   <div className="grid grid-cols-2 gap-2">
                     <input
@@ -521,7 +540,7 @@ export const ClubSortidaDetailPage: React.FC<{ isPublicMode?: boolean }> = ({ is
                       required
                       value={extNom}
                       onChange={e => setExtNom(e.target.value)}
-                      placeholder="Nom *"
+                      placeholder={t('clubSortidaDetail.firstNamePlaceholder')}
                       className="bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold text-slate-900"
                     />
                     <input
@@ -529,7 +548,7 @@ export const ClubSortidaDetailPage: React.FC<{ isPublicMode?: boolean }> = ({ is
                       required
                       value={extCognoms}
                       onChange={e => setExtCognoms(e.target.value)}
-                      placeholder="Cognoms *"
+                      placeholder={t('clubSortidaDetail.lastNamePlaceholder')}
                       className="bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold text-slate-900"
                     />
                   </div>
@@ -539,7 +558,7 @@ export const ClubSortidaDetailPage: React.FC<{ isPublicMode?: boolean }> = ({ is
                       required
                       value={extTelefon}
                       onChange={e => setExtTelefon(e.target.value)}
-                      placeholder="Telèfon *"
+                      placeholder={t('clubSortidaDetail.phonePlaceholder')}
                       className="bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold text-slate-900"
                     />
                     <input
@@ -547,7 +566,7 @@ export const ClubSortidaDetailPage: React.FC<{ isPublicMode?: boolean }> = ({ is
                       required
                       value={extPoblacio}
                       onChange={e => setExtPoblacio(e.target.value)}
-                      placeholder="Població *"
+                      placeholder={t('clubSortidaDetail.townPlaceholder')}
                       className="bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold text-slate-900"
                     />
                   </div>
@@ -558,7 +577,7 @@ export const ClubSortidaDetailPage: React.FC<{ isPublicMode?: boolean }> = ({ is
                       required
                       value={extEmail}
                       onChange={e => setExtEmail(e.target.value)}
-                      placeholder="Correu electrònic *"
+                      placeholder={t('clubSortidaDetail.emailPlaceholder')}
                       className="w-full bg-white border border-slate-300 rounded-xl pl-8 pr-3 py-2 text-xs font-semibold text-slate-900"
                     />
                   </div>
@@ -570,7 +589,8 @@ export const ClubSortidaDetailPage: React.FC<{ isPublicMode?: boolean }> = ({ is
                       className="mt-0.5 w-4 h-4 accent-brand-500 rounded"
                     />
                     <span>
-                      <strong>Accepto rebre correus</strong> del meu interès amb properes sortides mensuals i activitats del Club TrainEE.
+                      <strong>{t('clubSortidaDetail.marketingOptInStrong')}</strong>
+                      {t('clubSortidaDetail.marketingOptInRest')}
                     </span>
                   </label>
                 </div>
@@ -579,7 +599,7 @@ export const ClubSortidaDetailPage: React.FC<{ isPublicMode?: boolean }> = ({ is
               {/* Selecció de Modalitat */}
               {detail.sortida.modalitats && detail.sortida.modalitats.length > 0 && (
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-extrabold text-text-secondary">Tria la modalitat</label>
+                  <label className="block text-xs font-extrabold text-text-secondary">{t('clubSortidaDetail.chooseModality')}</label>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     {detail.sortida.modalitats.map((m, idx) => {
                       const active = modalitatId === m.id
@@ -632,7 +652,7 @@ export const ClubSortidaDetailPage: React.FC<{ isPublicMode?: boolean }> = ({ is
                 >
                   {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
                   <span>
-                    {detail.meva_inscripcio ? 'Actualitzar Inscripció / Cotxe' : 'Confirmar Inscripció ✓'}
+                    {detail.meva_inscripcio ? t('clubSortidaDetail.updateBtn') : t('clubSortidaDetail.confirmBtn')}
                   </span>
                 </button>
 
@@ -643,7 +663,7 @@ export const ClubSortidaDetailPage: React.FC<{ isPublicMode?: boolean }> = ({ is
                     onClick={handleCancel}
                     className="w-full py-2 rounded-xl border border-rose-200 bg-rose-50/70 hover:bg-rose-100 text-rose-700 text-xs font-extrabold transition"
                   >
-                    Desapuntar-me de la sortida
+                    {t('clubSortidaDetail.leaveBtn')}
                   </button>
                 )}
               </div>
@@ -663,7 +683,9 @@ export const ClubSortidaDetailPage: React.FC<{ isPublicMode?: boolean }> = ({ is
         fotos={detail.fotos || []}
         savedEmail={extEmail || detail.meva_inscripcio?.email || ''}
         manageToken={manageToken}
-        onFotosChanged={nextFotos => setDetail(prev => (prev ? { ...prev, fotos: nextFotos } : prev))}
+        onFotosChanged={nextFotos =>
+          setDetail(prev => (prev ? { ...prev, fotos: nextFotos as typeof prev.fotos } : prev))
+        }
       />
     </div>
   )
@@ -678,16 +700,19 @@ export const ClubSortidaDetailPage: React.FC<{ isPublicMode?: boolean }> = ({ is
               <div>
                 <span className="font-black text-sm sm:text-base text-text-primary tracking-tight">Club TrainEE</span>
                 <span className="ml-2 px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 border border-brand-200 text-[10px] font-black uppercase">
-                  Sortida Oberta
+                  {t('clubSortidaDetail.publicBadge')}
                 </span>
               </div>
             </div>
-            <Link
-              to="/login"
-              className="px-3 py-1.5 rounded-xl bg-bg-hover text-text-secondary hover:text-text-primary text-xs font-bold"
-            >
-              Accés Atletes
-            </Link>
+            <div className="flex items-center gap-2">
+              <LanguageSwitcher compact />
+              <Link
+                to="/login"
+                className="px-3 py-1.5 rounded-xl bg-bg-hover text-text-secondary hover:text-text-primary text-xs font-bold"
+              >
+                {t('clubSortidaDetail.athleteAccess')}
+              </Link>
+            </div>
           </div>
         </header>
         <main className="flex-1 max-w-6xl mx-auto px-4 py-4 sm:py-6 w-full">{content}</main>

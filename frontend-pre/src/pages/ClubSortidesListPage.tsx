@@ -1,5 +1,8 @@
 import React, { useState, useEffect, useMemo } from 'react'
 import { Link } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
+import { getDateLocale } from '../i18n'
+import { getApiErrorMessage } from '../utils/errors'
 import {
   Compass,
   Calendar,
@@ -19,6 +22,7 @@ import { listClubSortides, type ClubSortida } from '../api/clubSortides'
 import { useAuth } from '../context/AuthContext'
 
 export const ClubSortidesListPage: React.FC = () => {
+  const { t, i18n } = useTranslation()
   const { isEntrenador, isAdmin } = useAuth()
   const canManage = isEntrenador || isAdmin
 
@@ -27,28 +31,37 @@ export const ClubSortidesListPage: React.FC = () => {
   const [errorMsg, setErrorMsg] = useState('')
   const [filterTab, setFilterTab] = useState<'UPCOMING' | 'PAST' | 'ALL'>('UPCOMING')
   const [copiedId, setCopiedId] = useState<string | null>(null)
+  const [nowMs] = useState(() => Date.now())
 
   useEffect(() => {
-    setLoading(true)
+    let cancelled = false
     listClubSortides()
-      .then(data => setSortides(data || []))
-      .catch(err => setErrorMsg(err.response?.data?.error || 'Error carregant les sortides del club.'))
-      .finally(() => setLoading(false))
-  }, [])
+      .then(data => {
+        if (!cancelled) setSortides(data || [])
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) setErrorMsg(getApiErrorMessage(err, t('clubSortidesList.loadError')))
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [t])
 
   const filtered = useMemo(() => {
-    const now = Date.now()
     return sortides.filter(s => {
       const ts = new Date(s.data_hora).getTime()
       if (filterTab === 'UPCOMING') {
-        return s.estat !== 'realitzada' && (ts >= now - 86400000 || s.estat === 'oberta')
+        return s.estat !== 'realitzada' && (ts >= nowMs - 86400000 || s.estat === 'oberta')
       }
       if (filterTab === 'PAST') {
-        return s.estat === 'realitzada' || ts < now - 86400000
+        return s.estat === 'realitzada' || ts < nowMs - 86400000
       }
       return true
     })
-  }, [sortides, filterTab])
+  }, [sortides, filterTab, nowMs])
 
   const handleCopyPublicLink = (e: React.MouseEvent, s: ClubSortida) => {
     e.preventDefault()
@@ -66,13 +79,13 @@ export const ClubSortidesListPage: React.FC = () => {
         <div className="space-y-1.5">
           <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-brand-50 text-brand-700 border border-brand-200 text-[11px] font-black uppercase tracking-wider">
             <Compass className="w-3.5 h-3.5" />
-            <span>Club TrainEE · Sortides Mensuals</span>
+            <span>{t('clubSortidesList.badge')}</span>
           </div>
           <h1 className="text-xl sm:text-2xl font-black text-text-primary tracking-tight">
-            Sortides del Club &amp; Àlbums Compartits
+            {t('clubSortidesList.title')}
           </h1>
           <p className="text-xs sm:text-sm text-text-secondary max-w-2xl">
-            Inscriu-te amb 1 clic, descarrega el track de la teva modalitat, comparteix cotxe i puja les fotos a l’àlbum.
+            {t('clubSortidesList.subtitle')}
           </p>
         </div>
 
@@ -83,14 +96,14 @@ export const ClubSortidesListPage: React.FC = () => {
               className="px-3.5 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 text-xs font-extrabold inline-flex items-center gap-1.5"
             >
               <Flame className="w-4 h-4 text-rose-600" />
-              <span>CRM Externs · Club</span>
+              <span>{t('clubSortidesList.crmBtn')}</span>
             </Link>
             <Link
               to="/club/sortides/gestio"
               className="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-sm"
             >
               <Settings2 className="w-4 h-4" />
-              <span>Gestionar Sortides &amp; Cotxes</span>
+              <span>{t('clubSortidesList.manageBtn')}</span>
             </Link>
           </div>
         )}
@@ -105,7 +118,7 @@ export const ClubSortidesListPage: React.FC = () => {
             filterTab === 'UPCOMING' ? 'bg-brand-500 text-white shadow-xs' : 'text-text-secondary hover:bg-bg-hover'
           }`}
         >
-          Properes Sortides
+          {t('clubSortidesList.tabUpcoming')}
         </button>
         <button
           type="button"
@@ -114,7 +127,7 @@ export const ClubSortidesListPage: React.FC = () => {
             filterTab === 'PAST' ? 'bg-brand-500 text-white shadow-xs' : 'text-text-secondary hover:bg-bg-hover'
           }`}
         >
-          Realitzades &amp; Àlbums
+          {t('clubSortidesList.tabPast')}
         </button>
         <button
           type="button"
@@ -123,7 +136,7 @@ export const ClubSortidesListPage: React.FC = () => {
             filterTab === 'ALL' ? 'bg-brand-500 text-white shadow-xs' : 'text-text-secondary hover:bg-bg-hover'
           }`}
         >
-          Totes ({sortides.length})
+          {t('clubSortidesList.tabAll', { count: sortides.length })}
         </button>
       </div>
 
@@ -131,20 +144,20 @@ export const ClubSortidesListPage: React.FC = () => {
       {loading ? (
         <div className="glass-card p-12 flex flex-col items-center justify-center gap-3 text-text-muted">
           <Loader2 className="w-8 h-8 animate-spin text-brand-500" />
-          <p className="text-xs sm:text-sm font-semibold">Carregant sortides del club...</p>
+          <p className="text-xs sm:text-sm font-semibold">{t('clubSortidesList.loading')}</p>
         </div>
       ) : errorMsg ? (
         <div className="glass-card p-6 border-rose-200 bg-rose-50 text-rose-700 text-sm font-bold">{errorMsg}</div>
       ) : filtered.length === 0 ? (
         <div className="glass-card p-12 text-center space-y-3">
           <Compass className="w-10 h-10 text-text-muted mx-auto opacity-60" />
-          <p className="text-base font-black text-text-primary">No hi ha sortides en aquesta pestanya</p>
+          <p className="text-base font-black text-text-primary">{t('clubSortidesList.empty')}</p>
           {canManage && (
             <Link
               to="/club/sortides/gestio?new=1"
               className="btn-primary px-4 py-2 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5"
             >
-              Crear una Sortida Mensual
+              {t('clubSortidesList.createBtn')}
             </Link>
           )}
         </div>
@@ -152,7 +165,7 @@ export const ClubSortidesListPage: React.FC = () => {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
           {filtered.map(s => {
             const dt = new Date(s.data_hora)
-            const dateLabel = dt.toLocaleDateString('ca-ES', {
+            const dateLabel = dt.toLocaleDateString(getDateLocale(i18n.language), {
               weekday: 'short',
               day: '2-digit',
               month: 'short',
@@ -187,24 +200,24 @@ export const ClubSortidesListPage: React.FC = () => {
                       <div className="flex items-center gap-1.5">
                         {s.meu_inscrit && (
                           <span className="px-2.5 py-1 rounded-full bg-emerald-500 text-white text-[11px] font-black inline-flex items-center gap-1 shadow-xs">
-                            <CheckCircle2 className="w-3 h-3" /> Inscrit!
+                            <CheckCircle2 className="w-3 h-3" /> {t('clubSortidesList.registeredBadge')}
                           </span>
                         )}
                         {s.estat === 'esborrany' ? (
                           <span className="px-2.5 py-1 rounded-full bg-amber-400 text-amber-950 text-[11px] font-black">
-                            Esborrany
+                            {t('clubSortidesList.status.esborrany')}
                           </span>
                         ) : s.estat === 'tancada' ? (
                           <span className="px-2.5 py-1 rounded-full bg-rose-500 text-white text-[11px] font-black">
-                            Tancada
+                            {t('clubSortidesList.status.tancada')}
                           </span>
                         ) : s.estat === 'realitzada' ? (
                           <span className="px-2.5 py-1 rounded-full bg-indigo-500 text-white text-[11px] font-black">
-                            Realitzada
+                            {t('clubSortidesList.status.realitzada')}
                           </span>
                         ) : (
                           <span className="px-2.5 py-1 rounded-full bg-emerald-600 text-white text-[11px] font-black">
-                            Oberta
+                            {t('clubSortidesList.status.oberta')}
                           </span>
                         )}
                       </div>
@@ -252,13 +265,13 @@ export const ClubSortidesListPage: React.FC = () => {
                   <div className="pt-3 border-t border-border flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-text-secondary">
                     <div className="flex items-center gap-3">
                       <span className="inline-flex items-center gap-1">
-                        <Users className="w-3.5 h-3.5 text-indigo-500" /> {s.total_inscrits} inscrits
+                        <Users className="w-3.5 h-3.5 text-indigo-500" /> {t('clubSortidesList.registeredCount', { count: s.total_inscrits })}
                       </span>
                       <span className="inline-flex items-center gap-1 text-emerald-700">
-                        <Car className="w-3.5 h-3.5" /> {s.places_cotxe_lliures} pl. cotxe
+                        <Car className="w-3.5 h-3.5" /> {t('clubSortidesList.carSeatsCount', { count: s.places_cotxe_lliures })}
                       </span>
                       <span className="inline-flex items-center gap-1 text-amber-700">
-                        <Camera className="w-3.5 h-3.5" /> {s.total_fotos} fotos
+                        <Camera className="w-3.5 h-3.5" /> {t('clubSortidesList.photosCount', { count: s.total_fotos })}
                       </span>
                     </div>
 
@@ -270,11 +283,11 @@ export const ClubSortidesListPage: React.FC = () => {
                           className="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 inline-flex items-center gap-1"
                         >
                           {copiedId === s.id ? <Check className="w-3 h-3" /> : <Link2 className="w-3 h-3" />}
-                          <span>{copiedId === s.id ? 'Copiat' : 'Link públic'}</span>
+                          <span>{copiedId === s.id ? t('clubSortidesList.copied') : t('clubSortidesList.publicLink')}</span>
                         </button>
                       )}
                       <span className="inline-flex items-center gap-1 text-brand-600 group-hover:translate-x-0.5 transition-transform">
-                        Entrar <ArrowRight className="w-3.5 h-3.5" />
+                        {t('clubSortidesList.enter')} <ArrowRight className="w-3.5 h-3.5" />
                       </span>
                     </div>
                   </div>

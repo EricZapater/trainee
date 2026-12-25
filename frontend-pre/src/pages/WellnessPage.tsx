@@ -1,9 +1,13 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useCallback } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { useAuth } from '../context/AuthContext'
+import { getDateLocale } from '../i18n'
+import { getApiErrorMessage } from '../utils/errors'
 import api from '../api/client'
 import { getOpenWeeks, getMySubmission } from '../api/calendar'
 import type { Week } from '../types'
+import type { AthleteWellnessSummary } from '../api/entrenador'
 import { 
   HeartPulse, 
   Moon, 
@@ -21,6 +25,8 @@ import {
 import { WellnessDetailModal } from '../components/WellnessDetailModal'
 
 export const WellnessPage: React.FC = () => {
+  const { t, i18n } = useTranslation()
+  const dateLocale = getDateLocale(i18n.language)
   const [searchParams] = useSearchParams()
   const weekParam = searchParams.get('week')
 
@@ -35,7 +41,7 @@ export const WellnessPage: React.FC = () => {
   // Weeks state
   const [weeks, setWeeks] = useState<Week[]>([])
   const [currentWeekStart, setCurrentWeekStart] = useState<string>('')
-  const [availabilityData, setAvailabilityData] = useState<any | null>(null)
+  const [availabilityData, setAvailabilityData] = useState<{ estat?: string } | null>(null)
 
   // Form states for Athlete (Hooper & Foster protocol 1-5)
   const [fatiga, setFatiga] = useState<number>(2)
@@ -51,24 +57,11 @@ export const WellnessPage: React.FC = () => {
   const [feedbackError, setFeedbackError] = useState<string | null>(null)
 
   // Coach state: athletes wellness overview
-  const [athletesWellness, setAthletesWellness] = useState<any[]>([])
-  const [selectedAthleteDetail, setSelectedAthleteDetail] = useState<any | null>(null)
+  const [athletesWellness, setAthletesWellness] = useState<AthleteWellnessSummary[]>([])
+  const [selectedAthleteDetail, setSelectedAthleteDetail] = useState<AthleteWellnessSummary | null>(null)
   const [isDetailModalOpen, setIsDetailModalOpen] = useState<boolean>(false)
 
-  useEffect(() => {
-    loadWeeksAndData()
-  }, [])
-
-  useEffect(() => {
-    if (!currentWeekStart) return
-    if (activeTab === 'my_checkin') {
-      loadMyWellness(currentWeekStart)
-    } else {
-      loadCoachData(currentWeekStart)
-    }
-  }, [currentWeekStart, activeTab])
-
-  const loadWeeksAndData = async () => {
+  const loadWeeksAndData = useCallback(async () => {
     setIsLoading(true)
     try {
       const openWeeks = await getOpenWeeks()
@@ -100,9 +93,9 @@ export const WellnessPage: React.FC = () => {
     } finally {
       setIsLoading(false)
     }
-  }
+  }, [weekParam])
 
-  const loadMyWellness = async (weekStart: string) => {
+  const loadMyWellness = useCallback(async (weekStart: string) => {
     try {
       const [res, avail] = await Promise.all([
         api.get(`/submissions/wellness/me?week_start=${weekStart}`).catch(() => null),
@@ -127,16 +120,41 @@ export const WellnessPage: React.FC = () => {
     } catch (err) {
       console.error('No hi ha dades prèvies de wellness per aquesta setmana:', err)
     }
-  }
+  }, [])
 
-  const loadCoachData = async (weekStart: string) => {
+  const loadCoachData = useCallback(async (weekStart: string) => {
     try {
       const res = await api.get(`/entrenador/wellness/overview?week_start=${weekStart}`)
       setAthletesWellness(res.data?.atletes || [])
     } catch (e) {
       console.error('Error carregant overview entrenador:', e)
     }
-  }
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    void Promise.resolve().then(() => {
+      if (!cancelled) return loadWeeksAndData()
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [loadWeeksAndData])
+
+  useEffect(() => {
+    if (!currentWeekStart) return
+    let cancelled = false
+    void Promise.resolve().then(() => {
+      if (cancelled) return
+      if (activeTab === 'my_checkin') {
+        return loadMyWellness(currentWeekStart)
+      }
+      return loadCoachData(currentWeekStart)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [currentWeekStart, activeTab, loadMyWellness, loadCoachData])
 
   // Càlcul Hooper de 4 ítems (fatiga, son invertit, estrès, humor invertit): rang 4 a 20 (sense agulletes)
   const hooperScore = fatiga + (6 - son) + estres + (6 - humor)
@@ -146,25 +164,25 @@ export const WellnessPage: React.FC = () => {
   const getStatus = (rScore: number, rpeVal: number) => {
     if (rScore < 45 || rpeVal >= 9) {
       return {
-        label: 'Alerta Fatiga / Risc Lesió',
+        label: t('wellness.statusAlertLabel'),
         color: 'text-rose-600 bg-rose-50 border-rose-200',
         dot: 'bg-rose-500',
-        recommendation: 'Es recomana reduir intensitat i comunicar-ho a l’entrenador.'
+        recommendation: t('wellness.statusAlertRec')
       }
     }
     if (rScore < 70 || rpeVal >= 7) {
       return {
-        label: 'Estat Moderat / Fatiga Acumulada',
+        label: t('wellness.statusModLabel'),
         color: 'text-amber-600 bg-amber-50 border-amber-200',
         dot: 'bg-amber-500',
-        recommendation: 'Càrrega acceptable però convé prioritzar son i hidratació.'
+        recommendation: t('wellness.statusModRec')
       }
     }
     return {
-      label: 'Recuperació Òptima',
+      label: t('wellness.statusOptLabel'),
       color: 'text-emerald-600 bg-emerald-50 border-emerald-200',
       dot: 'bg-emerald-500',
-      recommendation: 'Bona adaptació a la càrrega! Tot a punt per seguir el pla previst.'
+      recommendation: t('wellness.statusOptRec')
     }
   }
 
@@ -190,9 +208,9 @@ export const WellnessPage: React.FC = () => {
       })
       setSaveSuccess(true)
       setTimeout(() => setSaveSuccess(false), 5000)
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Error guardant wellness:', err)
-      setFeedbackError(err.response?.data?.error || 'Error en guardar el check-in de wellness.')
+      setFeedbackError(getApiErrorMessage(err, t('wellness.saveError')))
     } finally {
       setIsSaving(false)
     }
@@ -202,7 +220,7 @@ export const WellnessPage: React.FC = () => {
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh] gap-3">
         <div className="w-10 h-10 border-4 border-brand-500 border-t-transparent rounded-full animate-spin"></div>
-        <p className="text-text-muted font-medium">Carregant protocol wellness...</p>
+        <p className="text-text-muted font-medium">{t('wellness.loading')}</p>
       </div>
     )
   }
@@ -213,7 +231,7 @@ export const WellnessPage: React.FC = () => {
       {saveSuccess && (
         <div className="fixed bottom-6 right-6 z-50 px-4 py-3 rounded-xl shadow-2xl flex items-center gap-2 border bg-emerald-50 border-emerald-300 text-emerald-900 ring-2 ring-emerald-500/20 animate-fade-in">
           <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
-          <span className="text-sm font-bold">Check-in de wellness desat correctament! L'entrenador podrà visualitzar el teu estat.</span>
+          <span className="text-sm font-bold">{t('wellness.saveSuccess')}</span>
         </div>
       )}
       {feedbackError && (
@@ -228,15 +246,15 @@ export const WellnessPage: React.FC = () => {
         <div>
           <div className="flex items-center gap-2">
             <span className="text-xs font-bold uppercase tracking-wider text-brand-600 bg-brand-50 px-2.5 py-0.5 rounded-full border border-brand-200">
-              Check-in Setmanal
+              {t('wellness.badge')}
             </span>
           </div>
           <h2 className="text-xl sm:text-2xl font-bold text-text-primary flex items-center gap-2.5 mt-1">
             <HeartPulse className="w-6 h-6 text-brand-500" />
-            {activeTab === 'my_checkin' ? 'El meu Estat de Benestar i Recuperació' : 'Semàfor de Benestar de l\'Equip'}
+            {activeTab === 'my_checkin' ? t('wellness.titleAthlete') : t('wellness.titleCoach')}
           </h2>
           <p className="text-xs sm:text-sm text-text-muted mt-0.5">
-            Protocol científic Hooper & Foster per monitorar la fatiga i prevenir sobreentrenament.
+            {t('wellness.subtitle')}
           </p>
         </div>
 
@@ -251,7 +269,7 @@ export const WellnessPage: React.FC = () => {
             >
               {weeks.map(w => (
                 <option key={w.id} value={w.week_start}>
-                  Setmana {w.week_start} ({w.estat})
+                  {t('wellness.weekOption', { week: w.week_start, status: t(`weeksManager.statusNames.${w.estat}`, { defaultValue: w.estat }) })}
                 </option>
               ))}
             </select>
@@ -275,20 +293,20 @@ export const WellnessPage: React.FC = () => {
             <div>
               <div className="flex items-center gap-2">
                 <h4 className="font-bold text-sm sm:text-base text-text-primary">
-                  Disponibilitat Setmanal (Horaris d'Entrenament)
+                  {t('wellness.availabilityTitle')}
                 </h4>
                 <span className={`text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full ${
                   availabilityData?.estat === 'completada' 
                     ? 'bg-emerald-100 text-emerald-800 border border-emerald-300' 
                     : 'bg-amber-100 text-amber-800 border border-amber-300'
                 }`}>
-                  {availabilityData?.estat === 'completada' ? 'Completada' : 'Pendent'}
+                  {availabilityData?.estat === 'completada' ? t('wellness.availabilityCompleted') : t('wellness.availabilityPending')}
                 </span>
               </div>
               <p className="text-xs text-text-muted mt-0.5">
                 {availabilityData?.estat === 'completada'
-                  ? 'Has completat i enviat els teus horaris d\'entrenament per a aquesta setmana.'
-                  : 'Recorda completar els teus slots i disponibilitat perquè l\'entrenador pugui planificar-te.'}
+                  ? t('wellness.availabilityCompletedDesc')
+                  : t('wellness.availabilityPendingDesc')}
               </p>
             </div>
           </div>
@@ -301,7 +319,7 @@ export const WellnessPage: React.FC = () => {
             }`}
           >
             <Calendar className="w-4 h-4" />
-            {availabilityData?.estat === 'completada' ? 'Tornar a la Disponibilitat' : 'Completar Disponibilitat'}
+            {availabilityData?.estat === 'completada' ? t('wellness.availabilityBackBtn') : t('wellness.availabilityFillBtn')}
           </Link>
         </div>
       )}
@@ -318,7 +336,7 @@ export const WellnessPage: React.FC = () => {
             }`}
           >
             <HeartPulse className="w-4 h-4" />
-            <span>El meu Check-in (Atleta)</span>
+            <span>{t('wellness.tabMyCheckin')}</span>
           </button>
 
           <button
@@ -330,7 +348,7 @@ export const WellnessPage: React.FC = () => {
             }`}
           >
             <Users className="w-4 h-4" />
-            <span>Semàfor Equip (Entrenador)</span>
+            <span>{t('wellness.tabTeamOverview')}</span>
           </button>
         </div>
       )}
@@ -343,41 +361,41 @@ export const WellnessPage: React.FC = () => {
           <div className="glass-card p-4 sm:p-6">
             <h3 className="text-base sm:text-lg font-bold text-text-primary flex items-center gap-2 mb-4">
               <Users className="w-5 h-5 text-brand-500" />
-              Semàfor de Benestar de l'Equip (Setmana {currentWeekStart})
+              {t('wellness.teamTitle', { week: currentWeekStart })}
             </h3>
 
             {athletesWellness.length === 0 ? (
               <p className="text-sm text-text-muted italic py-6 text-center">
-                Cap atleta ha registrat el check-in de wellness per a aquesta setmana encara.
+                {t('wellness.teamEmpty')}
               </p>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs sm:text-sm">
                   <thead>
                     <tr className="border-b border-border text-text-muted font-bold uppercase text-[11px]">
-                      <th className="py-3 px-3">Atleta</th>
-                      <th className="py-3 px-3">Estat</th>
-                      <th className="py-3 px-3">Score</th>
-                      <th className="py-3 px-3">Fatiga</th>
-                      <th className="py-3 px-3">Son</th>
-                      <th className="py-3 px-3">RPE</th>
-                      <th className="py-3 px-3">Data enviament</th>
-                      <th className="py-3 px-3 text-right">Detall</th>
+                      <th className="py-3 px-3">{t('wellness.colAthlete')}</th>
+                      <th className="py-3 px-3">{t('wellness.colStatus')}</th>
+                      <th className="py-3 px-3">{t('wellness.colScore')}</th>
+                      <th className="py-3 px-3">{t('wellness.colFatigue')}</th>
+                      <th className="py-3 px-3">{t('wellness.colSleep')}</th>
+                      <th className="py-3 px-3">{t('wellness.colRpe')}</th>
+                      <th className="py-3 px-3">{t('wellness.colSubmittedAt')}</th>
+                      <th className="py-3 px-3 text-right">{t('wellness.colDetail')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
                     {athletesWellness.map((item, idx) => {
-                      const nomAtleta = item.atleta_nom || `${item.nom || ''} ${item.cognoms || ''}`.trim() || 'Atleta'
+                      const nomAtleta = item.atleta_nom || `${item.nom || ''} ${item.cognoms || ''}`.trim() || t('wellness.defaultAthlete')
                       const hasRespost = item.ha_respost
 
-                      let badge = { label: 'Pendent', class: 'bg-slate-100 text-slate-600 border-slate-300' }
+                      let badge = { label: t('wellness.pending'), class: 'bg-slate-100 text-slate-600 border-slate-300' }
                       if (hasRespost) {
                         if (item.alerta === 'vermell') {
-                          badge = { label: 'Risc Alt', class: 'bg-rose-100 text-rose-800 border-rose-300' }
+                          badge = { label: t('wellness.badgeHighRisk'), class: 'bg-rose-100 text-rose-800 border-rose-300' }
                         } else if (item.alerta === 'groc') {
-                          badge = { label: 'Alerta', class: 'bg-amber-100 text-amber-800 border-amber-300' }
+                          badge = { label: t('wellness.badgeAlert'), class: 'bg-amber-100 text-amber-800 border-amber-300' }
                         } else {
-                          badge = { label: 'Òptim', class: 'bg-emerald-100 text-emerald-800 border-emerald-300' }
+                          badge = { label: t('wellness.badgeOptimal'), class: 'bg-emerald-100 text-emerald-800 border-emerald-300' }
                         }
                       }
 
@@ -405,7 +423,7 @@ export const WellnessPage: React.FC = () => {
                           <td className="py-3 px-3">{hasRespost && item.son_qualitat !== undefined ? `${item.son_qualitat}/5` : '-'}</td>
                           <td className="py-3 px-3 font-semibold">{hasRespost && item.rpe_setmanal !== undefined ? `${item.rpe_setmanal} / 10` : '-'}</td>
                           <td className="py-3 px-3 text-text-muted text-xs whitespace-nowrap">
-                            {item.submitted_at ? new Date(item.submitted_at).toLocaleDateString('ca-ES') : (hasRespost ? 'Completat' : 'Pendent')}
+                            {item.submitted_at ? new Date(item.submitted_at).toLocaleDateString(dateLocale) : (hasRespost ? t('wellness.completed') : t('wellness.pending'))}
                           </td>
                           <td className="py-3 px-3 text-right">
                             <button
@@ -418,7 +436,7 @@ export const WellnessPage: React.FC = () => {
                               className="text-xs font-bold text-brand-600 hover:text-brand-700 bg-white border border-brand-200 hover:border-brand-300 px-2.5 py-1 rounded-lg shadow-2xs inline-flex items-center gap-1 transition-all"
                             >
                               <Eye className="w-3.5 h-3.5" />
-                              <span>Detall</span>
+                              <span>{t('wellness.detailBtn')}</span>
                             </button>
                           </td>
                         </tr>
@@ -447,7 +465,7 @@ export const WellnessPage: React.FC = () => {
             {saveSuccess && (
               <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm flex items-center gap-2">
                 <CheckCircle2 className="w-5 h-5 shrink-0 text-emerald-600" />
-                <span className="font-semibold">Check-in de wellness desat correctament! L'entrenador podrà visualitzar el teu estat.</span>
+                <span className="font-semibold">{t('wellness.saveSuccess')}</span>
               </div>
             )}
 
@@ -457,10 +475,10 @@ export const WellnessPage: React.FC = () => {
                 <div className="border-b border-border pb-3">
                   <h3 className="text-base font-bold text-text-primary flex items-center gap-2">
                     <Activity className="w-5 h-5 text-brand-500" />
-                    Balanç de Recuperació (Escala Hooper 1 a 5)
+                    {t('wellness.hooperTitle')}
                   </h3>
                   <p className="text-xs text-text-muted mt-0.5">
-                    1 = Molt baix / Pèssim, 5 = Molt alt / Òptim.
+                    {t('wellness.hooperHint')}
                   </p>
                 </div>
 
@@ -468,7 +486,7 @@ export const WellnessPage: React.FC = () => {
                 <div className="space-y-2">
                   <div className="flex justify-between items-center text-xs">
                     <span className="font-bold text-text-primary flex items-center gap-1.5">
-                      <Zap className="w-4 h-4 text-amber-500" /> Nivell de Fatiga Acumulada
+                      <Zap className="w-4 h-4 text-amber-500" /> {t('wellness.fatigueLabel')}
                     </span>
                     <span className="font-extrabold text-brand-600">{fatiga} / 5</span>
                   </div>
@@ -482,9 +500,9 @@ export const WellnessPage: React.FC = () => {
                     className="w-full accent-brand-500 h-2 bg-slate-200 rounded-lg cursor-pointer"
                   />
                   <div className="flex justify-between text-[10px] text-text-muted">
-                    <span>Molt descansat (1)</span>
-                    <span>Moderat (3)</span>
-                    <span>Extremadament cansat (5)</span>
+                    <span>{t('wellness.fatigueLow')}</span>
+                    <span>{t('wellness.fatigueMid')}</span>
+                    <span>{t('wellness.fatigueHigh')}</span>
                   </div>
                 </div>
 
@@ -492,7 +510,7 @@ export const WellnessPage: React.FC = () => {
                 <div className="space-y-2 pt-2">
                   <div className="flex justify-between items-center text-xs">
                     <span className="font-bold text-text-primary flex items-center gap-1.5">
-                      <Moon className="w-4 h-4 text-indigo-500" /> Qualitat i Hores de Son
+                      <Moon className="w-4 h-4 text-indigo-500" /> {t('wellness.sleepLabel')}
                     </span>
                     <span className="font-extrabold text-brand-600">{son} / 5</span>
                   </div>
@@ -506,9 +524,9 @@ export const WellnessPage: React.FC = () => {
                     className="w-full accent-brand-500 h-2 bg-slate-200 rounded-lg cursor-pointer"
                   />
                   <div className="flex justify-between text-[10px] text-text-muted">
-                    <span>Insomni / Molt dolent (1)</span>
-                    <span>Normal (3)</span>
-                    <span>Profund i reparador (5)</span>
+                    <span>{t('wellness.sleepLow')}</span>
+                    <span>{t('wellness.sleepMid')}</span>
+                    <span>{t('wellness.sleepHigh')}</span>
                   </div>
                 </div>
 
@@ -516,7 +534,7 @@ export const WellnessPage: React.FC = () => {
                 <div className="space-y-2 pt-2">
                   <div className="flex justify-between items-center text-xs">
                     <span className="font-bold text-text-primary flex items-center gap-1.5">
-                      <AlertTriangle className="w-4 h-4 text-orange-500" /> Nivell d'Estrès (Laboral, personal, acadèmic)
+                      <AlertTriangle className="w-4 h-4 text-orange-500" /> {t('wellness.stressLabel')}
                     </span>
                     <span className="font-extrabold text-brand-600">{estres} / 5</span>
                   </div>
@@ -530,9 +548,9 @@ export const WellnessPage: React.FC = () => {
                     className="w-full accent-brand-500 h-2 bg-slate-200 rounded-lg cursor-pointer"
                   />
                   <div className="flex justify-between text-[10px] text-text-muted">
-                    <span>Molt relaxat (1)</span>
-                    <span>Moderat (3)</span>
-                    <span>Molt angoixat / Alt estrès (5)</span>
+                    <span>{t('wellness.stressLow')}</span>
+                    <span>{t('wellness.stressMid')}</span>
+                    <span>{t('wellness.stressHigh')}</span>
                   </div>
                 </div>
 
@@ -540,7 +558,7 @@ export const WellnessPage: React.FC = () => {
                 <div className="space-y-2 pt-2">
                   <div className="flex justify-between items-center text-xs">
                     <span className="font-bold text-text-primary flex items-center gap-1.5">
-                      <Smile className="w-4 h-4 text-emerald-500" /> Estat d'Ànim i Motivació
+                      <Smile className="w-4 h-4 text-emerald-500" /> {t('wellness.moodLabel')}
                     </span>
                     <span className="font-extrabold text-brand-600">{humor} / 5</span>
                   </div>
@@ -554,9 +572,9 @@ export const WellnessPage: React.FC = () => {
                     className="w-full accent-brand-500 h-2 bg-slate-200 rounded-lg cursor-pointer"
                   />
                   <div className="flex justify-between text-[10px] text-text-muted">
-                    <span>Desmotivat / Apatia (1)</span>
-                    <span>Neutre (3)</span>
-                    <span>Pletòric / Amb moltes ganes (5)</span>
+                    <span>{t('wellness.moodLow')}</span>
+                    <span>{t('wellness.moodMid')}</span>
+                    <span>{t('wellness.moodHigh')}</span>
                   </div>
                 </div>
               </div>
@@ -566,16 +584,16 @@ export const WellnessPage: React.FC = () => {
                 <div className="border-b border-border pb-3">
                   <h3 className="text-base font-bold text-text-primary flex items-center gap-2">
                     <Flame className="w-5 h-5 text-brand-500" />
-                    Esforç Global Percebut (RPE Borg 1 a 10)
+                    {t('wellness.rpeTitle')}
                   </h3>
                   <p className="text-xs text-text-muted mt-0.5">
-                    Quina duresa general han tingut els teus entrenaments aquesta darrera setmana?
+                    {t('wellness.rpeSubtitle')}
                   </p>
                 </div>
 
                 <div className="space-y-2">
                   <div className="flex justify-between items-center text-xs">
-                    <span className="font-bold text-text-primary">Percepció de l'Esforç (sRPE)</span>
+                    <span className="font-bold text-text-primary">{t('wellness.rpeLabel')}</span>
                     <span className="text-base font-black text-brand-600">{rpe} / 10</span>
                   </div>
                   <input
@@ -588,9 +606,9 @@ export const WellnessPage: React.FC = () => {
                     className="w-full accent-brand-500 h-2 bg-slate-200 rounded-lg cursor-pointer"
                   />
                   <div className="flex justify-between text-[10px] text-text-muted">
-                    <span>Molt suau (1-2)</span>
-                    <span>Moderat (5-6)</span>
-                    <span>Duresa extrema (9-10)</span>
+                    <span>{t('wellness.rpeLow')}</span>
+                    <span>{t('wellness.rpeMid')}</span>
+                    <span>{t('wellness.rpeHigh')}</span>
                   </div>
                 </div>
               </div>
@@ -598,13 +616,13 @@ export const WellnessPage: React.FC = () => {
               {/* Free notes */}
               <div className="glass-card p-4 sm:p-6 space-y-3">
                 <label className="block text-xs font-bold text-text-secondary uppercase tracking-wider">
-                  Comentaris o Sensacions per a l'Entrenador
+                  {t('wellness.notesLabel')}
                 </label>
                 <textarea
                   rows={3}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Ex: He tingut insomni dijous pel viatge de feina, o noto la cintilla carregada en baixar desnivell..."
+                  placeholder={t('wellness.notesPlaceholder')}
                   className="w-full bg-bg-surface border border-border rounded-xl p-3 text-xs text-text-primary placeholder-text-muted focus:outline-none focus:border-brand-500"
                 />
               </div>
@@ -618,12 +636,12 @@ export const WellnessPage: React.FC = () => {
                   {isSaving ? (
                     <>
                       <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                      <span>Desant...</span>
+                      <span>{t('common.saving')}</span>
                     </>
                   ) : (
                     <>
                       <Save className="w-4 h-4" />
-                      <span>Desar Check-in de Benestar</span>
+                      <span>{t('wellness.saveBtn')}</span>
                     </>
                   )}
                 </button>
@@ -637,9 +655,9 @@ export const WellnessPage: React.FC = () => {
               <div className="border-b border-border pb-3">
                 <h4 className="text-sm font-bold text-text-primary uppercase tracking-wider flex items-center gap-2">
                   <HeartPulse className="w-4 h-4 text-brand-500" />
-                  Semàfor d'Adaptació
+                  {t('wellness.sidebarTitle')}
                 </h4>
-                <p className="text-xs text-text-muted mt-0.5">Càlcul en temps real del teu estat</p>
+                <p className="text-xs text-text-muted mt-0.5">{t('wellness.sidebarSubtitle')}</p>
               </div>
 
               {/* Status Pill Card */}
@@ -650,16 +668,16 @@ export const WellnessPage: React.FC = () => {
               </div>
 
               <div className="text-xs text-text-secondary leading-relaxed bg-bg-hover/60 p-3.5 rounded-xl border border-border">
-                <strong>Recomanació clínica:</strong> {currentStatus.recommendation}
+                <strong>{t('wellness.clinicalRec')}</strong> {currentStatus.recommendation}
               </div>
 
               <div className="space-y-2 pt-2 border-t border-border text-xs">
                 <div className="flex justify-between text-text-muted">
-                  <span>Índex Hooper:</span>
+                  <span>{t('wellness.hooperIndex')}</span>
                   <span className="font-bold text-text-primary">{hooperScore} / 20</span>
                 </div>
                 <div className="flex justify-between text-text-muted">
-                  <span>RPE Setmanal:</span>
+                  <span>{t('wellness.weeklyRpe')}</span>
                   <span className="font-bold text-text-primary">{rpe} / 10</span>
                 </div>
               </div>
@@ -675,7 +693,7 @@ export const WellnessPage: React.FC = () => {
           setIsDetailModalOpen(false)
           setSelectedAthleteDetail(null)
         }}
-        atletaNom={selectedAthleteDetail ? (selectedAthleteDetail.atleta_nom || `${selectedAthleteDetail.nom || ''} ${selectedAthleteDetail.cognoms || ''}`.trim() || 'Atleta') : ''}
+        atletaNom={selectedAthleteDetail ? (selectedAthleteDetail.atleta_nom || `${selectedAthleteDetail.nom || ''} ${selectedAthleteDetail.cognoms || ''}`.trim() || t('wellness.defaultAthlete')) : ''}
         weekStart={currentWeekStart}
         wellness={selectedAthleteDetail}
       />

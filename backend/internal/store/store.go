@@ -2,17 +2,36 @@ package store
 
 import (
 	"context"
+	"time"
 
 	"trainee-backend/internal/models"
 )
 
+// Store agrega totes les interfícies de domini per mantenir compatibilitat total amb handlers i tests.
 type Store interface {
+	AuthStore
+	CalendarStore
+	CoachingStore
+	FormsStore
+	CommunityStore
+	SystemStore
+	FinancesStore
+	AcademiaStore
+	ClubStore
+	MessagingStore
+}
+
+// AuthStore agrupa usuaris, consentiment legal, entrenadors i atletes.
+type AuthStore interface {
 	// Usuaris
 	CreateUsuari(ctx context.Context, nom, cognoms, email, passwordHash, rol, idioma string) (*models.Usuari, error)
 	GetUsuariByEmail(ctx context.Context, email string) (*models.Usuari, error)
 	GetUsuariByID(ctx context.Context, id string) (*models.Usuari, error)
+	GetUsuariAuthState(ctx context.Context, id string) (actiu bool, tokenVersion int, err error)
 	ListAllUsuaris(ctx context.Context) ([]models.Usuari, error)
 	UpdateUsuariPassword(ctx context.Context, id, passwordHash string) error
+	CreatePasswordResetToken(ctx context.Context, usuariID, tokenHash string, expiresAt time.Time) error
+	ConsumePasswordResetToken(ctx context.Context, tokenHash string) (string, error)
 	UpdateUsuariIdioma(ctx context.Context, id, idioma string) error
 	UpdateUsuariNotificacionsTauler(ctx context.Context, id string, notificacionsTauler bool) error
 	UpdateUsuariProfile(ctx context.Context, id, nom, cognoms, email string, notificacionsTauler *bool) error
@@ -47,7 +66,10 @@ type Store interface {
 	ToggleAtletaCompromisWellness(ctx context.Context, atletaID string, enabled bool) error
 	ReassignAtleta(ctx context.Context, atletaID, nouEntrenadorID string) error
 	UpdateAtletaDetails(ctx context.Context, usuariID, nom, cognoms string) error
+}
 
+// CalendarStore agrupa plantilles, activitats, setmanes, respostes, absències i recordatoris.
+type CalendarStore interface {
 	// Week Templates
 	ListWeekTemplatesByAtleta(ctx context.Context, atletaID string) ([]models.WeekTemplate, error)
 	CreateWeekTemplate(ctx context.Context, atletaID, nom string, slots []models.TemplateSlotRequest) (*models.WeekTemplate, error)
@@ -82,7 +104,10 @@ type Store interface {
 	// Reminders
 	IncrementAutoReminder(ctx context.Context, atletaID string, weekStart string) error
 	IncrementManualReminder(ctx context.Context, atletaID string, weekStart string) error
+}
 
+// CoachingStore agrupa competicions, tests, nutrició, wellness i curses d'equip.
+type CoachingStore interface {
 	// Competicions
 	CreateCompeticio(ctx context.Context, atletaID, entrenadorID string, req models.CreateCompeticioRequest) (*models.Competicio, error)
 	GetCompeticioByID(ctx context.Context, id string) (*models.Competicio, error)
@@ -103,9 +128,35 @@ type Store interface {
 	TraspassarTest(ctx context.Context, entrenadorID, testID string) error
 	UpdateEstatRecordatori(ctx context.Context, entrenadorID, testID, estat string) error
 
-	// Setmanes
+	// Nutrició
+	CreateNutricioPlan(ctx context.Context, entrenadorID string, req models.CreateNutricioPlanRequest) (*models.NutricioPlanWithDetails, error)
+	CreateNutricioRevision(ctx context.Context, planID string, req models.CreateNutricioRevisionRequest) (*models.NutricioRevision, error)
+	AddNutricioFeedback(ctx context.Context, revisionID, atletaID string, req models.CreateNutricioFeedbackRequest) (*models.NutricioFeedback, error)
+	GetNutricioPlanDetails(ctx context.Context, planID string) (*models.NutricioPlanWithDetails, error)
+	GetNutricioPlanByRevisionID(ctx context.Context, revisionID string) (*models.NutricioPlanWithDetails, error)
+	ListNutricioPlansByAtleta(ctx context.Context, atletaID string) ([]models.NutricioPlanWithDetails, error)
+	ListNutricioPlansByEntrenador(ctx context.Context, entrenadorID string) ([]models.NutricioPlanWithDetails, error)
+	ListAllNutricioPlans(ctx context.Context) ([]models.NutricioPlanWithDetails, error)
+	UpdateNutricioPlanEstat(ctx context.Context, planID, estat string) error
+	DeleteNutricioPlan(ctx context.Context, planID string) error
 
-	// Forms / Onboarding
+	// Wellness
+	SubmitWellness(ctx context.Context, atletaID string, req models.SubmitWellnessRequest) error
+	GetWellnessByAtletaAndWeek(ctx context.Context, atletaID, weekStart string) (*models.WellnessData, error)
+	GetEntrenadorWellnessOverview(ctx context.Context, entrenadorID, weekStart string) (*models.EntrenadorWellnessOverviewResponse, error)
+
+	// Team Competitions
+	ListTeamCompetitions(ctx context.Context, currentUserID string) ([]models.TeamCompetition, error)
+	CreateTeamCompetition(ctx context.Context, usuariID string, req models.CreateTeamCompetitionRequest) (*models.TeamCompetition, error)
+	UpdateTeamCompetition(ctx context.Context, compID, usuariID string, isCoachOrAdmin bool, req models.CreateTeamCompetitionRequest) (*models.TeamCompetition, []string, error)
+	GetTeamCompetitionModalitatGPXLocation(ctx context.Context, compID, modalitatID string) (r2Key string, gpxURL string, filename string, err error)
+	DeleteTeamCompetition(ctx context.Context, teamCompetitionID, usuariID string, isCoachOrAdmin bool) ([]string, error)
+	JoinTeamCompetition(ctx context.Context, teamCompetitionID, usuariID string, req models.JoinTeamCompetitionRequest) error
+	LeaveTeamCompetition(ctx context.Context, teamCompetitionID, usuariID string) error
+}
+
+// FormsStore agrupa formularis dinàmics i respostes d'onboarding.
+type FormsStore interface {
 	ListForms(ctx context.Context) ([]models.FormWithQuestions, error)
 	CreateForm(ctx context.Context, req models.CreateFormRequest) (*models.Form, error)
 	GetFormDetails(ctx context.Context, id string) (*models.FormWithQuestions, error)
@@ -129,7 +180,10 @@ type Store interface {
 	UpdateFormAnswer(ctx context.Context, answerID string, req models.UpdateFormAnswerRequest) error
 	SubmitFormResponse(ctx context.Context, formID string, req models.SubmitFormResponseRequest, userID string) error
 	AssignFormResponseEntrenador(ctx context.Context, responseID string, entrenadorID *string) error
+}
 
+// SystemStore agrupa estadístiques, logs i configuració del sistema.
+type SystemStore interface {
 	// Statistics
 	GetStatisticsDashboard(ctx context.Context, months int) (*models.StatisticsDashboardResponse, error)
 
@@ -140,7 +194,10 @@ type Store interface {
 	// System Settings
 	GetSystemSetting(ctx context.Context, key string) ([]byte, error)
 	UpdateSystemSetting(ctx context.Context, key string, value []byte) error
+}
 
+// CommunityStore agrupa anuncis, feedback tickets i catàleg/comandes de material.
+type CommunityStore interface {
 	// Anuncis
 	ListAnuncis(ctx context.Context) ([]models.Anunci, error)
 	CreateAnunci(ctx context.Context, autorID string, req models.CreateAnunciRequest, estat string) (*models.Anunci, error)
@@ -169,34 +226,10 @@ type Store interface {
 	UpdateMaterialComanda(ctx context.Context, id string, req models.UpdateMaterialComandaRequest) (*models.MaterialComanda, error)
 	DeleteMaterialComanda(ctx context.Context, id string) error
 	BulkUpdateMaterialComandesState(ctx context.Context, comandaIDs []string, nouEstat string) error
+}
 
-	// Nutrició
-	CreateNutricioPlan(ctx context.Context, entrenadorID string, req models.CreateNutricioPlanRequest) (*models.NutricioPlanWithDetails, error)
-	CreateNutricioRevision(ctx context.Context, planID string, req models.CreateNutricioRevisionRequest) (*models.NutricioRevision, error)
-	AddNutricioFeedback(ctx context.Context, revisionID, atletaID string, req models.CreateNutricioFeedbackRequest) (*models.NutricioFeedback, error)
-	GetNutricioPlanDetails(ctx context.Context, planID string) (*models.NutricioPlanWithDetails, error)
-	GetNutricioPlanByRevisionID(ctx context.Context, revisionID string) (*models.NutricioPlanWithDetails, error)
-	ListNutricioPlansByAtleta(ctx context.Context, atletaID string) ([]models.NutricioPlanWithDetails, error)
-	ListNutricioPlansByEntrenador(ctx context.Context, entrenadorID string) ([]models.NutricioPlanWithDetails, error)
-	ListAllNutricioPlans(ctx context.Context) ([]models.NutricioPlanWithDetails, error)
-	UpdateNutricioPlanEstat(ctx context.Context, planID, estat string) error
-	DeleteNutricioPlan(ctx context.Context, planID string) error
-
-	// Wellness
-	SubmitWellness(ctx context.Context, atletaID string, req models.SubmitWellnessRequest) error
-	GetWellnessByAtletaAndWeek(ctx context.Context, atletaID, weekStart string) (*models.WellnessData, error)
-	GetEntrenadorWellnessOverview(ctx context.Context, entrenadorID, weekStart string) (*models.EntrenadorWellnessOverviewResponse, error)
-
-	// Team Competitions
-	ListTeamCompetitions(ctx context.Context, currentUserID string) ([]models.TeamCompetition, error)
-	CreateTeamCompetition(ctx context.Context, usuariID string, req models.CreateTeamCompetitionRequest) (*models.TeamCompetition, error)
-	UpdateTeamCompetition(ctx context.Context, compID, usuariID string, isCoachOrAdmin bool, req models.CreateTeamCompetitionRequest) (*models.TeamCompetition, []string, error)
-	GetTeamCompetitionModalitatGPXLocation(ctx context.Context, compID, modalitatID string) (r2Key string, gpxURL string, filename string, err error)
-	DeleteTeamCompetition(ctx context.Context, teamCompetitionID, usuariID string, isCoachOrAdmin bool) ([]string, error)
-	JoinTeamCompetition(ctx context.Context, teamCompetitionID, usuariID string, req models.JoinTeamCompetitionRequest) error
-	LeaveTeamCompetition(ctx context.Context, teamCompetitionID, usuariID string) error
-
-	// Administració i Finances
+// FinancesStore agrupa l'ERP d'administració, facturació, liquidacions, tresoreria i conciliació bancària.
+type FinancesStore interface {
 	GetFinConfiguracioEmpresa(ctx context.Context) (*models.FinConfiguracioEmpresa, error)
 	UpdateFinConfiguracioEmpresa(ctx context.Context, req models.FinConfiguracioEmpresa) (*models.FinConfiguracioEmpresa, error)
 	ListFinImpostos(ctx context.Context) ([]models.FinImpost, error)
@@ -316,8 +349,10 @@ type Store interface {
 	// Quadratura Ad-hoc Admin DATOS FACTURACION -> Atletes & UNEs
 	GetAdminBillingSyncPreview(ctx context.Context, formID string) (*models.AdminBillingSyncPreviewResponse, error)
 	ApplyAdminBillingSync(ctx context.Context, req models.AdminBillingSyncApplyRequest) (*models.AdminBillingSyncApplyResponse, error)
+}
 
-	// Mòdul Acadèmia TrainEE
+// AcademiaStore agrupa el mòdul d'Acadèmia TrainEE.
+type AcademiaStore interface {
 	ListAcademiaCategories(ctx context.Context) ([]models.AcademiaCategoria, error)
 	UpsertAcademiaCategoriaOnTheFly(ctx context.Context, rawNom string, ordre int) (*models.AcademiaCategoria, error)
 	DeleteAcademiaCategoria(ctx context.Context, id string) error
@@ -336,7 +371,10 @@ type Store interface {
 	ClaimAcademiaCoachNotification(ctx context.Context, llicoID, usuariID string) (bool, error)
 	ResetAcademiaCoachNotification(ctx context.Context, llicoID, usuariID string) error
 	GetAcademiaLlicoAnalitica(ctx context.Context, llicoID string) (*models.AcademiaLlicoAnaliticaResponse, error)
+}
 
+// ClubStore agrupa sortides mensuals, carpool unificat i training camps.
+type ClubStore interface {
 	// Mòdul Club · Sortides Mensuals
 	ListClubSortides(ctx context.Context, includeDrafts bool, viewerUserID *string) ([]models.ClubSortida, error)
 	GetClubSortidaDetailByID(ctx context.Context, id string, viewerUserID *string, viewerEmail string, manageToken string, isCoach bool) (*models.ClubSortidaDetailResponse, error)
@@ -367,21 +405,6 @@ type Store interface {
 	GetCarpoolRequestMeta(ctx context.Context, tipus, eventID, usuariID string) (*models.CarpoolRequestNotificationMeta, error)
 	RespondCarpoolRequest(ctx context.Context, tipus, eventID, entryID, actorUserID string, isCoachOrAdmin bool, accio string) (*models.CarpoolRequestNotificationMeta, error)
 
-	// Missatgeria Interna i Push Notifications
-	SearchMessagingUsers(ctx context.Context, currentUserID, query string) ([]models.MissatgeUserSummary, error)
-	GetUserNotificationContact(ctx context.Context, usuariID string) (*models.MissatgeUserSummary, error)
-	GetOrCreateConversa(ctx context.Context, user1ID, user2ID string) (*models.MissatgeConversa, error)
-	ListConversesByUser(ctx context.Context, usuariID string) ([]models.MissatgeConversa, error)
-	GetConversaMessages(ctx context.Context, conversaID, usuariID string) (*models.MissatgeConversa, []models.MissatgeItem, error)
-	CountUnreadMessages(ctx context.Context, usuariID string) (int, error)
-	HasPendingCarpoolSolicitudMessage(ctx context.Context, refEntryID, receptorID string) (bool, error)
-	CreateMissatge(ctx context.Context, emissorID, receptorID, cos, tipus, refEventTipus string, refEventID, refEntryID *string, refEstat string) (*models.MissatgeItem, error)
-	UpdateMissatgesRefEstat(ctx context.Context, refEntryID, newEstat string) error
-	UpsertPushSubscription(ctx context.Context, usuariID string, req models.UpsertPushSubscriptionRequest) error
-	DeletePushSubscription(ctx context.Context, usuariID, endpoint string) error
-	DeletePushSubscriptionByEndpoint(ctx context.Context, endpoint string) error
-	ListPushSubscriptionsByUser(ctx context.Context, usuariID string) ([]models.PushSubscription, error)
-
 	// Mòdul Club · Training Camps
 	ListClubTrainingCamps(ctx context.Context, includeDrafts bool, viewerUserID *string) ([]models.ClubTrainingCamp, error)
 	GetClubTrainingCampDetailByID(ctx context.Context, id string, viewerUserID *string, viewerEmail string, manageToken string, isCoach bool) (*models.ClubTrainingCampDetailResponse, error)
@@ -403,4 +426,19 @@ type Store interface {
 	UnlinkClubCampCompra(ctx context.Context, campID, compraID string) error
 }
 
-
+// MessagingStore agrupa missatgeria interna i subscripcions Web Push.
+type MessagingStore interface {
+	SearchMessagingUsers(ctx context.Context, currentUserID, query string) ([]models.MissatgeUserSummary, error)
+	GetUserNotificationContact(ctx context.Context, usuariID string) (*models.MissatgeUserSummary, error)
+	GetOrCreateConversa(ctx context.Context, user1ID, user2ID string) (*models.MissatgeConversa, error)
+	ListConversesByUser(ctx context.Context, usuariID string) ([]models.MissatgeConversa, error)
+	GetConversaMessages(ctx context.Context, conversaID, usuariID string) (*models.MissatgeConversa, []models.MissatgeItem, error)
+	CountUnreadMessages(ctx context.Context, usuariID string) (int, error)
+	HasPendingCarpoolSolicitudMessage(ctx context.Context, refEntryID, receptorID string) (bool, error)
+	CreateMissatge(ctx context.Context, emissorID, receptorID, cos, tipus, refEventTipus string, refEventID, refEntryID *string, refEstat string) (*models.MissatgeItem, error)
+	UpdateMissatgesRefEstat(ctx context.Context, refEntryID, newEstat string) error
+	UpsertPushSubscription(ctx context.Context, usuariID string, req models.UpsertPushSubscriptionRequest) error
+	DeletePushSubscription(ctx context.Context, usuariID, endpoint string) error
+	DeletePushSubscriptionByEndpoint(ctx context.Context, endpoint string) error
+	ListPushSubscriptionsByUser(ctx context.Context, usuariID string) ([]models.PushSubscription, error)
+}

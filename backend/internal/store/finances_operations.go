@@ -3,10 +3,13 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/shopspring/decimal"
 	"trainee-backend/internal/models"
 )
 
@@ -234,20 +237,40 @@ func (s *PostgresStore) ListFinFacturesByUsuari(ctx context.Context, usuariID st
 	return list, rows.Err()
 }
 
-func computeVendaAmounts(req models.UpsertFinFacturaVendaRequest) (base, ivaPct, ivaImp, irpfPct, irpfImp, total, pendent float64) {
-	ivaPct = roundCurrency(req.IvaPercentatge)
-	irpfPct = roundCurrency(req.IrpfPercentatge)
-	if req.TotalPvp != nil && *req.TotalPvp != 0 {
-		pvp := roundCurrency(*req.TotalPvp)
-		base = roundCurrency(pvp / (1.0 + ivaPct/100.0))
-		ivaImp = roundCurrency(pvp - base)
-		irpfImp = roundCurrency(base * irpfPct / 100.0)
-		total = roundCurrency(pvp - irpfImp)
+var decimalHundred = decimal.NewFromInt(100)
+var decimalOne = decimal.NewFromInt(1)
+
+func computeTaxAmountsDecimal(baseOrPVP float64, isPVP bool, ivaPctIn, irpfPctIn float64) (base, ivaPct, ivaImp, irpfPct, irpfImp, total float64) {
+	ivaPctD := decimal.NewFromFloat(ivaPctIn).Round(2)
+	irpfPctD := decimal.NewFromFloat(irpfPctIn).Round(2)
+
+	var baseD, ivaImpD, irpfImpD, totalD decimal.Decimal
+	if isPVP {
+		pvpD := decimal.NewFromFloat(baseOrPVP).Round(2)
+		divisor := decimalOne.Add(ivaPctD.Div(decimalHundred))
+		baseD = pvpD.Div(divisor).Round(2)
+		ivaImpD = pvpD.Sub(baseD).Round(2)
+		irpfImpD = baseD.Mul(irpfPctD).Div(decimalHundred).Round(2)
+		totalD = pvpD.Sub(irpfImpD).Round(2)
 	} else {
-		base = roundCurrency(req.BaseImposable)
-		ivaImp = roundCurrency(base * ivaPct / 100.0)
-		irpfImp = roundCurrency(base * irpfPct / 100.0)
-		total = roundCurrency(base + ivaImp - irpfImp)
+		baseD = decimal.NewFromFloat(baseOrPVP).Round(2)
+		ivaImpD = baseD.Mul(ivaPctD).Div(decimalHundred).Round(2)
+		irpfImpD = baseD.Mul(irpfPctD).Div(decimalHundred).Round(2)
+		totalD = baseD.Add(ivaImpD).Sub(irpfImpD).Round(2)
+	}
+	return baseD.InexactFloat64(),
+		ivaPctD.InexactFloat64(),
+		ivaImpD.InexactFloat64(),
+		irpfPctD.InexactFloat64(),
+		irpfImpD.InexactFloat64(),
+		totalD.InexactFloat64()
+}
+
+func computeVendaAmounts(req models.UpsertFinFacturaVendaRequest) (base, ivaPct, ivaImp, irpfPct, irpfImp, total, pendent float64) {
+	if req.TotalPvp != nil && *req.TotalPvp != 0 {
+		base, ivaPct, ivaImp, irpfPct, irpfImp, total = computeTaxAmountsDecimal(*req.TotalPvp, true, req.IvaPercentatge, req.IrpfPercentatge)
+	} else {
+		base, ivaPct, ivaImp, irpfPct, irpfImp, total = computeTaxAmountsDecimal(req.BaseImposable, false, req.IvaPercentatge, req.IrpfPercentatge)
 	}
 	if total > 0 {
 		pendent = total
@@ -396,11 +419,15 @@ func (s *PostgresStore) DeleteFinFacturaVenda(ctx context.Context, id string) er
 	}
 
 	if fitaID != nil {
-		_, _ = tx.Exec(ctx, `UPDATE fin_plans_camp_fites SET factura_id = NULL WHERE id = $1`, *fitaID)
-		_, _ = tx.Exec(ctx, `
+		if _, err := tx.Exec(ctx, `UPDATE fin_plans_camp_fites SET factura_id = NULL WHERE id = $1`, *fitaID); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `
 			UPDATE fin_plans_camp SET estat = 'actiu', updated_at = now()
 			WHERE id = (SELECT pla_camp_id FROM fin_plans_camp_fites WHERE id = $1)
-		`, *fitaID)
+		`, *fitaID); err != nil {
+			return err
+		}
 	}
 
 	_, err = tx.Exec(ctx, `DELETE FROM fin_factures_venda WHERE id = $1 AND estat_document = 'esborrany'`, id)
@@ -488,11 +515,13 @@ func (s *PostgresStore) EmetreFinFacturaVenda(ctx context.Context, id string, re
 	// Snapshot Emissor
 	var emissorSnap map[string]any
 	var raoSocial, nomCom, nifEmp, adrEmp, cpEmp, pobEmp, provEmp, paisEmp, emailEmp, telEmp, ibanEmp, logoEmp, peuEmp string
-	_ = tx.QueryRow(ctx, `
+	if errEmp := tx.QueryRow(ctx, `
 		SELECT rao_social, nom_comercial, nif_cif, adreca, cp, poblacio, provincia, pais,
 		       email_administracio, telefon, iban_principal, logo_url, peu_legal
 		FROM fin_configuracio_empresa WHERE id = 1
-	`).Scan(&raoSocial, &nomCom, &nifEmp, &adrEmp, &cpEmp, &pobEmp, &provEmp, &paisEmp, &emailEmp, &telEmp, &ibanEmp, &logoEmp, &peuEmp)
+	`).Scan(&raoSocial, &nomCom, &nifEmp, &adrEmp, &cpEmp, &pobEmp, &provEmp, &paisEmp, &emailEmp, &telEmp, &ibanEmp, &logoEmp, &peuEmp); errEmp != nil && !errors.Is(errEmp, pgx.ErrNoRows) {
+		return nil, fmt.Errorf("error llegint configuració fiscal de l'emissor: %w", errEmp)
+	}
 	emissorSnap = map[string]any{
 		"rao_social":     raoSocial,
 		"nom_comercial":  nomCom,
@@ -512,10 +541,12 @@ func (s *PostgresStore) EmetreFinFacturaVenda(ctx context.Context, id string, re
 
 	// Snapshot Client
 	var nomCli, tipusIDCli, nifCli, adrCli, cpCli, pobCli, provCli, paisCli, emailCli string
-	_ = tx.QueryRow(ctx, `
+	if errCli := tx.QueryRow(ctx, `
 		SELECT nom_fiscal, tipus_id_fiscal, nif_cif, adreca, cp, poblacio, provincia, pais, email
 		FROM fin_clients WHERE id = $1
-	`, clientID).Scan(&nomCli, &tipusIDCli, &nifCli, &adrCli, &cpCli, &pobCli, &provCli, &paisCli, &emailCli)
+	`, clientID).Scan(&nomCli, &tipusIDCli, &nifCli, &adrCli, &cpCli, &pobCli, &provCli, &paisCli, &emailCli); errCli != nil && !errors.Is(errCli, pgx.ErrNoRows) {
+		return nil, fmt.Errorf("error llegint dades fiscals del client: %w", errCli)
+	}
 	clientSnap := map[string]any{
 		"nom_fiscal":      nomCli,
 		"tipus_id_fiscal": tipusIDCli,
@@ -549,27 +580,40 @@ func (s *PostgresStore) EmetreFinFacturaVenda(ctx context.Context, id string, re
 }
 
 func (s *PostgresStore) ConciliarFinFacturaVenda(ctx context.Context, id string, req models.ConciliarDocumentRequest) (*models.FinFacturaVenda, error) {
-	fv, err := s.GetFinFacturaVendaByID(ctx, id)
+	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if fv.EstatDocument != "emesa" {
+	defer tx.Rollback(ctx)
+
+	var estatDoc string
+	var totalFactura, importPendent float64
+	err = tx.QueryRow(ctx, `
+		SELECT estat_document, total_factura::float8, import_pendent::float8
+		FROM fin_factures_venda
+		WHERE id = $1
+		FOR UPDATE
+	`, id).Scan(&estatDoc, &totalFactura, &importPendent)
+	if err != nil {
+		return nil, err
+	}
+	if estatDoc != "emesa" {
 		return nil, fmt.Errorf("només es poden conciliar factures emeses")
 	}
-	if fv.TotalFactura > 0 && fv.ImportPendent > 0.009 {
+	if totalFactura > 0 && importPendent > 0.009 {
 		notes := req.Notes
 		if notes == "" {
 			notes = "Cobrament conciliat al 100%"
 		}
-		_, err = s.pool.Exec(ctx, `
+		_, err = tx.Exec(ctx, `
 			INSERT INTO fin_factures_cobraments (factura_id, data_cobrament, import, metode_pagament, notes)
 			VALUES ($1, $2::date, $3, 'conciliacio', $4)
-		`, id, req.DataConciliacio, roundCurrency(fv.ImportPendent), notes)
+		`, id, req.DataConciliacio, roundCurrency(importPendent), notes)
 		if err != nil {
 			return nil, err
 		}
 	}
-	_, err = s.pool.Exec(ctx, `
+	_, err = tx.Exec(ctx, `
 		UPDATE fin_factures_venda
 		SET estat_cobrament = 'pagada', data_conciliacio = $1::date,
 		    import_cobrat = total_factura, import_pendent = 0,
@@ -578,6 +622,9 @@ func (s *PostgresStore) ConciliarFinFacturaVenda(ctx context.Context, id string,
 		WHERE id = $3 AND estat_document = 'emesa'
 	`, req.DataConciliacio, req.Notes, id)
 	if err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
 		return nil, err
 	}
 	return s.GetFinFacturaVendaByID(ctx, id)
@@ -625,10 +672,33 @@ func (s *PostgresStore) CrearAbonamentFacturaVenda(ctx context.Context, origenID
 		esTotal = false
 	}
 
-	negBase := -baseAbs
-	negIva := roundCurrency(negBase * orig.IvaPercentatge / 100.0)
-	negIrpf := roundCurrency(negBase * orig.IrpfPercentatge / 100.0)
-	negTotal := roundCurrency(negBase + negIva - negIrpf)
+	var negBase, negIva, negIrpf, negTotal float64
+	if esTotal {
+		var alreadyCredited bool
+		if errDup := s.pool.QueryRow(ctx, `
+			SELECT EXISTS(
+				SELECT 1 FROM fin_factures_venda
+				WHERE factura_origen_id = $1
+				  AND tipus_factura = 'R1'
+				  AND estat_document = 'emesa'
+				  AND ABS(total_factura + $2) <= 0.02
+			)
+		`, orig.ID, orig.TotalFactura).Scan(&alreadyCredited); errDup != nil {
+			return nil, errDup
+		}
+		if alreadyCredited {
+			return nil, fmt.Errorf("aquesta factura ja disposa d'un abonament total emès")
+		}
+		negBase = -orig.BaseImposable
+		negIva = -orig.IvaImport
+		negIrpf = -orig.IrpfImport
+		negTotal = -orig.TotalFactura
+	} else {
+		negBase = -baseAbs
+		negIva = roundCurrency(negBase * orig.IvaPercentatge / 100.0)
+		negIrpf = roundCurrency(negBase * orig.IrpfPercentatge / 100.0)
+		negTotal = roundCurrency(negBase + negIva - negIrpf)
+	}
 
 	dataEmissio := req.DataEmissio
 	if dataEmissio == "" {
@@ -643,7 +713,10 @@ func (s *PostgresStore) CrearAbonamentFacturaVenda(ctx context.Context, origenID
 		}
 	}
 
-	origNum := origenID[:8]
+	origNum := origenID
+	if len(origNum) > 8 {
+		origNum = origNum[:8]
+	}
 	if orig.NumeroComplet != nil {
 		origNum = *orig.NumeroComplet
 	}
@@ -681,7 +754,9 @@ func (s *PostgresStore) CrearAbonamentFacturaVenda(ctx context.Context, origenID
 		}
 		// Si és abonament total d'una factura que encara no s'havia cobrat, compensem ambdues perquè no quedin pendents a caixa
 		if esTotal && (orig.EstatCobrament == "pendent" || orig.EstatCobrament == "impagada") {
-			_, _ = s.pool.Exec(ctx, `UPDATE fin_factures_venda SET estat_cobrament = 'compensada', import_pendent = 0, updated_at = now() WHERE id IN ($1, $2)`, orig.ID, rectID)
+			if _, errComp := s.pool.Exec(ctx, `UPDATE fin_factures_venda SET estat_cobrament = 'compensada', import_pendent = 0, updated_at = now() WHERE id IN ($1, $2)`, orig.ID, rectID); errComp != nil {
+				return nil, fmt.Errorf("error compensant la factura original i l'abonament: %w", errComp)
+			}
 			return s.GetFinFacturaVendaByID(ctx, rectID)
 		}
 		return emitted, nil
@@ -694,21 +769,10 @@ func (s *PostgresStore) CrearAbonamentFacturaVenda(ctx context.Context, origenID
 // ============================================================
 
 func computeCompraAmounts(req models.UpsertFinCompraRequest) (base, ivaPct, ivaImp, irpfPct, irpfImp, total float64) {
-	ivaPct = roundCurrency(req.IvaPercentatge)
-	irpfPct = roundCurrency(req.IrpfPercentatge)
 	if req.PreuAmbIva != nil && *req.PreuAmbIva != 0 {
-		pvp := roundCurrency(*req.PreuAmbIva)
-		base = roundCurrency(pvp / (1.0 + ivaPct/100.0))
-		ivaImp = roundCurrency(pvp - base)
-		irpfImp = roundCurrency(base * irpfPct / 100.0)
-		total = roundCurrency(pvp - irpfImp)
-	} else {
-		base = roundCurrency(req.BaseImposable)
-		ivaImp = roundCurrency(base * ivaPct / 100.0)
-		irpfImp = roundCurrency(base * irpfPct / 100.0)
-		total = roundCurrency(base + ivaImp - irpfImp)
+		return computeTaxAmountsDecimal(*req.PreuAmbIva, true, req.IvaPercentatge, req.IrpfPercentatge)
 	}
-	return
+	return computeTaxAmountsDecimal(req.BaseImposable, false, req.IvaPercentatge, req.IrpfPercentatge)
 }
 
 func (s *PostgresStore) ListFinCompres(ctx context.Context, estatPag, unitatID, entrenadorID string) ([]models.FinCompra, error) {
@@ -786,6 +850,50 @@ func (s *PostgresStore) ListFinCompres(ctx context.Context, estatPag, unitatID, 
 	return list, rows.Err()
 }
 
+func (s *PostgresStore) getFinCompraByID(ctx context.Context, id string) (*models.FinCompra, error) {
+	var c models.FinCompra
+	err := s.pool.QueryRow(ctx, `
+		SELECT c.id, c.proveidor_id, p.nom_fiscal, p.nif_cif, c.num_factura_proveidor,
+		       c.unitat_negoci_id, COALESCE(un.nom, ''), c.entrenador_id, en.nom,
+		       c.article_id, ar.nom, c.concepte,
+		       c.base_imposable::float8, c.iva_percentatge::float8, c.iva_import::float8,
+		       c.irpf_percentatge::float8, c.irpf_import::float8, c.total_pagar::float8,
+		       TO_CHAR(c.data_emissio, 'YYYY-MM-DD'), TO_CHAR(c.data_venciment, 'YYYY-MM-DD'),
+		       TO_CHAR(c.periode_inici, 'YYYY-MM-DD'), TO_CHAR(c.periode_fi, 'YYYY-MM-DD'),
+		       c.estat_pagament,
+		       CASE WHEN c.data_conciliacio IS NOT NULL THEN TO_CHAR(c.data_conciliacio, 'YYYY-MM-DD') ELSE NULL END,
+		       c.fitxer_adjunt_path, c.notes,
+		       COALESCE(c.training_camp_id, tc_art.id)::text, COALESCE(tc.titol, ''),
+		       c.created_at
+		FROM fin_compres c
+		JOIN fin_proveidors p ON p.id = c.proveidor_id
+		LEFT JOIN fin_unitats_negoci un ON un.id = c.unitat_negoci_id
+		LEFT JOIN entrenadors en ON en.id = c.entrenador_id
+		LEFT JOIN fin_articles ar ON ar.id = c.article_id
+		LEFT JOIN LATERAL (
+			SELECT id FROM club_training_camps
+			WHERE article_id = c.article_id
+			ORDER BY created_at DESC LIMIT 1
+		) tc_art ON c.training_camp_id IS NULL AND c.article_id IS NOT NULL
+		LEFT JOIN club_training_camps tc ON tc.id = COALESCE(c.training_camp_id, tc_art.id)
+		WHERE c.id = $1
+	`, id).Scan(
+		&c.ID, &c.ProveidorID, &c.ProveidorNom, &c.ProveidorNif, &c.NumFacturaProveidor,
+		&c.UnitatNegociID, &c.UnitatNegociNom, &c.EntrenadorID, &c.EntrenadorNom,
+		&c.ArticleID, &c.ArticleNom, &c.Concepte,
+		&c.BaseImposable, &c.IvaPercentatge, &c.IvaImport,
+		&c.IrpfPercentatge, &c.IrpfImport, &c.TotalPagar,
+		&c.DataEmissio, &c.DataVenciment, &c.PeriodeInici, &c.PeriodeFi,
+		&c.EstatPagament, &c.DataConciliacio, &c.FitxerAdjuntPath, &c.Notes,
+		&c.TrainingCampID, &c.TrainingCampTitol,
+		&c.CreatedAt,
+	)
+	if err != nil {
+		return nil, err
+	}
+	return &c, nil
+}
+
 func (s *PostgresStore) CreateFinCompra(ctx context.Context, req models.UpsertFinCompraRequest) (*models.FinCompra, error) {
 	base, ivaPct, ivaImp, irpfPct, irpfImp, total := computeCompraAmounts(req)
 	campID := s.resolveTrainingCampID(ctx, nullableUUID(req.TrainingCampID), nullableUUID(req.ArticleID))
@@ -818,16 +926,7 @@ func (s *PostgresStore) CreateFinCompra(ctx context.Context, req models.UpsertFi
 		return nil, err
 	}
 
-	list, err := s.ListFinCompres(ctx, "", "", "")
-	if err != nil {
-		return nil, err
-	}
-	for _, it := range list {
-		if it.ID == id {
-			return &it, nil
-		}
-	}
-	return nil, fmt.Errorf("compra creada però no recuperada")
+	return s.getFinCompraByID(ctx, id)
 }
 
 func (s *PostgresStore) UpdateFinCompra(ctx context.Context, id string, req models.UpsertFinCompraRequest) (*models.FinCompra, error) {
@@ -861,13 +960,7 @@ func (s *PostgresStore) UpdateFinCompra(ctx context.Context, id string, req mode
 	if err != nil {
 		return nil, err
 	}
-	list, _ := s.ListFinCompres(ctx, "", "", "")
-	for _, it := range list {
-		if it.ID == id {
-			return &it, nil
-		}
-	}
-	return nil, nil
+	return s.getFinCompraByID(ctx, id)
 }
 
 func (s *PostgresStore) DeleteFinCompra(ctx context.Context, id string) error {
@@ -949,6 +1042,39 @@ func (s *PostgresStore) ListFinDespeses(ctx context.Context, estatPag, unitatID,
 	return list, rows.Err()
 }
 
+func (s *PostgresStore) getFinDespesaByID(ctx context.Context, id string) (*models.FinDespesa, error) {
+	var d models.FinDespesa
+	err := s.pool.QueryRow(ctx, `
+		SELECT d.id, d.categoria, d.beneficiari_nom, d.concepte,
+		       d.unitat_negoci_id, COALESCE(un.nom, ''), d.entrenador_id, en.nom,
+		       d.import_total::float8, d.es_recurrent, d.dia_mes_generacio,
+		       TO_CHAR(d.data_devengo, 'YYYY-MM-DD'), TO_CHAR(d.data_venciment, 'YYYY-MM-DD'),
+		       TO_CHAR(d.periode_inici, 'YYYY-MM-DD'), TO_CHAR(d.periode_fi, 'YYYY-MM-DD'),
+		       d.estat_pagament,
+		       CASE WHEN d.data_conciliacio IS NOT NULL THEN TO_CHAR(d.data_conciliacio, 'YYYY-MM-DD') ELSE NULL END,
+		       d.fitxer_adjunt_path, d.notes,
+		       d.training_camp_id::text, COALESCE(tc.titol, ''),
+		       d.created_at
+		FROM fin_despeses d
+		LEFT JOIN fin_unitats_negoci un ON un.id = d.unitat_negoci_id
+		LEFT JOIN entrenadors en ON en.id = d.entrenador_id
+		LEFT JOIN club_training_camps tc ON tc.id = d.training_camp_id
+		WHERE d.id = $1
+	`, id).Scan(
+		&d.ID, &d.Categoria, &d.BeneficiariNom, &d.Concepte,
+		&d.UnitatNegociID, &d.UnitatNegociNom, &d.EntrenadorID, &d.EntrenadorNom,
+		&d.ImportTotal, &d.EsRecurrent, &d.DiaMesGeneracio,
+		&d.DataDevengo, &d.DataVenciment, &d.PeriodeInici, &d.PeriodeFi,
+		&d.EstatPagament, &d.DataConciliacio, &d.FitxerAdjuntPath, &d.Notes,
+		&d.TrainingCampID, &d.TrainingCampTitol,
+		&d.CreatedAt,
+	)
+	if err != nil {
+		return nil, err
+	}
+	return &d, nil
+}
+
 func (s *PostgresStore) CreateFinDespesa(ctx context.Context, req models.UpsertFinDespesaRequest) (*models.FinDespesa, error) {
 	estat := req.EstatPagament
 	if estat == "" {
@@ -980,13 +1106,7 @@ func (s *PostgresStore) CreateFinDespesa(ctx context.Context, req models.UpsertF
 		return nil, err
 	}
 
-	list, _ := s.ListFinDespeses(ctx, "", "", "")
-	for _, it := range list {
-		if it.ID == id {
-			return &it, nil
-		}
-	}
-	return nil, nil
+	return s.getFinDespesaByID(ctx, id)
 }
 
 func (s *PostgresStore) UpdateFinDespesa(ctx context.Context, id string, req models.UpsertFinDespesaRequest) (*models.FinDespesa, error) {
@@ -1020,13 +1140,7 @@ func (s *PostgresStore) UpdateFinDespesa(ctx context.Context, id string, req mod
 	if err != nil {
 		return nil, err
 	}
-	list, _ := s.ListFinDespeses(ctx, "", "", "")
-	for _, it := range list {
-		if it.ID == id {
-			return &it, nil
-		}
-	}
-	return nil, nil
+	return s.getFinDespesaByID(ctx, id)
 }
 
 func (s *PostgresStore) DeleteFinDespesa(ctx context.Context, id string) error {
@@ -1329,6 +1443,10 @@ func (s *PostgresStore) GetFinInformeResultats(ctx context.Context, dataInici, d
 			finalizeRow(r)
 			resp.PerUnitatNegoci = append(resp.PerUnitatNegoci, *r)
 		}
+	}
+	if r, ok := byUnitat["__general__"]; ok {
+		finalizeRow(r)
+		resp.PerUnitatNegoci = append(resp.PerUnitatNegoci, *r)
 	}
 
 	resp.PerEntrenador = []models.FinAnalyticalRow{}

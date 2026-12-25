@@ -2,16 +2,24 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
 	"strings"
+	"syscall"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/golang-migrate/migrate/v4"
-	_ "github.com/golang-migrate/migrate/v4/database/postgres"
+	_ "github.com/golang-migrate/migrate/v4/database/pgx/v5"
 	"github.com/golang-migrate/migrate/v4/source/iofs"
 
 	"trainee-backend/config"
+	"trainee-backend/internal/auth"
 	"trainee-backend/internal/brevo"
 	"trainee-backend/internal/handlers"
 	"trainee-backend/internal/jobs"
@@ -23,13 +31,25 @@ import (
 	"trainee-backend/migrations"
 )
 
-func runMigrations(dbURL string) error {
+func buildMigrateURL(dbURL string) string {
+	lower := strings.ToLower(dbURL)
 	migrateURL := dbURL
+	switch {
+	case strings.HasPrefix(lower, "postgresql://"):
+		migrateURL = "pgx5://" + dbURL[len("postgresql://"):]
+	case strings.HasPrefix(lower, "postgres://"):
+		migrateURL = "pgx5://" + dbURL[len("postgres://"):]
+	}
 	if strings.Contains(migrateURL, "?") {
 		migrateURL += "&x-migrations-table=schema_migrations"
 	} else {
 		migrateURL += "?x-migrations-table=schema_migrations"
 	}
+	return migrateURL
+}
+
+func runMigrations(dbURL string) error {
+	migrateURL := buildMigrateURL(dbURL)
 
 	source, err := iofs.New(migrations.FS, ".")
 	if err != nil {
@@ -40,25 +60,16 @@ func runMigrations(dbURL string) error {
 	if err != nil {
 		return fmt.Errorf("error inicialitzant les migracions: %w", err)
 	}
+	defer func() {
+		_, _ = m.Close()
+	}()
 
 	version, dirty, errVer := m.Version()
 	if errVer == nil && dirty {
-		log.Printf("Avís: Base de dades en estat dirty a la versió %d. Intentant forçar a la versió %d...", version, version-1)
-		if errForce := m.Force(int(version - 1)); errForce != nil {
-			log.Printf("No s'ha pogut forçar la versió automàticament: %v", errForce)
-		}
+		return fmt.Errorf("base de dades en estat dirty a la versió %d; revisa i corregeix schema_migrations manualment abans d'arrencar", version)
 	}
 
 	if err := m.Up(); err != nil && err != migrate.ErrNoChange {
-		if strings.Contains(err.Error(), "Dirty database") {
-			v, d, _ := m.Version()
-			if d && v > 0 {
-				log.Printf("Re-intentant recuperar base de dades dirty versió %d...", v)
-				if errForce := m.Force(int(v - 1)); errForce == nil {
-					return m.Up()
-				}
-			}
-		}
 		return fmt.Errorf("error executant les migracions: %w", err)
 	}
 
@@ -67,6 +78,9 @@ func runMigrations(dbURL string) error {
 
 func main() {
 	cfg := config.Load()
+	if err := cfg.Validate(); err != nil {
+		log.Fatalf("Configuració invàlida: %v", err)
+	}
 
 	log.Println("Executant migracions...")
 	if err := runMigrations(cfg.DBURL); err != nil {
@@ -93,10 +107,12 @@ func main() {
 	// Inicialitzar JobManager (substitueix cron antic)
 	mailService := mailer.NewMailer(cfg.SMTPHost, cfg.SMTPPort, cfg.SMTPUser, cfg.SMTPPass)
 	jm := jobs.NewJobManager(s, mailService, cfg.JWTSecret)
-	if err := jm.Start(); err != nil {
-		log.Printf("Avís: No s'ha pogut iniciar el JobManager: %v", err)
+	if cfg.DisableJobs {
+		log.Println("🔒 [SEGURETAT] Cron jobs DESACTIVATS per entorn PRE/DISABLE_JOBS.")
 	} else {
-		defer jm.Stop()
+		if err := jm.Start(); err != nil {
+			log.Printf("Avís: No s'ha pogut iniciar el JobManager: %v", err)
+		}
 	}
 
 	fileUploader, err := uploader.NewUploader()
@@ -114,11 +130,22 @@ func main() {
 	clubCarpoolHandler := handlers.NewClubCarpoolHandler(s)
 	clubCampsHandler := handlers.NewClubTrainingCampsHandler(s, fileUploader, mailService, cfg.FrontendURL)
 
-	pushService, err := webpush.NewService(ctx, s, cfg.VAPIDPublicKey, cfg.VAPIDPrivateKey, cfg.VAPIDSubject)
-	if err != nil {
-		log.Printf("⚠️ Avís: No s'ha pogut inicialitzar el servei Web Push: %v", err)
+	var pushService *webpush.Service
+	if cfg.DisableWebPush {
+		log.Println("🔒 [SEGURETAT] WebPush DESACTIVAT per entorn PRE/DISABLE_WEBPUSH.")
+	} else {
+		var errPush error
+		pushService, errPush = webpush.NewService(ctx, s, cfg.VAPIDPublicKey, cfg.VAPIDPrivateKey, cfg.VAPIDSubject)
+		if errPush != nil {
+			log.Printf("⚠️ Avís: No s'ha pogut inicialitzar el servei Web Push: %v", errPush)
+		}
 	}
+	bgPool := jobs.NewWorkerPool(8, 256)
 	missatgesHandler := handlers.NewMissatgesHandler(s, mailService, pushService, cfg.FrontendURL)
+	missatgesHandler.SetWorkerPool(bgPool)
+	clubSortidesHandler.SetWorkerPool(bgPool)
+	financesHandler.SetWorkerPool(bgPool)
+	h.SetWorkerPool(bgPool)
 	clubSortidesHandler.Notifier = missatgesHandler
 	clubCarpoolHandler.Notifier = missatgesHandler
 	academiaHandler.Notifier = missatgesHandler
@@ -131,47 +158,98 @@ func main() {
 	}
 
 	r := gin.Default()
+	r.Use(middleware.RequestID())
+	r.Use(middleware.SecurityHeaders())
 	r.Use(middleware.CORS())
 
-	// Serveix fitxers estàtics de pujada
-	r.Static("/api/uploads", "./uploads")
+	// Serveix fitxers locals de pujada protegint directoris sensibles (finances/) i evitant llistat de directoris
+	serveUpload := func(c *gin.Context) {
+		rel := strings.TrimPrefix(c.Param("filepath"), "/")
+		if rel == "" || strings.Contains(rel, "..") || strings.Contains(rel, "\\") {
+			c.Status(http.StatusNotFound)
+			return
+		}
+		cleanPath := filepath.Clean(filepath.Join("uploads", filepath.FromSlash(rel)))
+		uploadsRoot := "uploads" + string(filepath.Separator)
+		if !strings.HasPrefix(cleanPath, uploadsRoot) {
+			c.Status(http.StatusForbidden)
+			return
+		}
+		if strings.HasPrefix(rel, "finances/") {
+			rawToken := auth.ExtractRequestToken(c)
+			if rawToken == "" {
+				c.JSON(http.StatusUnauthorized, gin.H{"error": "autenticació requerida per accedir a documents financers"})
+				return
+			}
+			claims, err := auth.ValidateToken(rawToken, cfg.JWTSecret)
+			if err != nil || claims.Rol == "magic_link" {
+				c.JSON(http.StatusUnauthorized, gin.H{"error": "token invàlid o expirat"})
+				return
+			}
+			sub, _ := claims.GetSubject()
+			if claims.IssuedAt != nil && auth.IsTokenRevoked(sub, claims.IssuedAt.Time) {
+				c.JSON(http.StatusUnauthorized, gin.H{"error": "sessió revocada"})
+				return
+			}
+			if claims.Rol != "admin" {
+				u, errU := s.GetUsuariByID(c.Request.Context(), sub)
+				if errU != nil || u == nil || !u.Actiu || !u.EsAdministracio {
+					c.JSON(http.StatusForbidden, gin.H{"error": "accés restringit a administració"})
+					return
+				}
+			}
+		}
+		info, err := os.Stat(cleanPath)
+		if err != nil || info.IsDir() {
+			c.Status(http.StatusNotFound)
+			return
+		}
+		c.Header("X-Content-Type-Options", "nosniff")
+		c.File(cleanPath)
+	}
+	r.GET("/api/uploads/*filepath", serveUpload)
+	r.HEAD("/api/uploads/*filepath", serveUpload)
 
 	api := r.Group("/api")
 
-	// Endpoint de health check (actiu només a PRE / no producció)
-	if cfg.Env != "production" {
-		healthHandler := func(c *gin.Context) {
-			dbStatus := "connected"
-			httpStatus := 200
-			if err := s.Ping(c.Request.Context()); err != nil {
-				dbStatus = "disconnected: " + err.Error()
-				httpStatus = 503
-			}
-			c.JSON(httpStatus, gin.H{
-				"status":   "ok",
-				"env":      cfg.Env,
-				"database": dbStatus,
+	// Endpoint de health check (actiu a tots els entorns, inclòs PRO)
+	healthHandler := func(c *gin.Context) {
+		if err := s.Ping(c.Request.Context()); err != nil {
+			c.JSON(http.StatusServiceUnavailable, gin.H{
+				"status":   "degraded",
+				"database": "disconnected",
 			})
+			return
 		}
-		r.GET("/health", healthHandler)
-		api.GET("/health", healthHandler)
+		c.JSON(http.StatusOK, gin.H{
+			"status":   "ok",
+			"database": "connected",
+		})
 	}
+	r.GET("/health", healthHandler)
+	api.GET("/health", healthHandler)
 
-	api.POST("/auth/register", h.Register)
-	api.POST("/auth/login", h.Login)
-	api.POST("/auth/magic-login", h.MagicLogin)
-	api.POST("/auth/recover-password", h.RecoverPassword)
+	authLimiter := middleware.RateLimit(20, time.Minute)
+	recoverLimiter := middleware.RateLimit(3, 15*time.Minute)
+	resetLimiter := middleware.RateLimit(10, 15*time.Minute)
+	api.POST("/auth/register", authLimiter, h.Register)
+	api.POST("/auth/login", authLimiter, h.Login)
+	api.POST("/auth/logout", h.Logout)
+	api.POST("/auth/magic-login", authLimiter, h.MagicLogin)
+	api.POST("/auth/recover-password", recoverLimiter, h.RecoverPassword)
+	api.POST("/auth/reset-password", resetLimiter, h.ResetPasswordWithToken)
+	api.POST("/admin/restore-session", authLimiter, adminHandler.RestoreAdminSession)
 	api.GET("/entrenadors", h.ListEntrenadors)
 
 	// Rutes que requereixen JWT però NO consentiment
 	jwtOnly := api.Group("")
-	jwtOnly.Use(middleware.JWTAuth(cfg.JWTSecret))
+	jwtOnly.Use(middleware.JWTAuth(cfg.JWTSecret, s))
 	{
 		jwtOnly.POST("/legal/consent", h.RecordLegalConsent)
 	}
 
 	authenticated := api.Group("")
-	authenticated.Use(middleware.JWTAuth(cfg.JWTSecret), middleware.RequireConsent(s, "v1.0"))
+	authenticated.Use(middleware.JWTAuth(cfg.JWTSecret, s), middleware.RequireConsent(s, "v1.0"))
 	{
 		authenticated.GET("/auth/me", h.GetAuthMe)
 		authenticated.GET("/usuaris/me", h.GetAuthMe)
@@ -245,7 +323,7 @@ func main() {
 	}
 
 	entrenadorRoutes := api.Group("/entrenador")
-	entrenadorRoutes.Use(middleware.JWTAuth(cfg.JWTSecret), middleware.RequireConsent(s, "v1.0"), middleware.RequireRole("entrenador"))
+	entrenadorRoutes.Use(middleware.JWTAuth(cfg.JWTSecret, s), middleware.RequireConsent(s, "v1.0"), middleware.RequireRole("entrenador"))
 	{
 		entrenadorRoutes.GET("/submissions", h.GetEntrenadorSubmissions)
 		entrenadorRoutes.GET("/wellness/overview", h.GetEntrenadorWellnessOverview)
@@ -323,7 +401,7 @@ func main() {
 
 
 	adminRoutes := api.Group("/admin")
-	adminRoutes.Use(middleware.JWTAuth(cfg.JWTSecret), middleware.RequireConsent(s, "v1.0"), middleware.RequireRole("admin"))
+	adminRoutes.Use(middleware.JWTAuth(cfg.JWTSecret, s), middleware.RequireConsent(s, "v1.0"), middleware.RequireRole("admin"))
 	{
 		adminRoutes.GET("/system-logs", systemLogsHandler.GetSystemLogs)
 		adminRoutes.GET("/usuaris", adminHandler.GetUsuaris)
@@ -342,14 +420,14 @@ func main() {
 
 	// Mòdul d'Estadístiques (Protegit: Admin o usuari amb es_estadistiques=true)
 	statisticsRoutes := api.Group("/estadistiques")
-	statisticsRoutes.Use(middleware.JWTAuth(cfg.JWTSecret), middleware.RequireConsent(s, "v1.0"), middleware.RequireStatistics(s))
+	statisticsRoutes.Use(middleware.JWTAuth(cfg.JWTSecret, s), middleware.RequireConsent(s, "v1.0"), middleware.RequireStatistics(s))
 	{
 		statisticsRoutes.GET("/dashboard", statisticsHandler.GetDashboard)
 	}
 
 	// Mòdul d'Administració i Finances (Protegit: Admin o Entrenador amb es_administracio=true)
 	financesRoutes := api.Group("/finances")
-	financesRoutes.Use(middleware.JWTAuth(cfg.JWTSecret), middleware.RequireConsent(s, "v1.0"), middleware.RequireAdministracio(s))
+	financesRoutes.Use(middleware.JWTAuth(cfg.JWTSecret, s), middleware.RequireConsent(s, "v1.0"), middleware.RequireAdministracio(s))
 	{
 		// Configuració i Mestres
 		financesRoutes.GET("/configuracio", financesHandler.GetConfiguracioEmpresa)
@@ -476,7 +554,7 @@ func main() {
 	authenticated.PUT("/academia/llicons/:id/checklist", academiaHandler.UpdateChecklistProgress)
 
 	academiaEditorRoutes := api.Group("/academia/gestio")
-	academiaEditorRoutes.Use(middleware.JWTAuth(cfg.JWTSecret), middleware.RequireConsent(s, "v1.0"), middleware.RequireEditorAcademia(s))
+	academiaEditorRoutes.Use(middleware.JWTAuth(cfg.JWTSecret, s), middleware.RequireConsent(s, "v1.0"), middleware.RequireEditorAcademia(s))
 	{
 		academiaEditorRoutes.POST("/categories", academiaHandler.CreateCategoria)
 		academiaEditorRoutes.DELETE("/categories/:id", academiaHandler.DeleteCategoria)
@@ -493,15 +571,15 @@ func main() {
 	{
 		publicRoutes.GET("/forms/:id", h.PublicGetForm)
 		publicRoutes.GET("/forms/:id/preview", h.PublicFormOGPreview)
-		publicRoutes.POST("/forms/:id/submit", middleware.OptionalJWTAuth(cfg.JWTSecret), h.SubmitFormResponse)
+		publicRoutes.POST("/forms/:id/submit", middleware.OptionalJWTAuth(cfg.JWTSecret, s), h.SubmitFormResponse)
 
 		// Magic Links públics d'Acadèmia (amb porta Nom + Email quan no hi ha sessió iniciada)
-		publicRoutes.GET("/academia/:token", middleware.OptionalJWTAuth(cfg.JWTSecret), academiaHandler.PublicGetMagicLlico)
+		publicRoutes.GET("/academia/:token", middleware.OptionalJWTAuth(cfg.JWTSecret, s), academiaHandler.PublicGetMagicLlico)
 		publicRoutes.POST("/academia/:token/desbloquejar", academiaHandler.PublicUnlockMagicLlico)
-		publicRoutes.POST("/academia/:token/videos/:videoId/progres", middleware.OptionalJWTAuth(cfg.JWTSecret), academiaHandler.PublicRecordVideoProgres)
+		publicRoutes.POST("/academia/:token/videos/:videoId/progres", middleware.OptionalJWTAuth(cfg.JWTSecret, s), academiaHandler.PublicRecordVideoProgres)
 
 		// Enllaços públics de Sortides del Club (Inscripció externs, 2 tracks GPX i Àlbum Hoffman)
-		publicRoutes.GET("/club/sortides/:token", middleware.OptionalJWTAuth(cfg.JWTSecret), clubSortidesHandler.PublicGetSortida)
+		publicRoutes.GET("/club/sortides/:token", middleware.OptionalJWTAuth(cfg.JWTSecret, s), clubSortidesHandler.PublicGetSortida)
 		publicRoutes.GET("/club/sortides/:token/modalitats/:modalitatId/gpx", clubSortidesHandler.PublicGetModalitatGPX)
 		publicRoutes.POST("/club/sortides/:token/inscriure", clubSortidesHandler.PublicInscriureExtern)
 		publicRoutes.POST("/club/sortides/:token/cancelar", clubSortidesHandler.PublicCancelarExtern)
@@ -511,7 +589,7 @@ func main() {
 		publicRoutes.DELETE("/club/sortides/:token/fotos/:fotoId", clubSortidesHandler.PublicDeleteFoto)
 
 		// Enllaços públics de Training Camps
-		publicRoutes.GET("/club/camps/:token", middleware.OptionalJWTAuth(cfg.JWTSecret), clubCampsHandler.PublicGetCamp)
+		publicRoutes.GET("/club/camps/:token", middleware.OptionalJWTAuth(cfg.JWTSecret, s), clubCampsHandler.PublicGetCamp)
 		publicRoutes.GET("/club/camps/:token/nivells/:nivellId/gpx", clubCampsHandler.PublicGetNivellGPX)
 		publicRoutes.POST("/club/camps/:token/inscriure", clubCampsHandler.PublicInscriureExtern)
 		publicRoutes.POST("/club/camps/:token/cancelar", clubCampsHandler.PublicCancelarExtern)
@@ -560,7 +638,7 @@ func main() {
 	authenticated.POST("/push/test", missatgesHandler.SendTestPush)
 
 	clubGestioRoutes := api.Group("/club/gestio")
-	clubGestioRoutes.Use(middleware.JWTAuth(cfg.JWTSecret), middleware.RequireConsent(s, "v1.0"), middleware.RequireRole("entrenador"))
+	clubGestioRoutes.Use(middleware.JWTAuth(cfg.JWTSecret, s), middleware.RequireConsent(s, "v1.0"), middleware.RequireRole("entrenador"))
 	{
 		clubGestioRoutes.POST("/sortides", clubSortidesHandler.CreateSortida)
 		clubGestioRoutes.PUT("/sortides/:id", clubSortidesHandler.UpdateSortida)
@@ -587,8 +665,36 @@ func main() {
 	authenticated.GET("/tests/:id", h.GetTest)
 
 	addr := ":" + cfg.Port
-	log.Printf("Servidor iniciat a %s (env: %s)", addr, cfg.Env)
-	if err := r.Run(addr); err != nil {
-		log.Fatalf("Error iniciant el servidor: %v", err)
+	srv := &http.Server{
+		Addr:              addr,
+		Handler:           r,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      60 * time.Second,
+		IdleTimeout:       120 * time.Second,
 	}
+
+	sigCtx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	go func() {
+		log.Printf("Servidor iniciat a %s (env: %s)", addr, cfg.Env)
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Fatalf("Error iniciant el servidor: %v", err)
+		}
+	}()
+
+	<-sigCtx.Done()
+	log.Println("Senyal d'aturada rebut. Tancant servidor HTTP amb gràcia...")
+
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		log.Printf("Avís tancant servidor HTTP: %v", err)
+	}
+	jm.Stop()
+	if err := bgPool.Shutdown(shutdownCtx); err != nil {
+		log.Printf("Avís drenant worker pool: %v", err)
+	}
+	log.Println("Servidor aturat correctament.")
 }

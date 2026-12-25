@@ -1,4 +1,6 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useCallback } from 'react'
+import { useTranslation } from 'react-i18next'
+import { getApiErrorMessage } from '../utils/errors'
 import { 
   Settings, 
   Clock, 
@@ -13,6 +15,7 @@ import {
 import { getCronSettings, updateCronSettings, runWeekGeneratorNow, type SystemSettings } from '../api/settings'
 
 export const SettingsPage: React.FC = () => {
+  const { t } = useTranslation()
   const [settings, setSettings] = useState<SystemSettings>({
     week_generator: { time: '00:00', days: [1], enabled: false },
     reminder_cron: { time: '06:00', days: [0], enabled: false }
@@ -23,45 +26,51 @@ export const SettingsPage: React.FC = () => {
   const [toastMessage, setToastMessage] = useState<{ text: string; type: 'success' | 'error' } | null>(null)
 
   const dayOptions = [
-    { label: 'Dilluns', value: 1 },
-    { label: 'Dimarts', value: 2 },
-    { label: 'Dimecres', value: 3 },
-    { label: 'Dijous', value: 4 },
-    { label: 'Divendres', value: 5 },
-    { label: 'Dissabte', value: 6 },
-    { label: 'Diumenge', value: 0 }
+    { label: t('settings.days.1'), value: 1 },
+    { label: t('settings.days.2'), value: 2 },
+    { label: t('settings.days.3'), value: 3 },
+    { label: t('settings.days.4'), value: 4 },
+    { label: t('settings.days.5'), value: 5 },
+    { label: t('settings.days.6'), value: 6 },
+    { label: t('settings.days.0'), value: 0 }
   ]
 
-  const showToast = (text: string, type: 'success' | 'error' = 'success') => {
+  const showToast = useCallback((text: string, type: 'success' | 'error' = 'success') => {
     setToastMessage({ text, type })
     setTimeout(() => setToastMessage(null), 3500)
-  }
+  }, [])
 
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     setLoading(true)
     try {
       const data = await getCronSettings()
       setSettings(data)
     } catch (err) {
       console.error(err)
-      showToast('Error carregant la configuració del sistema', 'error')
+      showToast(t('settings.loadError'), 'error')
     } finally {
       setLoading(false)
     }
-  }
+  }, [showToast, t])
 
   useEffect(() => {
-    loadData()
-  }, [])
+    let cancelled = false
+    void Promise.resolve().then(() => {
+      if (!cancelled) return loadData()
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [loadData])
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault()
     setSaving(true)
     try {
       const res = await updateCronSettings(settings)
-      showToast(res.message || 'Configuració desada correctament')
-    } catch (err: any) {
-      showToast(err.response?.data?.error || 'Error desant la configuració', 'error')
+      showToast(res.message || t('settings.saveSuccess'))
+    } catch (err: unknown) {
+      showToast(getApiErrorMessage(err, t('settings.saveError')), 'error')
     } finally {
       setSaving(false)
     }
@@ -105,9 +114,9 @@ export const SettingsPage: React.FC = () => {
             <Settings className="w-5 h-5" />
           </div>
           <div>
-            <h1 className="text-xl sm:text-2xl font-black text-text-primary tracking-tight">Configuració del Sistema</h1>
+            <h1 className="text-xl sm:text-2xl font-black text-text-primary tracking-tight">{t('settings.title')}</h1>
             <p className="text-xs sm:text-sm text-text-muted mt-0.5">
-              Automatitza la generació de setmanes i els recordatoris periòdics als atletes.
+              {t('settings.subtitle')}
             </p>
           </div>
         </div>
@@ -118,14 +127,14 @@ export const SettingsPage: React.FC = () => {
           className="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-brand-500 hover:bg-brand-600 text-white shadow-sm flex items-center justify-center gap-2 transition-all shrink-0 disabled:opacity-50"
         >
           {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-          Guardar Canvis
+          {t('settings.saveBtn')}
         </button>
       </div>
 
       {loading ? (
         <div className="glass-card p-12 text-center text-text-muted">
           <Loader2 className="w-8 h-8 animate-spin mx-auto text-brand-500 mb-3" />
-          <p className="text-sm font-semibold">Carregant configuració...</p>
+          <p className="text-sm font-semibold">{t('settings.loading')}</p>
         </div>
       ) : (
         <div className="space-y-6">
@@ -137,8 +146,8 @@ export const SettingsPage: React.FC = () => {
                   <Calendar className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-base text-text-primary">Creació Automàtica de Setmanes</h3>
-                  <p className="text-xs text-text-muted">Genera de forma recurrent les noves setmanes buides per a la planificació (hora local Europe/Madrid).</p>
+                  <h3 className="font-bold text-base text-text-primary">{t('settings.weekGenTitle')}</h3>
+                  <p className="text-xs text-text-muted">{t('settings.weekGenDesc')}</p>
                 </div>
               </div>
 
@@ -150,9 +159,9 @@ export const SettingsPage: React.FC = () => {
                     setRunningNow(true)
                     try {
                       const res = await runWeekGeneratorNow()
-                      showToast(res.message || 'Setmana generada correctament')
-                    } catch (err: any) {
-                      showToast(err.response?.data?.error || 'Error executant el generador de setmanes', 'error')
+                      showToast(res.message || t('settings.runSuccess'))
+                    } catch (err: unknown) {
+                      showToast(getApiErrorMessage(err, t('settings.runError')), 'error')
                     } finally {
                       setRunningNow(false)
                     }
@@ -160,7 +169,7 @@ export const SettingsPage: React.FC = () => {
                   className="px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs font-extrabold inline-flex items-center gap-1.5 transition disabled:opacity-50"
                 >
                   {runningNow ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
-                  <span>Executar ara</span>
+                  <span>{t('settings.runNow')}</span>
                 </button>
 
                 {/* Toggle */}
@@ -187,7 +196,7 @@ export const SettingsPage: React.FC = () => {
               <div>
                 <label className="block text-xs font-bold text-text-secondary uppercase mb-1.5 flex items-center gap-1">
                   <Clock className="w-3.5 h-3.5" />
-                  Hora d'execució
+                  {t('settings.executionTime')}
                 </label>
                 <input
                   type="time"
@@ -202,7 +211,7 @@ export const SettingsPage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-bold text-text-secondary uppercase mb-1.5">
-                  Dies de la setmana
+                  {t('settings.daysOfWeek')}
                 </label>
                 <div className="flex flex-wrap gap-1.5">
                   {dayOptions.map(day => {
@@ -235,8 +244,8 @@ export const SettingsPage: React.FC = () => {
                   <Bell className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-base text-text-primary">Recordatoris Automàtics de Diumenge</h3>
-                  <p className="text-xs text-text-muted">Envia alertes per correu als atletes que encara no han completat el calendari.</p>
+                  <h3 className="font-bold text-base text-text-primary">{t('settings.reminderTitle')}</h3>
+                  <p className="text-xs text-text-muted">{t('settings.reminderDesc')}</p>
                 </div>
               </div>
 
@@ -263,7 +272,7 @@ export const SettingsPage: React.FC = () => {
               <div>
                 <label className="block text-xs font-bold text-text-secondary uppercase mb-1.5 flex items-center gap-1">
                   <Clock className="w-3.5 h-3.5" />
-                  Hora d'execució
+                  {t('settings.executionTime')}
                 </label>
                 <input
                   type="time"
@@ -278,7 +287,7 @@ export const SettingsPage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-bold text-text-secondary uppercase mb-1.5">
-                  Dies de la setmana
+                  {t('settings.daysOfWeek')}
                 </label>
                 <div className="flex flex-wrap gap-1.5">
                   {dayOptions.map(day => {

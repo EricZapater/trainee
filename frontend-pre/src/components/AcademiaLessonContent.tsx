@@ -1,5 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
+import { safeExternalUrl } from '../utils/url'
+import { getApiErrorMessage } from '../utils/errors'
 import {
   Play,
   CheckCircle2,
@@ -65,11 +68,12 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
   onToggleChecklist,
   onVideoProgress
 }) => {
+  const { t } = useTranslation()
   const [videosState, setVideosState] = useState<AcademiaVideo[]>(llico.videos || [])
   const [checkedIds, setCheckedIds] = useState<string[]>(llico.meu_checklist_completats || [])
   const [activeVideoIdx, setActiveVideoIdx] = useState(0)
   const [videoEnded, setVideoEnded] = useState(false)
-  const [resumedBanner, setResumedBanner] = useState<string | null>(null)
+  const [resumedAtTime, setResumedAtTime] = useState<string | null>(null)
   const [lightboxImage, setLightboxImage] = useState<{ url: string; titol: string } | null>(null)
 
   // Embedded form state
@@ -78,7 +82,7 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
   const [candidatNom, setCandidatNom] = useState(viewerIdentity?.nom || '')
   const [candidatEmail, setCandidatEmail] = useState(viewerIdentity?.email || '')
   const [candidatTelefon, setCandidatTelefon] = useState('')
-  const [answers, setAnswers] = useState<Record<string, any>>({})
+  const [answers, setAnswers] = useState<Record<string, string | boolean>>({})
   const [submittingForm, setSubmittingForm] = useState(false)
   const [formSubmitted, setFormSubmitted] = useState(false)
   const [formError, setFormError] = useState('')
@@ -87,45 +91,67 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
   const lastHeartbeatAtRef = useRef<number>(0)
   const appliedResumeForVideoRef = useRef<Record<string, boolean>>({})
 
-  useEffect(() => {
+  const [prevLlicoId, setPrevLlicoId] = useState(llico.id)
+  if (llico.id !== prevLlicoId) {
+    setPrevLlicoId(llico.id)
     setVideosState(llico.videos || [])
     setCheckedIds(llico.meu_checklist_completats || [])
     setActiveVideoIdx(0)
     setVideoEnded(false)
+    setResumedAtTime(null)
+  }
+
+  useEffect(() => {
     appliedResumeForVideoRef.current = {}
-    setResumedBanner(null)
   }, [llico.id])
 
-  useEffect(() => {
+  const [prevChecklist, setPrevChecklist] = useState(llico.meu_checklist_completats)
+  if (llico.meu_checklist_completats !== prevChecklist) {
+    setPrevChecklist(llico.meu_checklist_completats)
     setCheckedIds(llico.meu_checklist_completats || [])
-  }, [llico.meu_checklist_completats])
+  }
 
-  useEffect(() => {
+  const [prevCompletada, setPrevCompletada] = useState(llico.meu_completada)
+  const [prevLlicoVideos, setPrevLlicoVideos] = useState(llico.videos)
+  if (llico.meu_completada !== prevCompletada || llico.videos !== prevLlicoVideos) {
+    setPrevCompletada(llico.meu_completada)
+    setPrevLlicoVideos(llico.videos)
     if (llico.meu_completada) {
       setVideosState(llico.videos || [])
     }
-  }, [llico.meu_completada, llico.videos])
+  }
 
-  useEffect(() => {
+  const [prevViewerNom, setPrevViewerNom] = useState(viewerIdentity?.nom)
+  const [prevViewerEmail, setPrevViewerEmail] = useState(viewerIdentity?.email)
+  if (viewerIdentity?.nom !== prevViewerNom || viewerIdentity?.email !== prevViewerEmail) {
+    setPrevViewerNom(viewerIdentity?.nom)
+    setPrevViewerEmail(viewerIdentity?.email)
     if (viewerIdentity?.nom) setCandidatNom(viewerIdentity.nom)
     if (viewerIdentity?.email) setCandidatEmail(viewerIdentity.email)
-  }, [viewerIdentity?.nom, viewerIdentity?.email])
+  }
+
+  const [prevFormId, setPrevFormId] = useState(llico.form_id)
+  if (llico.form_id !== prevFormId) {
+    setPrevFormId(llico.form_id)
+    if (!llico.form_id) {
+      setEmbeddedForm(null)
+      setLoadingForm(false)
+    } else {
+      setLoadingForm(true)
+      setFormSubmitted(false)
+      setFormError('')
+    }
+  }
 
   // Load linked form if present
   useEffect(() => {
-    if (!llico.form_id) {
-      setEmbeddedForm(null)
-      return
-    }
+    if (!llico.form_id) return
     let cancelled = false
-    setLoadingForm(true)
-    setFormSubmitted(false)
-    setFormError('')
     getPublicForm(llico.form_id)
       .then(data => {
         if (cancelled) return
         setEmbeddedForm(data)
-        const init: Record<string, any> = {}
+        const init: Record<string, string | boolean> = {}
         data.questions.forEach(q => {
           init[q.id] = q.tipus === 'boolean' ? false : ''
         })
@@ -188,12 +214,12 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
     if (savedSec > 3 && (dur === 0 || savedSec < dur - 5)) {
       try {
         el.currentTime = savedSec
-        setResumedBanner(`S'ha reprès la reproducció a ${formatDurationSeconds(savedSec)}`)
+        setResumedAtTime(formatDurationSeconds(savedSec))
       } catch {
         // Ignore seek error if stream not ready
       }
     } else {
-      setResumedBanner(null)
+      setResumedAtTime(null)
     }
   }
 
@@ -202,7 +228,7 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
       videoRef.current.currentTime = 0
       void videoRef.current.play().catch(() => {})
     }
-    setResumedBanner(null)
+    setResumedAtTime(null)
   }
 
   const handleFormSubmit = async (e: React.FormEvent) => {
@@ -210,13 +236,14 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
     if (!embeddedForm || !llico.form_id) return
 
     if (!candidatNom.trim() || !candidatEmail.trim()) {
-      setFormError('Indica el teu nom i correu electrònic per enviar les respostes.')
+      setFormError(t('academiaContent.missingContactError'))
       return
     }
 
     for (const q of embeddedForm.questions) {
       if (q.tipus === 'select' || q.tipus === 'multiselect') {
-        const errChoice = validateChoiceQuestion(q, answers[q.id])
+        const rawAnswer = answers[q.id]
+        const errChoice = validateChoiceQuestion(q, typeof rawAnswer === 'string' ? rawAnswer : undefined)
         if (errChoice) {
           setFormError(errChoice)
           return
@@ -224,7 +251,7 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
       } else if (q.obligatori) {
         const val = answers[q.id]
         if (val === undefined || val === null || val === '') {
-          setFormError(`La pregunta "${q.pregunta}" és obligatòria.`)
+          setFormError(t('publicForm.questionRequired', { question: q.pregunta }))
           return
         }
       }
@@ -243,8 +270,8 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
         }))
       })
       setFormSubmitted(true)
-    } catch (err: any) {
-      setFormError(err.response?.data?.error || 'Error enviant el formulari. Torna-ho a provar.')
+    } catch (err: unknown) {
+      setFormError(getApiErrorMessage(err, t('academiaContent.formSubmitError')))
     } finally {
       setSubmittingForm(false)
     }
@@ -286,7 +313,7 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
             )}
             {!llico.publicada && (
               <span className="px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 border border-amber-300 text-xs font-extrabold">
-                📝 Esborrany (No publicada)
+                {t('academiaContent.draftBadge')}
               </span>
             )}
           </div>
@@ -305,10 +332,10 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
                 }`}
               >
                 {isLessonCompleted
-                  ? '✓ Lliçó completada'
+                  ? t('academiaContent.lessonCompletedBadge')
                   : !isChecklistComplete && overallPct >= 85
-                  ? `Checklist pendent (${checklistDoneCount}/${checklistTotal})`
-                  : `Progrés de vídeo: ${overallPct}%`}
+                  ? t('academiaContent.checklistPendingBadge', { done: checklistDoneCount, total: checklistTotal })
+                  : t('academiaContent.videoProgressBadge', { pct: overallPct })}
               </span>
             ) : onMarkCompleted ? (
               <span
@@ -319,10 +346,10 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
                 }`}
               >
                 {isLessonCompleted
-                  ? '✓ Lliçó feta'
+                  ? t('academiaContent.lessonDoneBadge')
                   : !isChecklistComplete
-                  ? `Checklist pendent (${checklistDoneCount}/${checklistTotal})`
-                  : 'Pendent de marcar com a feta'}
+                  ? t('academiaContent.checklistPendingBadge', { done: checklistDoneCount, total: checklistTotal })
+                  : t('academiaContent.pendingMarkDoneBadge')}
               </span>
             ) : null}
           </div>
@@ -404,19 +431,19 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
                       <CheckCircle2 className="w-7 h-7" />
                     </div>
                     <div className="space-y-1 max-w-md">
-                      <p className="text-base sm:text-lg font-black">Has acabat aquest vídeo!</p>
+                      <p className="text-base sm:text-lg font-black">{t('academiaContent.videoEndedTitle')}</p>
                       <p className="text-xs text-slate-300">
                         {activeVideoIdx < videosState.length - 1
-                          ? `Pots continuar amb el següent vídeo d’aquesta lliçó o avançar a la següent lliçó.`
+                          ? t('academiaContent.videoEndedNextVideo')
                           : nextLesson
-                          ? `Següent lliçó: #${nextLesson.ordre} · ${nextLesson.titol}`
-                          : `Has completat l'últim vídeo d'aquesta lliçó.`}
+                          ? t('academiaContent.videoEndedNextLesson', { order: nextLesson.ordre, title: nextLesson.titol })
+                          : t('academiaContent.videoEndedLastVideo')}
                       </p>
                     </div>
 
                     {onMarkCompleted && !isChecklistComplete && (
                       <div className="max-w-md px-3.5 py-2 rounded-xl bg-amber-500/20 border border-amber-400/50 text-amber-100 text-xs font-semibold">
-                        Completa els {remainingChecklist} punt{remainingChecklist === 1 ? '' : 's'} pendents del checklist ({checklistDoneCount}/{checklistTotal}) abans de marcar la lliçó com a completada.
+                        {t('academiaContent.checklistRemainingAlert', { count: remainingChecklist, done: checklistDoneCount, total: checklistTotal })}
                       </div>
                     )}
 
@@ -426,13 +453,13 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
                           type="button"
                           onClick={() => {
                             setVideoEnded(false)
-                            setResumedBanner(null)
+                            setResumedAtTime(null)
                             setActiveVideoIdx(activeVideoIdx + 1)
                           }}
                           className="px-4 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs sm:text-sm font-extrabold inline-flex items-center gap-2 shadow-lg transition"
                         >
                           <Play className="w-4 h-4" />
-                          <span>Següent vídeo ({activeVideoIdx + 2}/{videosState.length})</span>
+                          <span>{t('academiaContent.nextVideoBtn', { next: activeVideoIdx + 2, total: videosState.length })}</span>
                           <ArrowRight className="w-4 h-4" />
                         </button>
                       )}
@@ -447,7 +474,7 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
                           className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs sm:text-sm font-black inline-flex items-center gap-2 shadow-lg transition"
                         >
                           <ListChecks className="w-4 h-4" />
-                          <span>Anar al checklist ({checklistDoneCount}/{checklistTotal})</span>
+                          <span>{t('academiaContent.goToChecklistBtn', { done: checklistDoneCount, total: checklistTotal })}</span>
                         </button>
                       )}
 
@@ -455,7 +482,7 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
                         <button
                           type="button"
                           disabled={markingCompleted || !isChecklistComplete}
-                          title={!isChecklistComplete ? 'Cal completar tots els punts del checklist primer' : undefined}
+                          title={!isChecklistComplete ? t('academiaContent.completeChecklistFirstTitle') : undefined}
                           onClick={() => void onMarkCompleted(true, Boolean(nextLesson))}
                           className="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-black inline-flex items-center gap-2 shadow-lg transition"
                         >
@@ -466,8 +493,8 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
                           )}
                           <span>
                             {nextLesson
-                              ? 'Marcar com a vist i anar a la següent lliçó'
-                              : 'Marcar lliçó com a vista'}
+                              ? t('academiaContent.markWatchedAndNext')
+                              : t('academiaContent.markLessonWatched')}
                           </span>
                           {nextLesson && <ArrowRight className="w-4 h-4" />}
                         </button>
@@ -481,7 +508,7 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
                         }}
                         className="px-3.5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold inline-flex items-center gap-1.5 transition"
                       >
-                        <RotateCcw className="w-3.5 h-3.5" /> Tornar a reproduir
+                        <RotateCcw className="w-3.5 h-3.5" /> {t('academiaContent.replayBtn')}
                       </button>
                     </div>
                   </div>
@@ -492,7 +519,7 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
               <div className="px-4 py-3 bg-slate-900 text-white flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div className="flex items-center gap-2 min-w-0">
                   <Play className="w-4 h-4 text-brand-400 shrink-0" />
-                  <span className="font-bold truncate">{activeVideo.titol || `Vídeo ${activeVideoIdx + 1}`}</span>
+                  <span className="font-bold truncate">{activeVideo.titol || t('academiaContent.defaultVideoTitle', { num: activeVideoIdx + 1 })}</span>
                   {activeVideo.durada_segons > 0 && (
                     <span className="text-slate-400 font-mono">
                       ({formatDurationSeconds(activeVideo.durada_segons)})
@@ -501,14 +528,14 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
                 </div>
 
                 <div className="flex items-center gap-3">
-                  {resumedBanner && (
+                  {resumedAtTime && (
                     <button
                       type="button"
                       onClick={handleRestartFromBeginning}
                       className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-amber-300 font-semibold transition"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
-                      <span>{resumedBanner} · Reiniciar</span>
+                      <span>{t('academiaContent.resumedRestart', { time: resumedAtTime })}</span>
                     </button>
                   )}
                   <span
@@ -519,8 +546,8 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
                     }`}
                   >
                     {activeVideo.meu_completat || activeVideo.meu_percentatge >= 85
-                      ? '✓ Vist complet'
-                      : `${activeVideo.meu_percentatge || 0}% visualitzat`}
+                      ? t('academiaContent.watchedCompleteBadge')
+                      : t('academiaContent.watchedPctBadge', { pct: activeVideo.meu_percentatge || 0 })}
                   </span>
                 </div>
               </div>
@@ -531,11 +558,13 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
               <div className="lg:col-span-4 border-t lg:border-t-0 lg:border-l border-border bg-bg-surface flex flex-col">
                 <div className="px-4 py-3 border-b border-border flex items-center justify-between">
                   <p className="text-xs font-black uppercase tracking-wider text-text-secondary">
-                    Vídeos de la lliçó ({videosState.length})
+                    {t('academiaContent.lessonVideosHeading', { count: videosState.length })}
                   </p>
                   <span className="text-[11px] font-bold text-text-muted">
-                    {videosState.filter(v => v.meu_completat || v.meu_percentatge >= 85).length}/{videosState.length}{' '}
-                    completats
+                    {t('academiaContent.completedRatio', {
+                      done: videosState.filter(v => v.meu_completat || v.meu_percentatge >= 85).length,
+                      total: videosState.length
+                    })}
                   </span>
                 </div>
 
@@ -549,7 +578,7 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
                         type="button"
                         onClick={() => {
                           setVideoEnded(false)
-                          setResumedBanner(null)
+                          setResumedAtTime(null)
                           setActiveVideoIdx(idx)
                         }}
                         className={`w-full text-left px-4 py-3.5 flex items-start gap-3 transition-colors ${
@@ -574,7 +603,7 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
                               isCurrent ? 'text-brand-700' : 'text-text-primary'
                             }`}
                           >
-                            {v.titol || `Vídeo ${idx + 1}`}
+                            {v.titol || t('academiaContent.defaultVideoTitle', { num: idx + 1 })}
                           </p>
                           <div className="flex items-center gap-2 mt-1 text-[11px] text-text-muted">
                             {v.durada_segons > 0 && (
@@ -585,7 +614,7 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
                             )}
                             <span>·</span>
                             <span className={isDone ? 'text-emerald-600 font-bold' : 'font-semibold'}>
-                              {isDone ? 'Completat' : `${v.meu_percentatge || 0}%`}
+                              {isDone ? t('academiaContent.completedShort') : `${v.meu_percentatge || 0}%`}
                             </span>
                           </div>
                           <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden mt-1.5">
@@ -619,7 +648,7 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
         <div className="glass-card p-5 sm:p-6 space-y-3">
           <h2 className="text-xs font-black uppercase tracking-wider text-text-secondary flex items-center gap-2">
             <ImageIcon className="w-4 h-4 text-brand-500" />
-            Imatges i Esquemes ({llico.imatges.length})
+            {t('academiaContent.imagesHeading', { count: llico.imatges.length })}
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
             {llico.imatges.map(img => (
@@ -631,7 +660,7 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
               >
                 <img
                   src={img.url}
-                  alt={img.titol || 'Imatge lliçó'}
+                  alt={img.titol || t('academiaContent.defaultImageAlt')}
                   className="w-full h-48 object-cover group-hover:scale-[1.02] transition-transform"
                 />
                 {img.titol && (
@@ -650,13 +679,13 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
         <div className="glass-card p-5 sm:p-6 space-y-3">
           <h2 className="text-xs font-black uppercase tracking-wider text-text-secondary flex items-center gap-2">
             <FileText className="w-4 h-4 text-indigo-600" />
-            Documents i Material Descarregable ({llico.documents.length})
+            {t('academiaContent.documentsHeading', { count: llico.documents.length })}
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {llico.documents.map(doc => (
               <a
                 key={doc.id || doc.url}
-                href={doc.url}
+                href={safeExternalUrl(doc.url)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="flex items-center justify-between gap-3 p-3.5 rounded-2xl border border-border bg-bg-surface hover:border-brand-300 hover:bg-brand-50/30 transition-all group"
@@ -676,7 +705,7 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
                 </div>
                 <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-100 group-hover:bg-brand-500 group-hover:text-white text-slate-700 text-xs font-bold transition-colors shrink-0">
                   <Download className="w-3.5 h-3.5" />
-                  <span>Obrir</span>
+                  <span>{t('academiaContent.openDocBtn')}</span>
                 </span>
               </a>
             ))}
@@ -709,10 +738,10 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
                 </div>
                 <div>
                   <span className="text-[11px] font-black uppercase tracking-wider text-emerald-700">
-                    Checklist de pràctica
+                    {t('academiaContent.checklistBadge')}
                   </span>
                   <h2 className="text-base sm:text-lg font-black text-text-primary">
-                    Punts clau per completar la lliçó
+                    {t('academiaContent.checklistTitle')}
                   </h2>
                 </div>
               </div>
@@ -724,7 +753,7 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
                     : 'bg-slate-100 text-slate-700 border-slate-200'
                 }`}
               >
-                {doneCount}/{items.length} completats ({pct}%)
+                {t('academiaContent.checklistRatio', { done: doneCount, total: items.length, pct })}
               </span>
             </div>
 
@@ -773,7 +802,7 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
             {allChecked && !isLessonCompleted && onMarkCompleted && (
               <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-800 flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                <span>Has completat tots els punts del checklist! Ja pots marcar la lliçó com a feta a sota.</span>
+                <span>{t('academiaContent.checklistAllDoneMsg')}</span>
               </div>
             )}
           </div>
@@ -789,10 +818,10 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
             </div>
             <div>
               <span className="inline-flex items-center gap-1 text-[11px] font-black uppercase tracking-wider text-indigo-700">
-                <Sparkles className="w-3 h-3" /> Activitat / Qüestionari de la Lliçó
+                <Sparkles className="w-3 h-3" /> {t('academiaContent.linkedFormBadge')}
               </span>
               <h2 className="text-base sm:text-lg font-black text-text-primary">
-                {embeddedForm?.titol || llico.form_titol || 'Qüestionari Vinculat'}
+                {embeddedForm?.titol || llico.form_titol || t('academiaContent.linkedFormDefaultTitle')}
               </h2>
               {embeddedForm?.descripcio && (
                 <p className="text-xs sm:text-sm text-text-secondary mt-1 whitespace-pre-line">
@@ -805,14 +834,14 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
           {loadingForm ? (
             <div className="py-6 flex items-center justify-center gap-2 text-xs text-text-muted">
               <Loader2 className="w-4 h-4 animate-spin text-indigo-600" />
-              <span>Carregant preguntes del qüestionari...</span>
+              <span>{t('academiaContent.loadingForm')}</span>
             </div>
           ) : formSubmitted ? (
             <div className="p-5 rounded-2xl bg-emerald-50 border border-emerald-200 text-center space-y-2">
               <CheckCircle2 className="w-8 h-8 text-emerald-600 mx-auto" />
-              <p className="text-sm font-black text-emerald-900">Respostes enviades correctament!</p>
+              <p className="text-sm font-black text-emerald-900">{t('academiaContent.formSubmittedTitle')}</p>
               <p className="text-xs text-emerald-800">
-                Hem registrat la teva resposta vinculada a aquesta lliçó per a l’equip tècnic de TrainEE.
+                {t('academiaContent.formSubmittedDesc')}
               </p>
             </div>
           ) : embeddedForm ? (
@@ -827,7 +856,7 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
               {(!viewerIdentity?.nom || !viewerIdentity?.email) && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pb-2 border-b border-border">
                   <div>
-                    <label className="block text-xs font-bold text-text-secondary mb-1">Nom i Cognoms *</label>
+                    <label className="block text-xs font-bold text-text-secondary mb-1">{t('publicForm.fullNameLabel')}</label>
                     <input
                       type="text"
                       required
@@ -837,7 +866,7 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-text-secondary mb-1">Correu Electrònic *</label>
+                    <label className="block text-xs font-bold text-text-secondary mb-1">{t('publicForm.emailLabel')}</label>
                     <input
                       type="email"
                       required
@@ -863,9 +892,9 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
                         <input
                           type="text"
                           required={q.obligatori}
-                          value={answers[q.id] || ''}
+                          value={String(answers[q.id] || '')}
                           onChange={e => setAnswers(prev => ({ ...prev, [q.id]: e.target.value }))}
-                          placeholder="La teva resposta..."
+                          placeholder={t('publicForm.textPlaceholder')}
                           className="w-full bg-bg-surface border border-border rounded-xl px-3.5 py-2.5 text-xs sm:text-sm focus:outline-none focus:border-indigo-500"
                         />
                       )}
@@ -874,9 +903,9 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
                         <textarea
                           rows={3}
                           required={q.obligatori}
-                          value={answers[q.id] || ''}
+                          value={String(answers[q.id] || '')}
                           onChange={e => setAnswers(prev => ({ ...prev, [q.id]: e.target.value }))}
-                          placeholder="Escriu la teva resposta..."
+                          placeholder={t('publicForm.textareaPlaceholder')}
                           className="w-full bg-bg-surface border border-border rounded-xl px-3.5 py-2.5 text-xs sm:text-sm focus:outline-none focus:border-indigo-500"
                         />
                       )}
@@ -885,7 +914,7 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
                         <input
                           type="number"
                           required={q.obligatori}
-                          value={answers[q.id] || ''}
+                          value={String(answers[q.id] || '')}
                           onChange={e => setAnswers(prev => ({ ...prev, [q.id]: e.target.value }))}
                           className="w-full bg-bg-surface border border-border rounded-xl px-3.5 py-2.5 text-xs sm:text-sm focus:outline-none focus:border-indigo-500"
                         />
@@ -911,7 +940,7 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
                                 : 'bg-bg-surface border-border text-text-secondary hover:bg-bg-hover'
                             }`}
                           >
-                            Sí
+                            {t('publicForm.yes')}
                           </button>
                           <button
                             type="button"
@@ -922,7 +951,7 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
                                 : 'bg-bg-surface border-border text-text-secondary hover:bg-bg-hover'
                             }`}
                           >
-                            No
+                            {t('publicForm.no')}
                           </button>
                         </div>
                       )}
@@ -935,7 +964,7 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
                     type="tel"
                     value={candidatTelefon}
                     onChange={e => setCandidatTelefon(e.target.value)}
-                    placeholder="Telèfon de contacte (opcional)"
+                    placeholder={t('academiaContent.phonePlaceholder')}
                     className="bg-bg-surface border border-border rounded-xl px-3.5 py-2 text-xs w-full sm:w-64"
                   />
                   <button
@@ -944,7 +973,7 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
                     className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-extrabold flex items-center gap-2 shadow-sm disabled:opacity-50"
                   >
                     {submittingForm ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-                    <span>Enviar Respostes</span>
+                    <span>{t('academiaContent.submitAnswersBtn')}</span>
                   </button>
                 </div>
               </div>
@@ -966,25 +995,28 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
                   <span>
                     {isLessonCompleted
                       ? videosState.length > 0
-                        ? 'Has marcat aquesta lliçó com a vista!'
-                        : 'Has marcat aquesta lliçó com a feta!'
+                        ? t('academiaContent.markedWatchedTitle')
+                        : t('academiaContent.markedDoneTitle')
                       : videosState.length > 0
-                      ? 'Has acabat de veure aquesta lliçó?'
-                      : 'Marca aquesta lliçó com a feta quan acabis'}
+                      ? t('academiaContent.finishedWatchingTitle')
+                      : t('academiaContent.markDonePromptTitle')}
                   </span>
                 </div>
                 <p className="text-xs text-text-secondary">
                   {nextLesson
-                    ? `Següent lliçó${
-                        nextLesson.categoria_nom && nextLesson.categoria_nom !== llico.categoria_nom
-                          ? ` (${nextLesson.categoria_nom})`
-                          : ''
-                      }: #${nextLesson.ordre} · ${nextLesson.titol}`
-                    : 'Aquesta és l’última lliçó disponible ara mateix.'}
+                    ? t('academiaContent.nextLessonInfo', {
+                        categorySuffix:
+                          nextLesson.categoria_nom && nextLesson.categoria_nom !== llico.categoria_nom
+                            ? ` (${nextLesson.categoria_nom})`
+                            : '',
+                        order: nextLesson.ordre,
+                        title: nextLesson.titol
+                      })
+                    : t('academiaContent.lastLessonInfo')}
                 </p>
                 {!isLessonCompleted && !isChecklistComplete && (
                   <p className="text-xs font-bold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 mt-1.5 inline-block">
-                    Completa tots els punts del checklist ({checklistDoneCount}/{checklistTotal}) per poder marcar aquesta lliçó com a completada.
+                    {t('academiaContent.completeChecklistToFinish', { done: checklistDoneCount, total: checklistTotal })}
                   </p>
                 )}
               </div>
@@ -993,7 +1025,7 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
                 <button
                   type="button"
                   disabled={markingCompleted || !canMarkComplete}
-                  title={!canMarkComplete ? 'Completa tots els punts del checklist primer' : undefined}
+                  title={!canMarkComplete ? t('academiaContent.completeChecklistFirstTitle') : undefined}
                   onClick={() => void onMarkCompleted(!isLessonCompleted, false)}
                   className={`px-3.5 py-2.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 border transition disabled:opacity-50 disabled:cursor-not-allowed ${
                     isLessonCompleted
@@ -1009,11 +1041,11 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
                   <span>
                     {isLessonCompleted
                       ? videosState.length > 0
-                        ? '✓ Vista (desmarcar)'
-                        : '✓ Feta (desmarcar)'
+                        ? t('academiaContent.watchedUnmark')
+                        : t('academiaContent.doneUnmark')
                       : videosState.length > 0
-                      ? 'Marcar com a vista'
-                      : 'Marcar com a feta'}
+                      ? t('academiaContent.markAsWatched')
+                      : t('academiaContent.markAsDone')}
                   </span>
                 </button>
 
@@ -1021,16 +1053,16 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
                   <button
                     type="button"
                     disabled={markingCompleted || !canMarkComplete}
-                    title={!canMarkComplete ? 'Completa tots els punts del checklist primer' : undefined}
+                    title={!canMarkComplete ? t('academiaContent.completeChecklistFirstTitle') : undefined}
                     onClick={() => void onMarkCompleted(true, true)}
                     className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-black inline-flex items-center gap-2 shadow-sm transition"
                   >
                     <span>
                       {isLessonCompleted
-                        ? 'Anar a la següent lliçó'
+                        ? t('academiaContent.goToNextLesson')
                         : videosState.length > 0
-                        ? 'Marcar com a vist i següent'
-                        : 'Marcar com a feta i següent'}
+                        ? t('academiaContent.markWatchedAndNextShort')
+                        : t('academiaContent.markDoneAndNextShort')}
                     </span>
                     <ArrowRight className="w-4 h-4" />
                   </button>
@@ -1049,7 +1081,7 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
                   <ArrowLeft className="w-4 h-4 text-text-muted shrink-0" />
                   <div className="min-w-0">
                     <div className="text-[10px] font-bold uppercase text-text-muted">
-                      Lliçó anterior {prevLesson.categoria_nom ? `· ${prevLesson.categoria_nom}` : ''}
+                      {t('academiaContent.prevLessonLabel')} {prevLesson.categoria_nom ? `· ${prevLesson.categoria_nom}` : ''}
                     </div>
                     <div className="text-xs font-black text-text-primary truncate max-w-[260px]">
                       #{prevLesson.ordre} · {prevLesson.titol}
@@ -1067,7 +1099,7 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
                 >
                   <div className="min-w-0">
                     <div className="text-[10px] font-bold uppercase text-indigo-700">
-                      Següent lliçó {nextLesson.categoria_nom ? `· ${nextLesson.categoria_nom}` : ''}
+                      {t('academiaContent.nextLessonLabel')} {nextLesson.categoria_nom ? `· ${nextLesson.categoria_nom}` : ''}
                     </div>
                     <div className="text-xs font-black text-indigo-950 truncate max-w-[260px]">
                       #{nextLesson.ordre} · {nextLesson.titol}
@@ -1094,6 +1126,7 @@ export const AcademiaLessonContent: React.FC<AcademiaLessonContentProps> = ({
             <button
               type="button"
               onClick={() => setLightboxImage(null)}
+              aria-label={t('common.close')}
               className="absolute -top-3 -right-3 w-9 h-9 rounded-full bg-white text-slate-900 shadow-lg flex items-center justify-center hover:bg-slate-100"
             >
               <X className="w-5 h-5" />

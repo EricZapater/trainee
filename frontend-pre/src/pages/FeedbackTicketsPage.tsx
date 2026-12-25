@@ -1,5 +1,8 @@
-import React, { useState, useEffect, useMemo } from 'react'
+import React, { useState, useEffect, useMemo, useCallback } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useAuth } from '../context/AuthContext'
+import { getDateLocale } from '../i18n'
+import { getApiErrorMessage } from '../utils/errors'
 import { 
   Bug, 
   Lightbulb, 
@@ -23,7 +26,9 @@ import {
 } from '../api/feedback'
 
 export const FeedbackTicketsPage: React.FC = () => {
+  const { t, i18n } = useTranslation()
   const { isEntrenador, isAdmin } = useAuth()
+  const dateLocale = getDateLocale(i18n.language)
   const isModerator = isEntrenador || isAdmin
 
   const [tickets, setTickets] = useState<FeedbackTicket[]>([])
@@ -50,27 +55,33 @@ export const FeedbackTicketsPage: React.FC = () => {
   const [manageFiles, setManageFiles] = useState<File[]>([])
   const [manageLoading, setManageLoading] = useState(false)
 
-  const showToast = (text: string, type: 'success' | 'error' = 'success') => {
+  const showToast = useCallback((text: string, type: 'success' | 'error' = 'success') => {
     setToastMessage({ text, type })
     setTimeout(() => setToastMessage(null), 3500)
-  }
+  }, [])
 
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     setLoading(true)
     try {
       const data = await getFeedbackTickets()
       setTickets(data || [])
     } catch (err) {
       console.error(err)
-      showToast('Error carregant els tiquets de feedback', 'error')
+      showToast(t('feedback.loadError'), 'error')
     } finally {
       setLoading(false)
     }
-  }
+  }, [showToast, t])
 
   useEffect(() => {
-    loadData()
-  }, [])
+    let cancelled = false
+    void Promise.resolve().then(() => {
+      if (!cancelled) return loadData()
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [loadData])
 
   // Filtered Tickets
   const filteredTickets = useMemo(() => {
@@ -99,7 +110,7 @@ export const FeedbackTicketsPage: React.FC = () => {
   const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!newResum.trim() || !newDescripcio.trim()) {
-      showToast('El resum i la descripció són obligatoris', 'error')
+      showToast(t('feedback.requiredFields'), 'error')
       return
     }
 
@@ -114,14 +125,14 @@ export const FeedbackTicketsPage: React.FC = () => {
       })
 
       await createFeedbackTicket(formData)
-      showToast('Tiquet de feedback enviat correctament')
+      showToast(t('feedback.created'))
       setCreateModalOpen(false)
       setNewResum('')
       setNewDescripcio('')
       setSelectedFiles([])
       loadData()
-    } catch (err: any) {
-      showToast(err.response?.data?.error || 'Error enviant el tiquet', 'error')
+    } catch (err: unknown) {
+      showToast(getApiErrorMessage(err, t('feedback.createError')), 'error')
     } finally {
       setCreateLoading(false)
     }
@@ -150,11 +161,11 @@ export const FeedbackTicketsPage: React.FC = () => {
       })
 
       await updateFeedbackTicket(selectedTicket.id, formData)
-      showToast('Tiquet actualitzat amb èxit')
+      showToast(t('feedback.updated'))
       setSelectedTicket(null)
       loadData()
-    } catch (err: any) {
-      showToast(err.response?.data?.error || 'Error actualitzant el tiquet', 'error')
+    } catch (err: unknown) {
+      showToast(getApiErrorMessage(err, t('feedback.updateError')), 'error')
     } finally {
       setManageLoading(false)
     }
@@ -163,13 +174,13 @@ export const FeedbackTicketsPage: React.FC = () => {
   const getStatusBadge = (status: string) => {
     switch (status) {
       case 'pendent':
-        return <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200">Pendent</span>
+        return <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200">{t('feedback.status.pendent')}</span>
       case 'en curs':
-        return <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 text-blue-800 border border-blue-200">En curs</span>
+        return <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 text-blue-800 border border-blue-200">{t('feedback.status.en curs')}</span>
       case 'desplegat':
-        return <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">Desplegat</span>
+        return <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">{t('feedback.status.desplegat')}</span>
       case 'descartat':
-        return <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-300">Descartat</span>
+        return <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-300">{t('feedback.status.descartat')}</span>
       default:
         return <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-bg-surface text-text-muted">{status}</span>
     }
@@ -198,9 +209,9 @@ export const FeedbackTicketsPage: React.FC = () => {
             <Bug className="w-5 h-5" />
           </div>
           <div>
-            <h1 className="text-xl sm:text-2xl font-black text-text-primary tracking-tight">Bústia de Millores i Incidències</h1>
+            <h1 className="text-xl sm:text-2xl font-black text-text-primary tracking-tight">{t('feedback.title')}</h1>
             <p className="text-xs sm:text-sm text-text-muted mt-0.5">
-              Notifica errades, suggereix noves funcionalitats i segueix l'estat de resolució de l'equip tècnic.
+              {t('feedback.subtitle')}
             </p>
           </div>
         </div>
@@ -210,7 +221,7 @@ export const FeedbackTicketsPage: React.FC = () => {
           className="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-brand-500 hover:bg-brand-600 text-white shadow-sm flex items-center justify-center gap-2 transition-all shrink-0"
         >
           <Plus className="w-4 h-4" />
-          Nova Petició / Reportar Bug
+          {t('feedback.newBtn')}
         </button>
       </div>
 
@@ -221,7 +232,7 @@ export const FeedbackTicketsPage: React.FC = () => {
             <Search className="w-4 h-4 text-text-muted absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
-              placeholder="Cercar peticions per títol, descripció o autor..."
+              placeholder={t('feedback.searchPlaceholder')}
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
               className="w-full pl-9 pr-8 py-2 bg-bg-surface border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
@@ -243,9 +254,9 @@ export const FeedbackTicketsPage: React.FC = () => {
               onChange={e => setTypeFilter(e.target.value)}
               className="px-2.5 py-1.5 bg-bg-surface border border-border rounded-lg text-xs font-semibold focus:outline-none"
             >
-              <option value="all">Tots els tipus</option>
-              <option value="bug">🐛 Només Bugs</option>
-              <option value="petició">💡 Només Peticions</option>
+              <option value="all">{t('feedback.allTypes')}</option>
+              <option value="bug">{t('feedback.onlyBugs')}</option>
+              <option value="petició">{t('feedback.onlyRequests')}</option>
             </select>
 
             <select
@@ -253,11 +264,11 @@ export const FeedbackTicketsPage: React.FC = () => {
               onChange={e => setStatusFilter(e.target.value)}
               className="px-2.5 py-1.5 bg-bg-surface border border-border rounded-lg text-xs font-semibold focus:outline-none"
             >
-              <option value="all">Tots els estats</option>
-              <option value="pendent">Pendent</option>
-              <option value="en curs">En curs</option>
-              <option value="desplegat">Desplegat</option>
-              <option value="descartat">Descartat</option>
+              <option value="all">{t('feedback.allStatuses')}</option>
+              <option value="pendent">{t('feedback.status.pendent')}</option>
+              <option value="en curs">{t('feedback.status.en curs')}</option>
+              <option value="desplegat">{t('feedback.status.desplegat')}</option>
+              <option value="descartat">{t('feedback.status.descartat')}</option>
             </select>
           </div>
         </div>
@@ -267,16 +278,16 @@ export const FeedbackTicketsPage: React.FC = () => {
       {loading ? (
         <div className="glass-card p-12 text-center text-text-muted">
           <Loader2 className="w-8 h-8 animate-spin mx-auto text-brand-500 mb-3" />
-          <p className="text-sm font-semibold">Carregant tiquets de feedback...</p>
+          <p className="text-sm font-semibold">{t('feedback.loading')}</p>
         </div>
       ) : filteredTickets.length === 0 ? (
         <div className="glass-card p-12 text-center text-text-muted">
           <Bug className="w-12 h-12 mx-auto text-text-muted/40 mb-3" />
-          <h3 className="text-base font-bold text-text-primary">Cap tiquet trobat</h3>
+          <h3 className="text-base font-bold text-text-primary">{t('feedback.emptyTitle')}</h3>
           <p className="text-xs text-text-muted mt-1 max-w-sm mx-auto">
             {searchQuery || statusFilter !== 'all' || typeFilter !== 'all'
-              ? 'Cap petició coincideix amb els filtres aplicats.'
-              : 'Tot funciona de meravella! No hi ha incidències obertes.'}
+              ? t('feedback.emptyFiltered')
+              : t('feedback.emptyDefault')}
           </p>
         </div>
       ) : (
@@ -314,7 +325,7 @@ export const FeedbackTicketsPage: React.FC = () => {
                   <div className="p-2.5 rounded-xl bg-brand-50/50 border border-brand-100 text-xs text-brand-900 flex items-start gap-2">
                     <MessageSquare className="w-3.5 h-3.5 text-brand-600 shrink-0 mt-0.5" />
                     <p className="line-clamp-2 font-medium">
-                      <strong>Resposta:</strong> {ticket.resposta}
+                      <strong>{t('feedback.responseLabel')}</strong> {ticket.resposta}
                     </p>
                   </div>
                 )}
@@ -323,11 +334,11 @@ export const FeedbackTicketsPage: React.FC = () => {
               <div className="pt-2 border-t border-border flex items-center justify-between text-[11px] text-text-muted">
                 <span className="flex items-center gap-1">
                   <User className="w-3 h-3 text-text-secondary" />
-                  {ticket.informador_nom || 'Anònim'}
+                  {ticket.informador_nom || t('feedback.anonymous')}
                 </span>
                 <span className="flex items-center gap-1">
                   <Clock className="w-3 h-3" />
-                  {new Date(ticket.created_at).toLocaleDateString('ca-ES')}
+                  {new Date(ticket.created_at).toLocaleDateString(dateLocale)}
                 </span>
               </div>
             </div>
@@ -343,9 +354,9 @@ export const FeedbackTicketsPage: React.FC = () => {
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
                   {selectedTicket.tipus === 'bug' ? (
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800">BUG</span>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800">{t('feedback.typeBug')}</span>
                   ) : (
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">PETICIÓ</span>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">{t('feedback.typeRequest')}</span>
                   )}
                   {getStatusBadge(selectedTicket.estat)}
                 </div>
@@ -353,14 +364,15 @@ export const FeedbackTicketsPage: React.FC = () => {
                   {selectedTicket.resum}
                 </h2>
                 <div className="flex items-center gap-3 text-xs text-text-muted">
-                  <span>Reportat per: <strong>{selectedTicket.informador_nom || 'Usuari'}</strong></span>
+                  <span>{t('feedback.reportedBy')} <strong>{selectedTicket.informador_nom || t('feedback.defaultUser')}</strong></span>
                   <span>•</span>
-                  <span>{new Date(selectedTicket.created_at).toLocaleString('ca-ES')}</span>
+                  <span>{new Date(selectedTicket.created_at).toLocaleString(dateLocale)}</span>
                 </div>
               </div>
 
               <button
                 onClick={() => setSelectedTicket(null)}
+                aria-label={t('common.close')}
                 className="text-text-muted hover:text-text-primary p-1 rounded-lg"
               >
                 <X className="w-5 h-5" />
@@ -369,7 +381,7 @@ export const FeedbackTicketsPage: React.FC = () => {
 
             {/* Description */}
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-text-secondary uppercase">Descripció</label>
+              <label className="text-xs font-bold text-text-secondary uppercase">{t('feedback.descriptionLabel')}</label>
               <div className="p-3.5 rounded-xl bg-bg-base/80 border border-border text-sm text-text-primary leading-relaxed whitespace-pre-line">
                 {selectedTicket.descripcio}
               </div>
@@ -378,13 +390,13 @@ export const FeedbackTicketsPage: React.FC = () => {
             {/* Attached Images */}
             {selectedTicket.imatges && selectedTicket.imatges.length > 0 && (
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-text-secondary uppercase">Captures adjuntes</label>
+                <label className="text-xs font-bold text-text-secondary uppercase">{t('feedback.attachmentsLabel')}</label>
                 <div className="flex gap-2 overflow-x-auto pb-2">
                   {selectedTicket.imatges.map((img, idx) => (
                     <a key={idx} href={img} target="_blank" rel="noopener noreferrer">
                       <img
                         src={img}
-                        alt={`Captura ${idx + 1}`}
+                        alt={t('feedback.attachmentAlt', { num: idx + 1 })}
                         className="h-32 w-auto rounded-xl object-cover border border-border shadow-sm hover:scale-105 transition-transform"
                       />
                     </a>
@@ -398,7 +410,7 @@ export const FeedbackTicketsPage: React.FC = () => {
               <div className="p-4 rounded-xl bg-brand-50/60 border border-brand-200 space-y-1">
                 <p className="text-xs font-bold text-brand-900 uppercase flex items-center gap-1.5">
                   <ShieldCheck className="w-4 h-4 text-brand-600" />
-                  Resposta de l'Equip Tècnic:
+                  {t('feedback.officialResponseTitle')}
                 </p>
                 <p className="text-sm text-brand-950 whitespace-pre-line leading-relaxed">
                   {selectedTicket.resposta}
@@ -412,35 +424,35 @@ export const FeedbackTicketsPage: React.FC = () => {
                 <div className="flex items-center gap-2">
                   <ShieldCheck className="w-4 h-4 text-brand-500" />
                   <span className="text-xs font-bold text-text-primary uppercase">
-                    Gestió de l'Estat i Resposta (Moderador)
+                    {t('feedback.moderatorSection')}
                   </span>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
-                      Estat del Tiquet
+                      {t('feedback.ticketStatusLabel')}
                     </label>
                     <select
                       value={manageStatus}
                       onChange={e => setManageStatus(e.target.value)}
                       className="w-full px-3 py-2 bg-bg-base border border-border rounded-xl text-sm focus:outline-none"
                     >
-                      <option value="pendent">Pendent</option>
-                      <option value="en curs">En curs</option>
-                      <option value="desplegat">Desplegat (Resolt)</option>
-                      <option value="descartat">Descartat</option>
+                      <option value="pendent">{t('feedback.status.pendent')}</option>
+                      <option value="en curs">{t('feedback.status.en curs')}</option>
+                      <option value="desplegat">{t('feedback.status.desplegatResolved')}</option>
+                      <option value="descartat">{t('feedback.status.descartat')}</option>
                     </select>
                   </div>
                 </div>
 
                 <div>
                   <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
-                    Resposta oficial a l'atleta
+                    {t('feedback.moderatorResponseLabel')}
                   </label>
                   <textarea
                     rows={3}
-                    placeholder="Explica la resolució o detalla quan estarà disponible..."
+                    placeholder={t('feedback.moderatorResponsePlaceholder')}
                     value={manageResponse}
                     onChange={e => setManageResponse(e.target.value)}
                     className="w-full px-3 py-2 bg-bg-base border border-border rounded-xl text-sm focus:outline-none resize-none"
@@ -453,7 +465,7 @@ export const FeedbackTicketsPage: React.FC = () => {
                     onClick={() => setSelectedTicket(null)}
                     className="px-4 py-1.5 rounded-xl text-xs font-bold text-text-secondary hover:bg-bg-hover transition-colors"
                   >
-                    Tancar
+                    {t('common.close')}
                   </button>
                   <button
                     type="submit"
@@ -461,7 +473,7 @@ export const FeedbackTicketsPage: React.FC = () => {
                     className="px-4 py-1.5 rounded-xl text-xs font-bold bg-brand-500 hover:bg-brand-600 text-white shadow-sm flex items-center gap-1.5 transition-colors disabled:opacity-50"
                   >
                     {manageLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
-                    Guardar Resolució
+                    {t('feedback.saveResolution')}
                   </button>
                 </div>
               </form>
@@ -474,7 +486,7 @@ export const FeedbackTicketsPage: React.FC = () => {
                   onClick={() => setSelectedTicket(null)}
                   className="px-4 py-1.5 rounded-xl text-xs font-bold text-text-secondary hover:bg-bg-hover transition-colors"
                 >
-                  Tancar
+                  {t('common.close')}
                 </button>
               </div>
             )}
@@ -489,10 +501,11 @@ export const FeedbackTicketsPage: React.FC = () => {
             <div className="flex items-center justify-between pb-3 border-b border-border">
               <h3 className="text-base font-black text-text-primary flex items-center gap-2">
                 <Bug className="w-4 h-4 text-brand-500" />
-                Nova Incidència o Suggeriment
+                {t('feedback.createTitle')}
               </h3>
               <button
                 onClick={() => setCreateModalOpen(false)}
+                aria-label={t('common.close')}
                 className="text-text-muted hover:text-text-primary p-1 rounded-lg"
               >
                 <X className="w-5 h-5" />
@@ -503,7 +516,7 @@ export const FeedbackTicketsPage: React.FC = () => {
               {/* Type Switcher */}
               <div>
                 <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
-                  Tipus de petició
+                  {t('feedback.typeLabel')}
                 </label>
                 <div className="grid grid-cols-2 gap-2">
                   <button
@@ -516,7 +529,7 @@ export const FeedbackTicketsPage: React.FC = () => {
                     }`}
                   >
                     <Bug className="w-4 h-4 text-rose-500" />
-                    Bug / Incidència
+                    {t('feedback.bugOption')}
                   </button>
                   <button
                     type="button"
@@ -528,7 +541,7 @@ export const FeedbackTicketsPage: React.FC = () => {
                     }`}
                   >
                     <Lightbulb className="w-4 h-4 text-emerald-500" />
-                    Nova Proposta / Millora
+                    {t('feedback.requestOption')}
                   </button>
                 </div>
               </div>
@@ -536,12 +549,12 @@ export const FeedbackTicketsPage: React.FC = () => {
               {/* Summary */}
               <div>
                 <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
-                  Resum breu <span className="text-rose-500">*</span>
+                  {t('feedback.summaryLabel')} <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="text"
                   required
-                  placeholder={newType === 'bug' ? "Ex: Error en desar el calendari del dimarts" : "Ex: M'agradaria veure un gràfic de quilòmetres totals"}
+                  placeholder={newType === 'bug' ? t('feedback.summaryPlaceholderBug') : t('feedback.summaryPlaceholderReq')}
                   value={newResum}
                   onChange={e => setNewResum(e.target.value)}
                   className="w-full px-3 py-2 bg-bg-base border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
@@ -551,12 +564,12 @@ export const FeedbackTicketsPage: React.FC = () => {
               {/* Description */}
               <div>
                 <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
-                  Explicació detallada <span className="text-rose-500">*</span>
+                  {t('feedback.detailLabel')} <span className="text-rose-500">*</span>
                 </label>
                 <textarea
                   required
                   rows={4}
-                  placeholder="Detalla els passos per reproduir l'error o explica com t'agradaria que fos la funcionalitat..."
+                  placeholder={t('feedback.detailPlaceholder')}
                   value={newDescripcio}
                   onChange={e => setNewDescripcio(e.target.value)}
                   className="w-full px-3 py-2 bg-bg-base border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 resize-none"
@@ -566,7 +579,7 @@ export const FeedbackTicketsPage: React.FC = () => {
               {/* Attachments */}
               <div>
                 <label className="block text-xs font-bold text-text-secondary uppercase mb-1">
-                  Captures de pantalla (Opcional)
+                  {t('feedback.screenshotsLabel')}
                 </label>
                 <input
                   type="file"
@@ -584,7 +597,7 @@ export const FeedbackTicketsPage: React.FC = () => {
                   onClick={() => setCreateModalOpen(false)}
                   className="px-4 py-2 rounded-xl text-xs font-bold text-text-secondary hover:bg-bg-hover transition-colors"
                 >
-                  Cancel·lar
+                  {t('common.cancel')}
                 </button>
                 <button
                   type="submit"
@@ -592,7 +605,7 @@ export const FeedbackTicketsPage: React.FC = () => {
                   className="px-4 py-2 rounded-xl text-xs font-bold bg-brand-500 hover:bg-brand-600 text-white shadow-sm flex items-center gap-1.5 transition-colors disabled:opacity-50"
                 >
                   {createLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
-                  Enviar Petició
+                  {t('feedback.submitBtn')}
                 </button>
               </div>
             </form>

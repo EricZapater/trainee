@@ -215,6 +215,10 @@ func (s *PostgresStore) ListAcademiaLlicons(ctx context.Context, includeDrafts b
 					checklistByLesson[lid] = chkDone
 				}
 			}
+			if err := rSeen.Err(); err != nil {
+				rSeen.Close()
+				return nil, err
+			}
 			rSeen.Close()
 		}
 
@@ -234,6 +238,10 @@ func (s *PostgresStore) ListAcademiaLlicons(ctx context.Context, includeDrafts b
 					sumPctByLesson[lid] = sPct
 					compVideosByLesson[lid] = cVids
 				}
+			}
+			if err := rPct.Err(); err != nil {
+				rPct.Close()
+				return nil, err
 			}
 			rPct.Close()
 		}
@@ -321,6 +329,10 @@ func (s *PostgresStore) getLlicoVideosWithProgress(ctx context.Context, llicoID 
 					}{us, pct, comp}
 				}
 			}
+			if err := rp.Err(); err != nil {
+				rp.Close()
+				return nil, err
+			}
 			rp.Close()
 		}
 	} else if cleanEmail := strings.ToLower(strings.TrimSpace(visitorEmail)); cleanEmail != "" {
@@ -341,6 +353,10 @@ func (s *PostgresStore) getLlicoVideosWithProgress(ctx context.Context, llicoID 
 						comp  bool
 					}{us, pct, comp}
 				}
+			}
+			if err := rp.Err(); err != nil {
+				rp.Close()
+				return nil, err
 			}
 			rp.Close()
 		}
@@ -521,7 +537,7 @@ func (s *PostgresStore) syncLlicoVideosTx(ctx context.Context, tx pgx.Tx, llicoI
 		_, err := tx.Exec(ctx, `DELETE FROM academia_videos WHERE llico_id = $1`, llicoID)
 		return err
 	}
-	_, err := tx.Exec(ctx, `DELETE FROM academia_videos WHERE llico_id = $1 AND NOT (id::text = ANY($2))`, llicoID, keepIDs)
+	_, err := tx.Exec(ctx, `DELETE FROM academia_videos WHERE llico_id = $1 AND NOT (id = ANY($2::uuid[]))`, llicoID, keepIDs)
 	return err
 }
 
@@ -834,6 +850,10 @@ func (s *PostgresStore) GetAcademiaLlicoAnalitica(ctx context.Context, llicoID s
 				}
 			}
 		}
+		if err := rowsP.Err(); err != nil {
+			rowsP.Close()
+			return nil, err
+		}
 		rowsP.Close()
 	}
 
@@ -901,6 +921,10 @@ func (s *PostgresStore) GetAcademiaLlicoAnalitica(ctx context.Context, llicoID s
 				vistosInterns = append(vistosInterns, r)
 			}
 		}
+		if err := rowsVI.Err(); err != nil {
+			rowsVI.Close()
+			return nil, err
+		}
 		rowsVI.Close()
 	}
 
@@ -927,6 +951,10 @@ func (s *PostgresStore) GetAcademiaLlicoAnalitica(ctx context.Context, llicoID s
 					pendents = append(pendents, p)
 				}
 			}
+		}
+		if err := rowsAtl.Err(); err != nil {
+			rowsAtl.Close()
+			return nil, err
 		}
 		rowsAtl.Close()
 	}
@@ -959,6 +987,10 @@ func (s *PostgresStore) GetAcademiaLlicoAnalitica(ctx context.Context, llicoID s
 				}
 				visitantsExterns = append(visitantsExterns, r)
 			}
+		}
+		if err := rowsVE.Err(); err != nil {
+			rowsVE.Close()
+			return nil, err
 		}
 		rowsVE.Close()
 	}

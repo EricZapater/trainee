@@ -1,6 +1,8 @@
 import React from 'react'
+import { useTranslation } from 'react-i18next'
 import { Check } from 'lucide-react'
 import type { FormQuestion } from '../api/forms'
+import i18n from '../i18n'
 
 export const ALTRES_TOKEN = '__ALTRES__'
 
@@ -22,7 +24,7 @@ export function serializeChoiceAnswer(tipus: 'select' | 'multiselect', val: Choi
 export function validateChoiceQuestion(q: FormQuestion, rawVal: string | undefined): string | null {
   const trimmed = (rawVal || '').trim()
   if (q.obligatori && !trimmed) {
-    return `La pregunta "${q.pregunta}" és obligatòria.`
+    return i18n.t('publicForm.questionRequired', { question: q.pregunta })
   }
   if (q.permet_altres && (q.tipus === 'select' || q.tipus === 'multiselect') && trimmed) {
     const parts = q.tipus === 'multiselect' ? trimmed.split(',') : [trimmed]
@@ -34,7 +36,7 @@ export function validateChoiceQuestion(q: FormQuestion, rawVal: string | undefin
         low === '__altres__' ||
         (low.startsWith('altres:') && clean.slice('altres:'.length).trim() === '')
       ) {
-        return `Si marques "Altres" a "${q.pregunta}", cal especificar el text.`
+        return i18n.t('publicForm.otherSpecifyRequired', { question: q.pregunta })
       }
     }
   }
@@ -77,6 +79,7 @@ export const FormChoiceField: React.FC<FormChoiceFieldProps> = ({
   onChange,
   accent = 'brand'
 }) => {
+  const { t } = useTranslation()
   const opts = question.opcions
     ? question.opcions.split(',').map(s => s.trim()).filter(Boolean)
     : []
@@ -103,14 +106,14 @@ export const FormChoiceField: React.FC<FormChoiceFieldProps> = ({
           }}
           className={`w-full bg-bg-surface border border-border rounded-xl px-4 py-2.5 text-text-primary focus:outline-none ${focusBorder} text-sm font-semibold`}
         >
-          <option value="">Selecciona una opció...</option>
+          <option value="">{t('publicForm.selectOption')}</option>
           {opts.map((opt, i) => (
             <option key={i} value={opt}>
               {opt}
             </option>
           ))}
           {question.permet_altres && (
-            <option value={ALTRES_TOKEN}>Altres (especificar)</option>
+            <option value={ALTRES_TOKEN}>{t('publicForm.otherSpecify')}</option>
           )}
         </select>
 
@@ -122,7 +125,7 @@ export const FormChoiceField: React.FC<FormChoiceFieldProps> = ({
             onChange={e =>
               onChange(serializeChoiceAnswer('select', { selected: [], altresChecked: true, altresText: e.target.value }))
             }
-            placeholder="Especifica quina..."
+            placeholder={t('publicForm.otherPlaceholder')}
             className={`w-full bg-white border border-amber-300 rounded-xl px-3.5 py-2 text-sm text-text-primary placeholder-text-muted focus:outline-none ${focusBorder}`}
           />
         )}
@@ -191,7 +194,7 @@ export const FormChoiceField: React.FC<FormChoiceFieldProps> = ({
             >
               <Check className="w-3 h-3" />
             </span>
-            <span>Altres (especificar)</span>
+            <span>{t('publicForm.otherSpecify')}</span>
           </button>
         )}
       </div>
@@ -204,7 +207,7 @@ export const FormChoiceField: React.FC<FormChoiceFieldProps> = ({
           onChange={e =>
             onChange(serializeChoiceAnswer('multiselect', { ...parsed, altresText: e.target.value }))
           }
-          placeholder="Especifica quina opció (obligatori)..."
+          placeholder={t('publicForm.otherMultiselectPlaceholder')}
           className={`w-full bg-white border border-amber-300 rounded-xl px-3.5 py-2 text-sm text-text-primary placeholder-text-muted focus:outline-none ${focusBorder}`}
         />
       )}

@@ -272,9 +272,13 @@ export const uploadAcademiaAsset = async (file: File, folder = 'academia/assets'
       }
     )
     return r.data
-  } catch (err: any) {
-    if (err?.response?.status === 413) {
-      throw new Error('El fitxer supera el límit de mida permès pel servidor (HTTP 413).')
+  } catch (err: unknown) {
+    const status =
+      typeof err === 'object' && err !== null && 'response' in err
+        ? (err as { response?: { status?: number } }).response?.status
+        : undefined
+    if (status === 413) {
+      throw new Error('El fitxer supera el límit de mida permès pel servidor (HTTP 413).', { cause: err })
     }
     throw err
   }

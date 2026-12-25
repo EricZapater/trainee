@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"trainee-backend/internal/models"
@@ -42,6 +43,12 @@ func (h *Handler) ListNutricioPlans(c *gin.Context) {
 	}
 
 	if atletaQuery != "" {
+		if userRole != "admin" {
+			if entrenador == nil || !h.coachOwnsAtleta(c.Request.Context(), entrenador.ID, atletaQuery) {
+				c.JSON(http.StatusForbidden, gin.H{"error": "no tens permís per consultar aquest atleta"})
+				return
+			}
+		}
 		plans, err := h.Store.ListNutricioPlansByAtleta(c.Request.Context(), atletaQuery)
 		if err != nil {
 			log.Printf("[NUTRICIO] Error listing plans for atletaQuery %s: %v", atletaQuery, err)
@@ -96,6 +103,10 @@ func (h *Handler) CreateNutricioPlan(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "perfil d'entrenador no trobat"})
 		return
 	}
+	if userRole != "admin" && !h.coachOwnsAtleta(c.Request.Context(), entrenador.ID, req.AtletaID) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "no tens permís per crear plans per a aquest atleta"})
+		return
+	}
 
 	plan, err := h.Store.CreateNutricioPlan(c.Request.Context(), entrenador.ID, req)
 	if err != nil {
@@ -104,7 +115,7 @@ func (h *Handler) CreateNutricioPlan(c *gin.Context) {
 	}
 
 	// Notify athlete & coach via email
-	go func() {
+	h.runAsync("nutricio.new_plan_notify", func() {
 		ctx := context.Background()
 		atletaUsuari, err1 := h.Store.GetUsuariByAtletaID(ctx, req.AtletaID)
 		if err1 != nil {
@@ -157,7 +168,7 @@ func (h *Handler) CreateNutricioPlan(c *gin.Context) {
 				log.Printf("[NUTRICIO MAIL SUCCESS] Trainer notification sent to %s", entrenadorUsuari.Email)
 			}
 		}
-	}()
+	})
 
 	c.JSON(http.StatusCreated, plan)
 }
@@ -184,7 +195,7 @@ func (h *Handler) CreateNutricioRevision(c *gin.Context) {
 	}
 
 	// Notify athlete & coach via email
-	go func() {
+	h.runAsync("nutricio.new_revision_notify", func() {
 		ctx := context.Background()
 		planDetails, err := h.Store.GetNutricioPlanDetails(ctx, planID)
 		if err == nil && planDetails != nil {
@@ -236,7 +247,7 @@ func (h *Handler) CreateNutricioRevision(c *gin.Context) {
 				}
 			}
 		}
-	}()
+	})
 
 	c.JSON(http.StatusCreated, rev)
 }
@@ -253,13 +264,35 @@ func (h *Handler) AddNutricioFeedback(c *gin.Context) {
 	userID := c.GetString("user_id")
 	userRole := getUserRole(c)
 
+	planDetailsForAuth, errAuth := h.Store.GetNutricioPlanByRevisionID(c.Request.Context(), revisionID)
+	if errAuth != nil || planDetailsForAuth == nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "revisió nutricional no trobada"})
+		return
+	}
+
 	var atletaID string
 	var atletaEntrenadorID string
 	atleta, err := h.Store.GetAtletaByUsuariID(c.Request.Context(), userID)
-	if err == nil && atleta != nil {
+	if userRole == "admin" {
+		if err == nil && atleta != nil {
+			atletaID = atleta.ID
+			atletaEntrenadorID = atleta.EntrenadorID
+		} else {
+			atletaID = userID
+		}
+	} else if err == nil && atleta != nil && userRole == "atleta" {
+		if planDetailsForAuth.AtletaID != atleta.ID {
+			c.JSON(http.StatusForbidden, gin.H{"error": "no tens permís per afegir feedback a aquesta revisió"})
+			return
+		}
 		atletaID = atleta.ID
 		atletaEntrenadorID = atleta.EntrenadorID
-	} else if userRole == "admin" || userRole == "entrenador" {
+	} else if userRole == "entrenador" {
+		entrenador, errE := h.Store.GetEntrenadorByUsuariID(c.Request.Context(), userID)
+		if errE != nil || entrenador == nil || (planDetailsForAuth.EntrenadorID != entrenador.ID && !h.coachOwnsAtleta(c.Request.Context(), entrenador.ID, planDetailsForAuth.AtletaID)) {
+			c.JSON(http.StatusForbidden, gin.H{"error": "no tens permís per afegir feedback a aquesta revisió"})
+			return
+		}
 		atletaID = userID
 	} else {
 		c.JSON(http.StatusForbidden, gin.H{"error": "només l'atleta, entrenador o administrador pot afegir registres de feedback"})
@@ -274,8 +307,10 @@ func (h *Handler) AddNutricioFeedback(c *gin.Context) {
 
 	// Notify only the athlete's coach via email when an athlete submits feedback
 	if userRole == "atleta" || atleta != nil {
-		go func(coachID, authorID string, feedbackReq models.CreateNutricioFeedbackRequest) {
-			ctx := context.Background()
+		coachID, authorID, feedbackReq := atletaEntrenadorID, userID, req
+		h.runAsync("nutricio.feedback_notify", func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+			defer cancel()
 
 			planDetails, err := h.Store.GetNutricioPlanByRevisionID(ctx, revisionID)
 			planTitol := "Pla Nutricional"
@@ -342,19 +377,56 @@ func (h *Handler) AddNutricioFeedback(c *gin.Context) {
 			} else {
 				log.Printf("[NUTRICIO MAIL SUCCESS] Notificació feedback nutrició enviada a l'entrenador %s (pla: %s)", coach.Email, planTitol)
 			}
-		}(atletaEntrenadorID, userID, req)
+		})
 	}
 
 	c.JSON(http.StatusCreated, fb)
 }
 
+func (h *Handler) coachOwnsAtleta(ctx context.Context, entrenadorID, atletaID string) bool {
+	if entrenadorID == "" || atletaID == "" {
+		return false
+	}
+	atletes, err := h.Store.ListAtletesByEntrenadorID(ctx, entrenadorID)
+	if err != nil {
+		return false
+	}
+	for _, a := range atletes {
+		if a.ID == atletaID {
+			return true
+		}
+	}
+	return false
+}
+
 func (h *Handler) GetNutricioPlanDetails(c *gin.Context) {
 	planID := c.Param("id")
+	userID := c.GetString("user_id")
+	userRole := getUserRole(c)
 
 	plan, err := h.Store.GetNutricioPlanDetails(c.Request.Context(), planID)
 	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "pla nutricional no trobat"})
 		return
+	}
+
+	if userRole != "admin" {
+		if userRole == "atleta" {
+			atleta, errA := h.Store.GetAtletaByUsuariID(c.Request.Context(), userID)
+			if errA != nil || atleta == nil || plan.AtletaID != atleta.ID {
+				c.JSON(http.StatusForbidden, gin.H{"error": "no tens permís per veure aquest pla nutricional"})
+				return
+			}
+		} else if userRole == "entrenador" {
+			entrenador, errE := h.Store.GetEntrenadorByUsuariID(c.Request.Context(), userID)
+			if errE != nil || entrenador == nil || (plan.EntrenadorID != entrenador.ID && !h.coachOwnsAtleta(c.Request.Context(), entrenador.ID, plan.AtletaID)) {
+				c.JSON(http.StatusForbidden, gin.H{"error": "no tens permís per veure aquest pla nutricional"})
+				return
+			}
+		} else {
+			c.JSON(http.StatusForbidden, gin.H{"error": "no tens permís per veure aquest pla nutricional"})
+			return
+		}
 	}
 
 	c.JSON(http.StatusOK, plan)
@@ -369,10 +441,23 @@ func (h *Handler) UpdateNutricioPlanEstat(c *gin.Context) {
 		return
 	}
 
+	userID := c.GetString("user_id")
 	userRole := getUserRole(c)
 	if userRole != "entrenador" && userRole != "admin" {
 		c.JSON(http.StatusForbidden, gin.H{"error": "sense permís"})
 		return
+	}
+	if userRole != "admin" {
+		plan, errP := h.Store.GetNutricioPlanDetails(c.Request.Context(), planID)
+		if errP != nil {
+			c.JSON(http.StatusNotFound, gin.H{"error": "pla nutricional no trobat"})
+			return
+		}
+		entrenador, errE := h.Store.GetEntrenadorByUsuariID(c.Request.Context(), userID)
+		if errE != nil || entrenador == nil || (plan.EntrenadorID != entrenador.ID && !h.coachOwnsAtleta(c.Request.Context(), entrenador.ID, plan.AtletaID)) {
+			c.JSON(http.StatusForbidden, gin.H{"error": "sense permís"})
+			return
+		}
 	}
 
 	err := h.Store.UpdateNutricioPlanEstat(c.Request.Context(), planID, req.Estat)
@@ -386,11 +471,24 @@ func (h *Handler) UpdateNutricioPlanEstat(c *gin.Context) {
 
 func (h *Handler) DeleteNutricioPlan(c *gin.Context) {
 	planID := c.Param("id")
+	userID := c.GetString("user_id")
 
 	userRole := getUserRole(c)
 	if userRole != "entrenador" && userRole != "admin" {
 		c.JSON(http.StatusForbidden, gin.H{"error": "sense permís"})
 		return
+	}
+	if userRole != "admin" {
+		plan, errP := h.Store.GetNutricioPlanDetails(c.Request.Context(), planID)
+		if errP != nil {
+			c.JSON(http.StatusNotFound, gin.H{"error": "pla nutricional no trobat"})
+			return
+		}
+		entrenador, errE := h.Store.GetEntrenadorByUsuariID(c.Request.Context(), userID)
+		if errE != nil || entrenador == nil || (plan.EntrenadorID != entrenador.ID && !h.coachOwnsAtleta(c.Request.Context(), entrenador.ID, plan.AtletaID)) {
+			c.JSON(http.StatusForbidden, gin.H{"error": "sense permís"})
+			return
+		}
 	}
 
 	err := h.Store.DeleteNutricioPlan(c.Request.Context(), planID)
