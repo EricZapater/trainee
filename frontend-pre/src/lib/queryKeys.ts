@@ -24,4 +24,12 @@ export const queryKeys = {
     lesson: (id: string) => [...queryKeys.academia.all, 'lesson', id] as const,
     analytics: (id: string) => [...queryKeys.academia.all, 'analytics', id] as const,
   },
+  modules: {
+    all: ['modules'] as const,
+    active: (scope?: string) =>
+      scope
+        ? ([...queryKeys.modules.all, 'active', scope] as const)
+        : ([...queryKeys.modules.all, 'active'] as const),
+    admin: () => [...queryKeys.modules.all, 'admin'] as const,
+  },
 } as const

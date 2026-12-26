@@ -162,6 +162,8 @@
     "adminUsers": "Users Panel",
     "adminUsersFull": "Users Panel (Impersonate)",
     "adminUsersDesc": "Impersonate athletes/coaches",
+    "modulesManager": "Modules Manager",
+    "modulesManagerDesc": "Feature flags and role access",
     "sportsActivities": "Sports & Activities",
     "sportsActivitiesDesc": "Colors, icons and ordering",
     "billingSync": "Billing Data Reconciliation",
@@ -4185,6 +4187,50 @@
         "notesPlaceholder": "e.g., November settlement bank transfer...",
         "saving": "Saving...",
         "confirmBtn": "Confirm Closed Settlement"
+      }
+    }
+  },
+  "adminModules": {
+    "title": "Modules Manager",
+    "subtitle": "Enable or disable features globally and choose which profiles can access them.",
+    "adminOnlyBadge": "Admin Only",
+    "behaviorNote": "When a module is disabled, it disappears from the menu and all its routes and APIs are blocked (including public links and admin access to the module) until it is re-enabled here.",
+    "loading": "Loading modules configuration...",
+    "loadError": "Could not load modules configuration.",
+    "retry": "Try again",
+    "saveSuccess": "Configuration for module {{module}} saved successfully.",
+    "saveError": "Could not save module configuration.",
+    "statusEnabled": "Enabled",
+    "statusDisabled": "Disabled",
+    "unsavedChanges": "Unsaved changes",
+    "globalToggleLabel": "Global status",
+    "toggleAriaLabel": "Toggle {{module}}",
+    "allowedRolesTitle": "Allowed profiles",
+    "allowedRolesDesc": "Select which roles can see and open this module when enabled.",
+    "rolesAppliedWhenEnabled": "These profiles will be saved and applied automatically once you enable the module.",
+    "noRolesWarning": "This module is enabled, but no profiles are selected: nobody can access it from the authenticated app (public links remain active while the module is enabled).",
+    "summaryLabel": "Current summary:",
+    "summaryDisabled": "Disabled for everyone (routes, menus and public links blocked).",
+    "summaryEnabledNoRoles": "Enabled, but no internal profiles have access.",
+    "summaryEnabledFor": "Accessible to: {{roles}}.",
+    "roles": {
+      "atleta": {
+        "label": "Athlete",
+        "desc": "Users with the athlete role"
+      },
+      "entrenador": {
+        "label": "Coach",
+        "desc": "Club coaches and staff"
+      },
+      "admin": {
+        "label": "Admin",
+        "desc": "System administrators"
+      }
+    },
+    "modules": {
+      "academia": {
+        "title": "Academy",
+        "description": "Lessons catalog, videos, progress tracking, content management and public magic links."
       }
     }
   }

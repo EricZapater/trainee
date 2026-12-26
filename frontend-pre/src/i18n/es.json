@@ -162,6 +162,8 @@
     "adminUsers": "Panel de Usuarios",
     "adminUsersFull": "Panel de Usuarios (Impersonar)",
     "adminUsersDesc": "Impersonación de atletas/técnicos",
+    "modulesManager": "Gestor de Módulos",
+    "modulesManagerDesc": "Activación y acceso por perfil",
     "sportsActivities": "Deportes & Actividades",
     "sportsActivitiesDesc": "Colores, iconos y orden",
     "billingSync": "Cuadratura Datos Facturación",
@@ -4185,6 +4187,50 @@
         "notesPlaceholder": "Ej: Transferencia liquidación noviembre...",
         "saving": "Guardando...",
         "confirmBtn": "Confirmar Liquidación Hecha"
+      }
+    }
+  },
+  "adminModules": {
+    "title": "Gestor de Módulos",
+    "subtitle": "Activa o desactiva funcionalidades globalmente y decide qué perfiles tienen acceso.",
+    "adminOnlyBadge": "Solo Admin",
+    "behaviorNote": "Cuando un módulo está desactivado, desaparece del menú y se bloquean todas sus rutas y APIs (incluidos los enlaces públicos y el acceso de administradores al módulo) hasta que se vuelva a activar desde aquí.",
+    "loading": "Cargando configuración de módulos...",
+    "loadError": "No se ha podido cargar la configuración de módulos.",
+    "retry": "Reintentar",
+    "saveSuccess": "Configuración del módulo {{module}} guardada correctamente.",
+    "saveError": "No se ha podido guardar la configuración del módulo.",
+    "statusEnabled": "Activo",
+    "statusDisabled": "Desactivado",
+    "unsavedChanges": "Cambios pendientes",
+    "globalToggleLabel": "Estado global",
+    "toggleAriaLabel": "Activar o desactivar {{module}}",
+    "allowedRolesTitle": "Perfiles con acceso",
+    "allowedRolesDesc": "Selecciona qué roles pueden ver y abrir este módulo cuando esté activo.",
+    "rolesAppliedWhenEnabled": "Estos perfiles quedarán guardados y se aplicarán automáticamente cuando actives el módulo.",
+    "noRolesWarning": "El módulo está activo, pero no hay ningún perfil seleccionado: nadie podrá acceder desde la aplicación autenticada (los enlaces públicos seguirán activos si el módulo está activado).",
+    "summaryLabel": "Resumen actual:",
+    "summaryDisabled": "Desactivado para todos (rutas, menús y enlaces públicos bloqueados).",
+    "summaryEnabledNoRoles": "Activo, pero sin perfiles internos con acceso.",
+    "summaryEnabledFor": "Accesible para: {{roles}}.",
+    "roles": {
+      "atleta": {
+        "label": "Atleta",
+        "desc": "Usuarios con rol de atleta"
+      },
+      "entrenador": {
+        "label": "Entrenador",
+        "desc": "Técnicos y entrenadores del club"
+      },
+      "admin": {
+        "label": "Admin",
+        "desc": "Administradores del sistema"
+      }
+    },
+    "modules": {
+      "academia": {
+        "title": "Academia",
+        "description": "Catálogo de lecciones, vídeos, progreso, gestión de contenidos y enlaces públicos (magic links)."
       }
     }
   }

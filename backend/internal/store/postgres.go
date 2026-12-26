@@ -3,11 +3,13 @@ package store
 import (
 	"context"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"trainee-backend/internal/models"
 )
 
 type dbtx interface {
@@ -22,8 +24,12 @@ type BrevoSync interface {
 }
 
 type PostgresStore struct {
-	pool  *pgxpool.Pool
-	brevo BrevoSync
+	pool            *pgxpool.Pool
+	brevo           BrevoSync
+	modulesCacheMu  sync.RWMutex
+	modulesCache    models.ModulesConfig
+	modulesCacheExp time.Time
+	modulesCacheGen uint64
 }
 
 func NewPostgresStore(ctx context.Context, dbURL string) (*PostgresStore, error) {

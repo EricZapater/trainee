@@ -162,6 +162,8 @@
     "adminUsers": "Panell d'Usuaris",
     "adminUsersFull": "Panell d'Usuaris (Impersonar)",
     "adminUsersDesc": "Impersonació d'atletes/tècnics",
+    "modulesManager": "Gestor de Mòduls",
+    "modulesManagerDesc": "Activació i accés per perfil",
     "sportsActivities": "Esports & Activitats",
     "sportsActivitiesDesc": "Colors, icones i ordre",
     "billingSync": "Quadratura Dades Facturació",
@@ -4185,6 +4187,50 @@
         "notesPlaceholder": "Ex: Transferència liquidació novembre...",
         "saving": "Guardant...",
         "confirmBtn": "Confirmar Liquidació Feta"
+      }
+    }
+  },
+  "adminModules": {
+    "title": "Gestor de Mòduls",
+    "subtitle": "Activa o desactiva funcionalitats globalment i decideix quins perfils hi tenen accés.",
+    "adminOnlyBadge": "Només Admin",
+    "behaviorNote": "Quan un mòdul està desactivat, desapareix del menú i es bloquegen totes les seves rutes i APIs (inclosos els enllaços públics i l'accés d'administradors al mòdul) fins que es torni a activar des d'aquí.",
+    "loading": "Carregant configuració de mòduls...",
+    "loadError": "No s'ha pogut carregar la configuració de mòduls.",
+    "retry": "Torna-ho a provar",
+    "saveSuccess": "Configuració del mòdul {{module}} desada correctament.",
+    "saveError": "No s'ha pogut desar la configuració del mòdul.",
+    "statusEnabled": "Actiu",
+    "statusDisabled": "Desactivat",
+    "unsavedChanges": "Canvis pendents",
+    "globalToggleLabel": "Estat global",
+    "toggleAriaLabel": "Activar o desactivar {{module}}",
+    "allowedRolesTitle": "Perfils amb accés",
+    "allowedRolesDesc": "Selecciona quins rols poden veure i obrir aquest mòdul quan estigui actiu.",
+    "rolesAppliedWhenEnabled": "Aquests perfils quedaran desats i s'aplicaran automàticament quan activis el mòdul.",
+    "noRolesWarning": "El mòdul està actiu, però no hi ha cap perfil seleccionat: ningú podrà accedir-hi des de l'aplicació autenticada (els enllaços públics continuaran actius si el mòdul està activat).",
+    "summaryLabel": "Resum actual:",
+    "summaryDisabled": "Desactivat per a tothom (rutes, menús i enllaços públics bloquejats).",
+    "summaryEnabledNoRoles": "Actiu, però sense perfils interns amb accés.",
+    "summaryEnabledFor": "Accessible per a: {{roles}}.",
+    "roles": {
+      "atleta": {
+        "label": "Atleta",
+        "desc": "Usuaris amb rol d'atleta"
+      },
+      "entrenador": {
+        "label": "Entrenador",
+        "desc": "Tècnics i entrenadors del club"
+      },
+      "admin": {
+        "label": "Admin",
+        "desc": "Administradors del sistema"
+      }
+    },
+    "modules": {
+      "academia": {
+        "title": "Acadèmia",
+        "description": "Catàleg de lliçons, vídeos, progrés, gestió de continguts i enllaços públics (magic links)."
       }
     }
   }

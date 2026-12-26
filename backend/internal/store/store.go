@@ -182,8 +182,16 @@ type FormsStore interface {
 	AssignFormResponseEntrenador(ctx context.Context, responseID string, entrenadorID *string) error
 }
 
+// ModuleConfigStore agrupa la lectura i actualització de visibilitat/accés dels mòduls de l'aplicació.
+type ModuleConfigStore interface {
+	GetModulesConfig(ctx context.Context) (models.ModulesConfig, error)
+	UpdateModuleConfig(ctx context.Context, key string, enabled bool, allowedRoles []string) (*models.ModuleConfig, error)
+}
+
 // SystemStore agrupa estadístiques, logs i configuració del sistema.
 type SystemStore interface {
+	ModuleConfigStore
+
 	// Statistics
 	GetStatisticsDashboard(ctx context.Context, months int) (*models.StatisticsDashboardResponse, error)
 

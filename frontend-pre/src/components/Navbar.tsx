@@ -12,6 +12,7 @@ import {
   MessageSquare
 } from 'lucide-react'
 import { getUnreadMessagesCount } from '../api/missatges'
+import { useModules } from '../hooks/useModules'
 import {
   USER_MENU_ACTIVE_PATHS,
   USER_MENU_ITEMS,
@@ -34,6 +35,7 @@ export const Navbar: React.FC = () => {
     hasStatisticsAccess,
     logout
   } = useAuth()
+  const { canAccessModule } = useModules()
   const [mobileOpen, setMobileOpen] = useState(false)
   const [mobileUserMenuOpen, setMobileUserMenuOpen] = useState(false)
   const [openDropdown, setOpenDropdown] = useState<string | null>(null)
@@ -102,12 +104,15 @@ export const Navbar: React.FC = () => {
     setOpenDropdown(prev => (prev === key ? null : key))
   }
 
+  const hasAcademiaAccess = canAccessModule('academia')
+
   const visibilityCtx: NavVisibilityContext = {
     isAtleta,
     isEntrenador,
     isAdmin,
     hasFinanceAccess,
-    hasAcademiaEditAccess,
+    hasAcademiaAccess,
+    hasAcademiaEditAccess: hasAcademiaAccess && hasAcademiaEditAccess,
     hasStatisticsAccess
   }
 

@@ -25,6 +25,7 @@ import (
 	"trainee-backend/internal/jobs"
 	"trainee-backend/internal/mailer"
 	"trainee-backend/internal/middleware"
+	"trainee-backend/internal/models"
 	"trainee-backend/internal/observability"
 	"trainee-backend/internal/store"
 	"trainee-backend/internal/uploader"
@@ -185,6 +186,7 @@ func main() {
 	financesHandler.Notifier = missatgesHandler
 	h.Notifier = missatgesHandler
 	statisticsHandler := handlers.NewStatisticsHandler(s)
+	modulesHandler := handlers.NewModulesHandler(s)
 
 	if cfg.Env == "production" {
 		gin.SetMode(gin.ReleaseMode)
@@ -299,6 +301,7 @@ func main() {
 		authenticated.PATCH("/usuaris/me/idioma", h.UpdateIdioma)
 		authenticated.PATCH("/usuaris/me/notificacions-tauler", h.UpdateNotificacionsTauler)
 		authenticated.PUT("/usuaris/me", h.UpdateProfile)
+		authenticated.GET("/modules", modulesHandler.GetActiveModules)
 
 		// Anuncis (accessible by all roles)
 		authenticated.GET("/anuncis", h.ListAnuncis)
@@ -458,6 +461,8 @@ func main() {
 		adminRoutes.POST("/forms/facturacio-sync/aplicar", adminHandler.ApplyBillingFormSync)
 		adminRoutes.GET("/r2-storage", adminHandler.GetR2StorageStats)
 		adminRoutes.DELETE("/r2-storage/object", adminHandler.DeleteR2StorageObject)
+		adminRoutes.GET("/modules", modulesHandler.ListAdminModules)
+		adminRoutes.PUT("/modules/:key", modulesHandler.UpdateAdminModule)
 	}
 
 	// Mòdul d'Estadístiques (Protegit: Admin o usuari amb es_estadistiques=true)
@@ -588,15 +593,24 @@ func main() {
 	authenticated.GET("/finances/factures/:id/pdf", financesHandler.DownloadFacturaPDF)
 
 	// Mòdul Acadèmia TrainEE (Lectura per a usuaris autenticats + Backoffice per a editors/admin)
-	authenticated.GET("/academia/categories", academiaHandler.ListCategories)
-	authenticated.GET("/academia/llicons", academiaHandler.ListLlicons)
-	authenticated.GET("/academia/llicons/:id", academiaHandler.GetLlico)
-	authenticated.POST("/academia/llicons/:id/videos/:videoId/progres", academiaHandler.RecordVideoProgres)
-	authenticated.POST("/academia/llicons/:id/completar", academiaHandler.MarkLlicoCompletada)
-	authenticated.PUT("/academia/llicons/:id/checklist", academiaHandler.UpdateChecklistProgress)
+	academiaRoutes := authenticated.Group("/academia")
+	academiaRoutes.Use(middleware.RequireModuleAccess(s, models.ModuleKeyAcademia))
+	{
+		academiaRoutes.GET("/categories", academiaHandler.ListCategories)
+		academiaRoutes.GET("/llicons", academiaHandler.ListLlicons)
+		academiaRoutes.GET("/llicons/:id", academiaHandler.GetLlico)
+		academiaRoutes.POST("/llicons/:id/videos/:videoId/progres", academiaHandler.RecordVideoProgres)
+		academiaRoutes.POST("/llicons/:id/completar", academiaHandler.MarkLlicoCompletada)
+		academiaRoutes.PUT("/llicons/:id/checklist", academiaHandler.UpdateChecklistProgress)
+	}
 
 	academiaEditorRoutes := api.Group("/academia/gestio")
-	academiaEditorRoutes.Use(middleware.JWTAuth(cfg.JWTSecret, s), middleware.RequireConsent(s, "v1.0"), middleware.RequireEditorAcademia(s))
+	academiaEditorRoutes.Use(
+		middleware.JWTAuth(cfg.JWTSecret, s),
+		middleware.RequireConsent(s, "v1.0"),
+		middleware.RequireModuleAccess(s, models.ModuleKeyAcademia),
+		middleware.RequireEditorAcademia(s),
+	)
 	{
 		academiaEditorRoutes.POST("/categories", academiaHandler.CreateCategoria)
 		academiaEditorRoutes.DELETE("/categories/:id", academiaHandler.DeleteCategoria)
@@ -616,9 +630,9 @@ func main() {
 		publicRoutes.POST("/forms/:id/submit", middleware.OptionalJWTAuth(cfg.JWTSecret, s), h.SubmitFormResponse)
 
 		// Magic Links públics d'Acadèmia (amb porta Nom + Email quan no hi ha sessió iniciada)
-		publicRoutes.GET("/academia/:token", middleware.OptionalJWTAuth(cfg.JWTSecret, s), academiaHandler.PublicGetMagicLlico)
-		publicRoutes.POST("/academia/:token/desbloquejar", academiaHandler.PublicUnlockMagicLlico)
-		publicRoutes.POST("/academia/:token/videos/:videoId/progres", middleware.OptionalJWTAuth(cfg.JWTSecret, s), academiaHandler.PublicRecordVideoProgres)
+		publicRoutes.GET("/academia/:token", middleware.RequireModuleEnabled(s, models.ModuleKeyAcademia), middleware.OptionalJWTAuth(cfg.JWTSecret, s), academiaHandler.PublicGetMagicLlico)
+		publicRoutes.POST("/academia/:token/desbloquejar", middleware.RequireModuleEnabled(s, models.ModuleKeyAcademia), academiaHandler.PublicUnlockMagicLlico)
+		publicRoutes.POST("/academia/:token/videos/:videoId/progres", middleware.RequireModuleEnabled(s, models.ModuleKeyAcademia), middleware.OptionalJWTAuth(cfg.JWTSecret, s), academiaHandler.PublicRecordVideoProgres)
 
 		// Enllaços públics de Sortides del Club (Inscripció externs, 2 tracks GPX i Àlbum Hoffman)
 		publicRoutes.GET("/club/sortides/:token", middleware.OptionalJWTAuth(cfg.JWTSecret, s), clubSortidesHandler.PublicGetSortida)

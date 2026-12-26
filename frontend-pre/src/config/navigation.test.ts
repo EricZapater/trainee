@@ -14,6 +14,7 @@ const baseCtx: NavVisibilityContext = {
   isEntrenador: false,
   isAdmin: false,
   hasFinanceAccess: false,
+  hasAcademiaAccess: true,
   hasAcademiaEditAccess: false,
   hasStatisticsAccess: false
 }
@@ -89,7 +90,26 @@ describe('navigation config', () => {
     expect(finances.visibleItems).toHaveLength(10)
 
     const admin = groups.find(g => g.id === 'admin')!
-    expect(admin.visibleItems).toHaveLength(8)
+    expect(admin.visibleItems).toHaveLength(9)
+    expect(admin.visibleItems.map(i => i.to)).toContain('/admin/moduls')
+  })
+
+  it('hides academia group when hasAcademiaAccess is false', () => {
+    const groups = getVisibleNavGroups({
+      ...baseCtx,
+      isAtleta: true,
+      hasAcademiaAccess: false
+    })
+    expect(groups.map(g => g.id)).toEqual(['training', 'club'])
+
+    const adminGroups = getVisibleNavGroups({
+      ...baseCtx,
+      isAdmin: true,
+      hasAcademiaAccess: false,
+      hasAcademiaEditAccess: true
+    })
+    expect(adminGroups.map(g => g.id)).not.toContain('academia')
+    expect(adminGroups.map(g => g.id)).toContain('admin')
   })
 
   it('matches active items by exact path, matchPaths, and query string', () => {

@@ -6,6 +6,8 @@ import { DialogProvider } from './context/DialogContext'
 import { Navbar } from './components/Navbar'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { ForceChangePasswordModal } from './components/ForceChangePasswordModal'
+import { useModules } from './hooks/useModules'
+import type { ModuleKey } from './api/modules'
 import { AlertTriangle, Undo2 } from 'lucide-react'
 
 const LoginPage = React.lazy(() => import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })))
@@ -38,6 +40,7 @@ const PublicFormPage = React.lazy(() => import('./pages/PublicFormPage').then((m
 const SystemLogsPage = React.lazy(() => import('./pages/SystemLogsPage').then((m) => ({ default: m.SystemLogsPage })))
 const AdminBillingSyncPage = React.lazy(() => import('./pages/AdminBillingSyncPage').then((m) => ({ default: m.AdminBillingSyncPage })))
 const AdminR2StoragePage = React.lazy(() => import('./pages/AdminR2StoragePage').then((m) => ({ default: m.AdminR2StoragePage })))
+const AdminModulesPage = React.lazy(() => import('./pages/AdminModulesPage').then((m) => ({ default: m.AdminModulesPage })))
 const AcademiaCatalogPage = React.lazy(() => import('./pages/AcademiaCatalogPage').then((m) => ({ default: m.AcademiaCatalogPage })))
 const AcademiaLessonPage = React.lazy(() => import('./pages/AcademiaLessonPage').then((m) => ({ default: m.AcademiaLessonPage })))
 const AcademiaManagerPage = React.lazy(() => import('./pages/AcademiaManagerPage').then((m) => ({ default: m.AcademiaManagerPage })))
@@ -92,6 +95,7 @@ interface RequireRoleProps {
   requireFinance?: boolean
   requireAcademiaEdit?: boolean
   requireStatistics?: boolean
+  requireModule?: ModuleKey
 }
 
 const RequireRole: React.FC<RequireRoleProps> = ({
@@ -101,6 +105,7 @@ const RequireRole: React.FC<RequireRoleProps> = ({
   requireFinance,
   requireAcademiaEdit,
   requireStatistics,
+  requireModule,
 }) => {
   const {
     isAdmin,
@@ -109,7 +114,12 @@ const RequireRole: React.FC<RequireRoleProps> = ({
     hasAcademiaEditAccess,
     hasStatisticsAccess,
   } = useAuth()
+  const { isLoading: modulesLoading, canAccessModule } = useModules()
 
+  if (requireModule) {
+    if (modulesLoading) return <PageFallback />
+    if (!canAccessModule(requireModule)) return <Navigate to="/" replace />
+  }
   if (requireAdmin && !isAdmin) return <Navigate to="/" replace />
   if (requireCoach && !isEntrenador) return <Navigate to="/" replace />
   if (requireFinance && !hasFinanceAccess) return <Navigate to="/" replace />
@@ -370,6 +380,16 @@ const AppContent: React.FC = () => {
                 }
               />
               <Route
+                path="/admin/moduls"
+                element={
+                  <ProtectedRoute>
+                    <RequireRole requireAdmin>
+                      <AdminModulesPage />
+                    </RequireRole>
+                  </ProtectedRoute>
+                }
+              />
+              <Route
                 path="/atletes"
                 element={
                   <ProtectedRoute>
@@ -545,7 +565,9 @@ const AppContent: React.FC = () => {
                 path="/academia"
                 element={
                   <ProtectedRoute>
-                    <AcademiaCatalogPage />
+                    <RequireRole requireModule="academia">
+                      <AcademiaCatalogPage />
+                    </RequireRole>
                   </ProtectedRoute>
                 }
               />
@@ -553,7 +575,7 @@ const AppContent: React.FC = () => {
                 path="/academia/gestio"
                 element={
                   <ProtectedRoute>
-                    <RequireRole requireAcademiaEdit>
+                    <RequireRole requireModule="academia" requireAcademiaEdit>
                       <AcademiaManagerPage />
                     </RequireRole>
                   </ProtectedRoute>
@@ -563,7 +585,9 @@ const AppContent: React.FC = () => {
                 path="/academia/:id"
                 element={
                   <ProtectedRoute>
-                    <AcademiaLessonPage />
+                    <RequireRole requireModule="academia">
+                      <AcademiaLessonPage />
+                    </RequireRole>
                   </ProtectedRoute>
                 }
               />

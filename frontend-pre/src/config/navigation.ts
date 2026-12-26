@@ -34,6 +34,7 @@ import {
   HardDrive,
   MessageSquare,
   Mountain,
+  SlidersHorizontal,
   type LucideIcon
 } from 'lucide-react'
 
@@ -42,6 +43,7 @@ export interface NavVisibilityContext {
   isEntrenador: boolean
   isAdmin: boolean
   hasFinanceAccess: boolean
+  hasAcademiaAccess: boolean
   hasAcademiaEditAccess: boolean
   hasStatisticsAccess: boolean
 }
@@ -291,6 +293,7 @@ export const NAV_GROUPS: NavGroupConfig[] = [
     dropdownWidthClass: 'w-64',
     activePaths: ['/academia'],
     activePrefixes: ['/academia'],
+    visible: ctx => ctx.hasAcademiaAccess,
     directLinkWhen: ctx => (ctx.hasAcademiaEditAccess ? null : '/academia'),
     items: [
       {
@@ -545,6 +548,7 @@ export const NAV_GROUPS: NavGroupConfig[] = [
     compactDescSpacing: true,
     activePaths: [
       '/admin',
+      '/admin/moduls',
       '/admin/sync-facturacio',
       '/admin/r2-storage',
       '/estadistiques',
@@ -561,6 +565,15 @@ export const NAV_GROUPS: NavGroupConfig[] = [
         mobileLabelKey: 'nav.adminUsersFull',
         descKey: 'nav.adminUsersDesc',
         icon: ShieldCheck,
+        iconClass: 'text-purple-600',
+        activeClass: PURPLE_ACTIVE,
+        mobileActiveClass: PURPLE_MOBILE_STRONG_ACTIVE
+      },
+      {
+        to: '/admin/moduls',
+        labelKey: 'nav.modulesManager',
+        descKey: 'nav.modulesManagerDesc',
+        icon: SlidersHorizontal,
         iconClass: 'text-purple-600',
         activeClass: PURPLE_ACTIVE,
         mobileActiveClass: PURPLE_MOBILE_STRONG_ACTIVE

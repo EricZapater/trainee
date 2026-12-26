@@ -36,6 +36,13 @@ describe('queryKeys', () => {
     expect(queryKeys.academia.analytics('lesson-1')).toEqual(['academia', 'analytics', 'lesson-1'])
   })
 
+  it('builds hierarchical modules query keys under the modules root', () => {
+    expect(queryKeys.modules.all).toEqual(['modules'])
+    expect(queryKeys.modules.active()).toEqual(['modules', 'active'])
+    expect(queryKeys.modules.active('u1:atleta')).toEqual(['modules', 'active', 'u1:atleta'])
+    expect(queryKeys.modules.admin()).toEqual(['modules', 'admin'])
+  })
+
   it('returns distinct array references per call', () => {
     const a = queryKeys.finances.reconciliation()
     const b = queryKeys.finances.reconciliation()
