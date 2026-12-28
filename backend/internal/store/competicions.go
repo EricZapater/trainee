@@ -44,7 +44,7 @@ func (s *PostgresStore) ListCompeticionsByAtleta(ctx context.Context, atletaID s
 		}
 		result = append(result, c)
 	}
-	return result, nil
+	return result, rows.Err()
 }
 
 func (s *PostgresStore) GetCompeticioByID(ctx context.Context, id string) (*models.Competicio, error) {
@@ -86,7 +86,7 @@ func (s *PostgresStore) ListPendingCompeticionsByEntrenador(ctx context.Context,
 		}
 		result = append(result, c)
 	}
-	return result, nil
+	return result, rows.Err()
 }
 
 func (s *PostgresStore) ListHistoricCompeticionsByEntrenador(ctx context.Context, entrenadorID string) ([]models.Competicio, error) {
@@ -112,7 +112,7 @@ func (s *PostgresStore) ListHistoricCompeticionsByEntrenador(ctx context.Context
 		}
 		result = append(result, c)
 	}
-	return result, nil
+	return result, rows.Err()
 }
 
 func (s *PostgresStore) ListAllCompeticionsByAtletaAndEntrenador(ctx context.Context, atletaID, entrenadorID string) ([]models.Competicio, error) {
@@ -138,7 +138,7 @@ func (s *PostgresStore) ListAllCompeticionsByAtletaAndEntrenador(ctx context.Con
 		}
 		result = append(result, c)
 	}
-	return result, nil
+	return result, rows.Err()
 }
 
 func (s *PostgresStore) TraspassarCompeticio(ctx context.Context, entrenadorID, competicioID string) error {

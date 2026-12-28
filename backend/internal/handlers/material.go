@@ -93,7 +93,7 @@ func (h *Handler) UploadMaterialImage(c *gin.Context) {
 
 	url, err := h.Uploader.UploadFile(c.Request.Context(), fileHeader, "material")
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Error en pujar la imatge"})
+		respondUploadError(c, "Error en pujar la imatge", err)
 		return
 	}
 
@@ -137,7 +137,7 @@ func (h *Handler) ListMaterialComandes(c *gin.Context) {
 	filterAtletaID := c.Query("atleta_id")
 
 	var targetAtletaID string
-	if userRole == "atleta" {
+	if userRole != "admin" && userRole != "entrenador" {
 		atleta, err := h.Store.GetAtletaByUsuariID(c.Request.Context(), userID)
 		if err != nil {
 			c.JSON(http.StatusNotFound, gin.H{"error": "Perfil d'atleta no trobat"})
@@ -206,7 +206,7 @@ func (h *Handler) UpdateMaterialComanda(c *gin.Context) {
 		return
 	}
 
-	if userRole == "atleta" {
+	if userRole != "admin" && userRole != "entrenador" {
 		atleta, err := h.Store.GetAtletaByUsuariID(c.Request.Context(), userID)
 		if err != nil || atleta.ID != existing.AtletaID {
 			c.JSON(http.StatusForbidden, gin.H{"error": "No tens permís per editar aquesta comanda"})
@@ -249,7 +249,7 @@ func (h *Handler) DeleteMaterialComanda(c *gin.Context) {
 		return
 	}
 
-	if userRole == "atleta" {
+	if userRole != "admin" && userRole != "entrenador" {
 		atleta, err := h.Store.GetAtletaByUsuariID(c.Request.Context(), userID)
 		if err != nil || atleta.ID != existing.AtletaID {
 			c.JSON(http.StatusForbidden, gin.H{"error": "No tens permís per eliminar aquesta comanda"})

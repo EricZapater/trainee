@@ -28,7 +28,7 @@ func (h *Handler) CreateTest(c *gin.Context) {
 
 	test, err := h.Store.CreateTest(c.Request.Context(), entrenadorID, req)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error creant el test", err)
 		return
 	}
 
@@ -45,7 +45,7 @@ func (h *Handler) ListPendingTestsByEntrenador(c *gin.Context) {
 
 	tests, err := h.Store.ListPendingTestsByEntrenador(c.Request.Context(), entrenadorInfo.ID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error carregant tests pendents", err)
 		return
 	}
 	if tests == nil {
@@ -65,13 +65,35 @@ func (h *Handler) ListRecordatoris(c *gin.Context) {
 
 	tests, err := h.Store.ListRecordatorisByEntrenador(c.Request.Context(), entrenadorInfo.ID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error carregant recordatoris", err)
 		return
 	}
 	if tests == nil {
 		tests = []models.Test{}
 	}
 
+	c.JSON(http.StatusOK, tests)
+}
+
+func (h *Handler) GetAtletaTestsTimeline(c *gin.Context) {
+	usuariID := c.GetString("user_id")
+	atletaID := c.Param("id")
+
+	entrenadorInfo, err := h.Store.GetEntrenadorByUsuariID(c.Request.Context(), usuariID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "no s'ha trobat l'entrenador"})
+		return
+	}
+
+	tests, err := h.Store.ListAllTestsByAtletaAndEntrenador(c.Request.Context(), atletaID, entrenadorInfo.ID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "error llistant tests"})
+		return
+	}
+
+	if tests == nil {
+		tests = []models.Test{}
+	}
 	c.JSON(http.StatusOK, tests)
 }
 
@@ -86,7 +108,7 @@ func (h *Handler) TraspassarTest(c *gin.Context) {
 
 	err = h.Store.TraspassarTest(c.Request.Context(), entrenadorInfo.ID, testID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error traspassant el test", err)
 		return
 	}
 
@@ -110,7 +132,7 @@ func (h *Handler) UpdateEstatRecordatori(c *gin.Context) {
 
 	err = h.Store.UpdateEstatRecordatori(c.Request.Context(), entrenadorInfo.ID, testID, req.Estat)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondInternalError(c, "error actualitzant el recordatori", err)
 		return
 	}
 
@@ -142,6 +164,9 @@ func (h *Handler) GetTest(c *gin.Context) {
 			c.JSON(http.StatusForbidden, gin.H{"error": "no tens permís"})
 			return
 		}
+	} else {
+		c.JSON(http.StatusForbidden, gin.H{"error": "no tens permís"})
+		return
 	}
 
 	c.JSON(http.StatusOK, test)

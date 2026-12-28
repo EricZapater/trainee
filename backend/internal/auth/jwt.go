@@ -12,19 +12,25 @@ var ErrInvalidToken = errors.New("token invàlid")
 
 type Claims struct {
 	jwt.RegisteredClaims
-	Rol string `json:"rol"`
-	Nom string `json:"nom"`
+	Rol          string `json:"rol"`
+	Nom          string `json:"nom"`
+	TokenVersion int    `json:"tv,omitempty"`
 }
 
 func GenerateToken(user models.Usuari, secret string) (string, error) {
+	tv := user.TokenVersion
+	if tv <= 0 {
+		tv = 1
+	}
 	claims := Claims{
 		RegisteredClaims: jwt.RegisteredClaims{
 			Subject:   user.ID,
 			ExpiresAt: jwt.NewNumericDate(time.Now().Add(24 * time.Hour)),
 			IssuedAt:  jwt.NewNumericDate(time.Now()),
 		},
-		Rol: user.Rol,
-		Nom: user.Nom,
+		Rol:          user.Rol,
+		Nom:          user.Nom,
+		TokenVersion: tv,
 	}
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
 	return token.SignedString([]byte(secret))

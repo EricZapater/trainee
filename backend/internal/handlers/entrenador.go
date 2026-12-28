@@ -3,6 +3,8 @@ package handlers
 import (
 	"log"
 	"net/http"
+	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"trainee-backend/internal/auth"
@@ -83,15 +85,20 @@ func (h *Handler) GetInformeAtleta(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, informe)
 }
 
-func (h *Handler) ListAtletes(ctx *gin.Context) {
+func (h *Handler) resolveAccessibleAtletes(ctx *gin.Context) ([]models.Atleta, error) {
+	if ctx.GetString("rol") == "admin" {
+		return h.Store.ListAllAtletes(ctx.Request.Context())
+	}
 	usuariID := ctx.GetString("user_id")
 	entrenador, err := h.Store.GetEntrenadorByUsuariID(ctx.Request.Context(), usuariID)
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Error identificant l'entrenador"})
-		return
+		return nil, err
 	}
+	return h.Store.ListAtletesByEntrenadorID(ctx.Request.Context(), entrenador.ID)
+}
 
-	atletes, err := h.Store.ListAtletesByEntrenadorID(ctx.Request.Context(), entrenador.ID)
+func (h *Handler) ListAtletes(ctx *gin.Context) {
+	atletes, err := h.resolveAccessibleAtletes(ctx)
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Error llistant atletes"})
 		return
@@ -102,15 +109,8 @@ func (h *Handler) ListAtletes(ctx *gin.Context) {
 
 func (h *Handler) ToggleAtletaStatus(ctx *gin.Context) {
 	usuariID := ctx.GetString("user_id")
-	entrenador, err := h.Store.GetEntrenadorByUsuariID(ctx.Request.Context(), usuariID)
-	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Error identificant l'entrenador"})
-		return
-	}
-
 	atletaID := ctx.Param("id")
-	// Verify athlete belongs to this coach
-	atletes, err := h.Store.ListAtletesByEntrenadorID(ctx.Request.Context(), entrenador.ID)
+	atletes, err := h.resolveAccessibleAtletes(ctx)
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Error validant permisos"})
 		return
@@ -134,25 +134,36 @@ func (h *Handler) ToggleAtletaStatus(ctx *gin.Context) {
 		return
 	}
 
-	err = h.Store.ToggleUserStatus(ctx.Request.Context(), targetAtleta.UsuariID, req.Actiu, &usuariID)
+	motiu := strings.TrimSpace(req.Motiu)
+	observacions := strings.TrimSpace(req.Observacions)
+	if !req.Actiu {
+		if motiu == "" {
+			ctx.JSON(http.StatusBadRequest, gin.H{"error": "cal indicar un motiu de baixa per desactivar l'atleta"})
+			return
+		}
+		if strings.EqualFold(motiu, "Altres") && observacions == "" {
+			ctx.JSON(http.StatusBadRequest, gin.H{"error": "si selecciones 'Altres', cal especificar el detall a les observacions"})
+			return
+		}
+	} else {
+		motiu = ""
+	}
+
+	err = h.Store.ToggleUserStatus(ctx.Request.Context(), targetAtleta.UsuariID, req.Actiu, &usuariID, motiu, observacions)
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Error canviant l'estat de l'atleta"})
 		return
+	}
+	if !req.Actiu {
+		auth.RevokeUserTokensBefore(targetAtleta.UsuariID, time.Now())
 	}
 
 	ctx.JSON(http.StatusOK, gin.H{"success": true})
 }
 
 func (h *Handler) GetAtletaStatusHistory(ctx *gin.Context) {
-	usuariID := ctx.GetString("user_id")
-	entrenador, err := h.Store.GetEntrenadorByUsuariID(ctx.Request.Context(), usuariID)
-	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Error identificant l'entrenador"})
-		return
-	}
-
 	atletaID := ctx.Param("id")
-	atletes, err := h.Store.ListAtletesByEntrenadorID(ctx.Request.Context(), entrenador.ID)
+	atletes, err := h.resolveAccessibleAtletes(ctx)
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Error validant permisos"})
 		return
@@ -183,16 +194,8 @@ func (h *Handler) GetAtletaStatusHistory(ctx *gin.Context) {
 }
 
 func (h *Handler) ReasignarAtleta(ctx *gin.Context) {
-	usuariID := ctx.GetString("user_id")
-	entrenador, err := h.Store.GetEntrenadorByUsuariID(ctx.Request.Context(), usuariID)
-	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Error identificant l'entrenador"})
-		return
-	}
-
 	atletaID := ctx.Param("id")
-	// Verify athlete belongs to this coach (so they can reassign them)
-	atletes, err := h.Store.ListAtletesByEntrenadorID(ctx.Request.Context(), entrenador.ID)
+	atletes, err := h.resolveAccessibleAtletes(ctx)
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Error validant permisos"})
 		return
@@ -253,27 +256,19 @@ func (h *Handler) ToggleSubmissionGestionat(ctx *gin.Context) {
 
 	// Send email if it was marked as planned
 	if req.Gestionat && res != nil {
-		go func() {
+		h.runAsync("entrenador.week_planned_notify", func() {
 			if err := h.Mailer.SendWeekPlannedNotification(res.Email, res.Nom, res.WeekStart, res.Idioma); err != nil {
 				log.Printf("Error sending week planned notification to %s: %v", res.Email, err)
 			}
-		}()
+		})
 	}
 
 	ctx.JSON(http.StatusOK, gin.H{"success": true})
 }
 
 func (h *Handler) UpdateAtletaDetails(ctx *gin.Context) {
-	usuariID := ctx.GetString("user_id")
-	entrenador, err := h.Store.GetEntrenadorByUsuariID(ctx.Request.Context(), usuariID)
-	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Error identificant l'entrenador"})
-		return
-	}
-
 	atletaID := ctx.Param("id")
-	// Verify athlete belongs to this coach
-	atletes, err := h.Store.ListAtletesByEntrenadorID(ctx.Request.Context(), entrenador.ID)
+	atletes, err := h.resolveAccessibleAtletes(ctx)
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Error validant permisos"})
 		return
@@ -307,6 +302,39 @@ func (h *Handler) UpdateAtletaDetails(ctx *gin.Context) {
 	h.Store.ForceBrevoSync(ctx.Request.Context(), targetAtleta.UsuariID)
 
 	ctx.JSON(http.StatusOK, gin.H{"success": true})
+}
+
+func (h *Handler) ToggleAtletaCompromisWellness(ctx *gin.Context) {
+	atletaID := ctx.Param("id")
+	atletes, err := h.resolveAccessibleAtletes(ctx)
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Error validant permisos"})
+		return
+	}
+
+	var allowed bool
+	for _, a := range atletes {
+		if a.ID == atletaID {
+			allowed = true
+			break
+		}
+	}
+	if !allowed {
+		ctx.JSON(http.StatusForbidden, gin.H{"error": "No tens permís per modificar aquest atleta"})
+		return
+	}
+
+	var req models.ToggleCompromisWellnessRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	if err := h.Store.ToggleAtletaCompromisWellness(ctx.Request.Context(), atletaID, req.CompromisWellness); err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "Error actualitzant el compromís wellness"})
+		return
+	}
+	ctx.JSON(http.StatusOK, gin.H{"compromis_wellness": req.CompromisWellness})
 }
 
 func (h *Handler) SendManualReminder(ctx *gin.Context) {
@@ -380,10 +408,29 @@ func (h *Handler) ToggleAtletaAbsent(c *gin.Context) {
 	}
 
 	userID := c.GetString("user_id")
+	rol := c.GetString("rol")
 	entrenador, err := h.Store.GetEntrenadorByUsuariID(c.Request.Context(), userID)
 	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "perfil d'entrenador no trobat"})
 		return
+	}
+	if rol != "admin" {
+		atletes, errA := h.Store.ListAtletesByEntrenadorID(c.Request.Context(), entrenador.ID)
+		if errA != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "error validant permisos sobre l'atleta"})
+			return
+		}
+		owned := false
+		for _, a := range atletes {
+			if a.ID == atletaID {
+				owned = true
+				break
+			}
+		}
+		if !owned {
+			c.JSON(http.StatusForbidden, gin.H{"error": "no tens permís per modificar aquest atleta"})
+			return
+		}
 	}
 
 	err = h.Store.ToggleAtletaAbsent(c.Request.Context(), atletaID, entrenador.ID, req.WeekStart, req.Absent)

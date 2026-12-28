@@ -262,6 +262,10 @@ func (s *PostgresStore) GetInformeAtleta(ctx context.Context, atletaID string, s
 		}
 		resp.ResumActivitats = append(resp.ResumActivitats, r)
 	}
+	if err := resumRows.Err(); err != nil {
+		resumRows.Close()
+		return nil, err
+	}
 	resumRows.Close()
 
 	detallRows, err := s.pool.Query(ctx,
@@ -304,6 +308,9 @@ func (s *PostgresStore) GetInformeAtleta(ctx context.Context, atletaID string, s
 			ordreDies = append(ordreDies, dataDia)
 		}
 		diaMap[dataDia].Slots = append(diaMap[dataDia].Slots, slot)
+	}
+	if err := detallRows.Err(); err != nil {
+		return nil, err
 	}
 
 	for _, d := range ordreDies {

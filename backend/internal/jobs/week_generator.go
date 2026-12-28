@@ -11,29 +11,38 @@ import (
 
 
 
-// GenerateUpcomingWeeks calculates the Monday 8 days from now and creates the week
+// GenerateUpcomingWeeks calculates the next Monday (+1 week) in Europe/Madrid and creates the week
 func GenerateUpcomingWeeks(s store.Store) error {
+	_, err := GenerateUpcomingWeeksWithSummary(s)
+	return err
+}
+
+func GenerateUpcomingWeeksWithSummary(s store.Store) (string, error) {
 	ctx := context.Background()
 
+	loc, errLoc := time.LoadLocation("Europe/Madrid")
 	now := time.Now()
-	
-	// Calculem els dies fins al proper dilluns
+	if errLoc == nil {
+		now = now.In(loc)
+	}
+
+	// Calculem els dies fins al proper dilluns (+1 setmana real)
 	daysUntilMonday := (int(time.Monday) - int(now.Weekday()) + 7) % 7
 	if daysUntilMonday == 0 {
-		daysUntilMonday = 7 
+		daysUntilMonday = 7
 	}
-	
-	// Sumem els dies per arribar al dilluns de la setmana següent
-	// Si som diumenge (daysUntilMonday=1), sumem 1 + 7 = 8 dies.
-	targetDate := now.AddDate(0, 0, daysUntilMonday+7)
+
+	targetDate := now.AddDate(0, 0, daysUntilMonday)
 	weekStart := targetDate.Format("2006-01-02")
 
-	log.Printf("[CRON] Target week_start calculat: %s", weekStart)
+	log.Printf("[CRON] Target week_start calculat: %s (now=%s)", weekStart, now.Format(time.RFC3339))
 
 	// Obtenim tots els entrenadors per crear-los la setmana
 	entrenadors, err := s.ListEntrenadors(ctx)
 	if err != nil {
-		return err
+		errStr := err.Error()
+		s.AddSystemLog(ctx, "cron_week_generator", "ERROR", "Error llistant entrenadors al generador de setmanes", &errStr)
+		return "", err
 	}
 
 	count := 0
@@ -50,5 +59,5 @@ func GenerateUpcomingWeeks(s store.Store) error {
 	log.Printf("[CRON] %s", resum)
 	s.AddSystemLog(ctx, "cron_week_generator", "INFO", resum, nil)
 
-	return nil
+	return resum, nil
 }

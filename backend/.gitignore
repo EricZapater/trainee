@@ -1,6 +1,9 @@
 # Binaris per defecte de l'execució i compilació
 /bin/
 /server
+/main
+/tmp_server
+/trainee-server
 *.exe
 *.exe~
 *.dll
@@ -9,12 +12,19 @@
 *.test
 *.out
 
+# Directoris temporals, node i pujades locals
+tmp/
+node_modules/
+uploads/
+scratch/
+
 # Entorn de treball Go
 go.work
 go.work.sum
 
 # Arxius d'entorn
 .env
+.env.*
 
 # Directoris temporals o de cobertura de tests
 coverage.txt

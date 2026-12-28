@@ -30,6 +30,9 @@ func (s *PostgresStore) ListWeekTemplatesByAtleta(ctx context.Context, atletaID 
 		t.Slots = []models.TemplateSlot{}
 		templates = append(templates, t)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 
 	for i := range templates {
 		t := &templates[i]
@@ -53,6 +56,9 @@ func (s *PostgresStore) ListWeekTemplatesByAtleta(ctx context.Context, atletaID 
 				slot.Notes = *notes
 			}
 			t.Slots = append(t.Slots, slot)
+		}
+		if err := slotRows.Err(); err != nil {
+			return nil, err
 		}
 	}
 

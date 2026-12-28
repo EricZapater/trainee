@@ -56,7 +56,7 @@ func (h *Handler) CreateFeedbackTicket(c *gin.Context) {
 			}
 			url, err := h.Uploader.UploadFile(c.Request.Context(), fileHeader, "feedback")
 			if err != nil {
-				c.JSON(http.StatusInternalServerError, gin.H{"error": "Error al pujar l'arxiu"})
+				respondUploadError(c, "Error al pujar l'arxiu", err)
 				return
 			}
 			imatgesUrls = append(imatgesUrls, url)
@@ -78,7 +78,7 @@ func (h *Handler) CreateFeedbackTicket(c *gin.Context) {
 		}
 		url, err := h.Uploader.UploadFile(c.Request.Context(), header, "feedback")
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Error al pujar l'arxiu"})
+			respondUploadError(c, "Error al pujar l'arxiu", err)
 			return
 		}
 		imatgesUrls = append(imatgesUrls, url)
@@ -106,7 +106,7 @@ func (h *Handler) CreateFeedbackTicket(c *gin.Context) {
 	}
 
 	// Send email notification to all active coaches in background
-	go func() {
+	h.runAsync("feedback.new_notify", func() {
 		ctx := context.Background()
 		coaches, err := h.Store.ListAllUsuaris(ctx)
 		if err != nil {
@@ -135,7 +135,7 @@ func (h *Handler) CreateFeedbackTicket(c *gin.Context) {
 				)
 			}
 		}
-	}()
+	})
 
 	c.JSON(http.StatusOK, ticket)
 }
@@ -185,7 +185,7 @@ func (h *Handler) UpdateFeedbackTicket(c *gin.Context) {
 			}
 			url, err := h.Uploader.UploadFile(c.Request.Context(), fileHeader, "feedback")
 			if err != nil {
-				c.JSON(http.StatusInternalServerError, gin.H{"error": "Error al pujar l'arxiu"})
+				respondUploadError(c, "Error al pujar l'arxiu", err)
 				return
 			}
 			respostaImatges = append(respostaImatges, url)
@@ -214,9 +214,9 @@ func (h *Handler) UpdateFeedbackTicket(c *gin.Context) {
 			if resposta != nil {
 				respText = *resposta
 			}
-			go func() {
+			h.runAsync("feedback.reply_notify", func() {
 				_ = h.Mailer.SendFeedbackReplyNotification(user.Email, user.Nom, ticket.Resum, respText, estat, user.Idioma, respostaImatges)
-			}()
+			})
 		}
 	}
 

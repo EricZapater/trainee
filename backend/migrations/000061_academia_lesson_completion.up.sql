@@ -1,0 +1,3 @@
+ALTER TABLE academia_visites_llico
+    ADD COLUMN IF NOT EXISTS completada BOOLEAN NOT NULL DEFAULT FALSE,
+    ADD COLUMN IF NOT EXISTS completada_at TIMESTAMPTZ;

@@ -4,14 +4,36 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"trainee-backend/internal/models"
 )
 
+func sanitizeFormTags(raw []string) []string {
+	out := []string{}
+	seen := map[string]bool{}
+	for _, t := range raw {
+		for _, part := range strings.Split(t, ",") {
+			clean := strings.TrimSpace(part)
+			if clean == "" {
+				continue
+			}
+			key := strings.ToLower(clean)
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+			out = append(out, clean)
+		}
+	}
+	return out
+}
+
 func (s *PostgresStore) ListForms(ctx context.Context) ([]models.FormWithQuestions, error) {
 	query := `
-		SELECT f.id, f.titol, f.descripcio, f.imatges, f.actiu, f.notificar_entrenadors, f.created_at,
+		SELECT f.id, f.titol, f.descripcio, f.imatges, COALESCE(f.tags, '{}'::text[]), f.actiu, f.notificar_entrenadors, f.created_at,
+		       (SELECT COUNT(*) FROM form_questions WHERE form_id = f.id) as questions_count,
 		       (SELECT COUNT(*) FROM form_responses WHERE form_id = f.id) as responses_count
 		FROM forms f
 		ORDER BY f.created_at DESC
@@ -26,15 +48,23 @@ func (s *PostgresStore) ListForms(ctx context.Context) ([]models.FormWithQuestio
 	for rows.Next() {
 		var f models.FormWithQuestions
 		var imatges []string
-		if err := rows.Scan(&f.ID, &f.Titol, &f.Descripcio, &imatges, &f.Actiu, &f.NotificarEntrenadors, &f.CreatedAt, &f.ResponsesCount); err != nil {
+		var tags []string
+		if err := rows.Scan(&f.ID, &f.Titol, &f.Descripcio, &imatges, &tags, &f.Actiu, &f.NotificarEntrenadors, &f.CreatedAt, &f.QuestionsCount, &f.ResponsesCount); err != nil {
 			return nil, err
 		}
 		f.Imatges = imatges
 		if f.Imatges == nil {
 			f.Imatges = []string{}
 		}
+		f.Tags = tags
+		if f.Tags == nil {
+			f.Tags = []string{}
+		}
 		f.Questions = []models.FormQuestion{}
 		forms = append(forms, f)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 
 	if forms == nil {
@@ -54,33 +84,37 @@ func (s *PostgresStore) CreateForm(ctx context.Context, req models.CreateFormReq
 	}
 
 	query := `
-		INSERT INTO forms (titol, descripcio, imatges, actiu, notificar_entrenadors)
-		VALUES ($1, $2, $3, $4, $5)
-		RETURNING id, titol, descripcio, imatges, actiu, notificar_entrenadors, created_at
+		INSERT INTO forms (titol, descripcio, imatges, tags, actiu, notificar_entrenadors)
+		VALUES ($1, $2, $3, $4, $5, $6)
+		RETURNING id, titol, descripcio, imatges, tags, actiu, notificar_entrenadors, created_at
 	`
 	var f models.Form
 	imatges := req.Imatges
 	if imatges == nil {
 		imatges = []string{}
 	}
-	err = s.pool.QueryRow(ctx, query, req.Titol, req.Descripcio, imatges, req.Actiu, req.NotificarEntrenadors).Scan(
-		&f.ID, &f.Titol, &f.Descripcio, &f.Imatges, &f.Actiu, &f.NotificarEntrenadors, &f.CreatedAt,
+	tags := sanitizeFormTags(req.Tags)
+	err = s.pool.QueryRow(ctx, query, req.Titol, req.Descripcio, imatges, tags, req.Actiu, req.NotificarEntrenadors).Scan(
+		&f.ID, &f.Titol, &f.Descripcio, &f.Imatges, &f.Tags, &f.Actiu, &f.NotificarEntrenadors, &f.CreatedAt,
 	)
 	if err != nil {
 		return nil, err
+	}
+	if f.Tags == nil {
+		f.Tags = []string{}
 	}
 	return &f, nil
 }
 
 func (s *PostgresStore) GetFormDetails(ctx context.Context, id string) (*models.FormWithQuestions, error) {
 	query := `
-		SELECT id, titol, descripcio, imatges, actiu, notificar_entrenadors, created_at,
+		SELECT id, titol, descripcio, imatges, COALESCE(tags, '{}'::text[]), actiu, notificar_entrenadors, created_at,
 		       (SELECT COUNT(*) FROM form_responses WHERE form_id = $1) as responses_count
 		FROM forms WHERE id = $1
 	`
 	var f models.FormWithQuestions
 	err := s.pool.QueryRow(ctx, query, id).Scan(
-		&f.ID, &f.Titol, &f.Descripcio, &f.Imatges, &f.Actiu, &f.NotificarEntrenadors, &f.CreatedAt, &f.ResponsesCount,
+		&f.ID, &f.Titol, &f.Descripcio, &f.Imatges, &f.Tags, &f.Actiu, &f.NotificarEntrenadors, &f.CreatedAt, &f.ResponsesCount,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, errors.New("form not found")
@@ -91,19 +125,23 @@ func (s *PostgresStore) GetFormDetails(ctx context.Context, id string) (*models.
 	if f.Imatges == nil {
 		f.Imatges = []string{}
 	}
+	if f.Tags == nil {
+		f.Tags = []string{}
+	}
 
 	f.Questions, err = s.getFormQuestions(ctx, id)
+	f.QuestionsCount = len(f.Questions)
 	return &f, err
 }
 
 func (s *PostgresStore) GetPublicForm(ctx context.Context, id string) (*models.FormWithQuestions, error) {
 	query := `
-		SELECT id, titol, descripcio, imatges, actiu, notificar_entrenadors, created_at
+		SELECT id, titol, descripcio, imatges, COALESCE(tags, '{}'::text[]), actiu, notificar_entrenadors, created_at
 		FROM forms WHERE (titol = $1 OR id::text = $1) AND actiu = true
 	`
 	var f models.FormWithQuestions
 	err := s.pool.QueryRow(ctx, query, id).Scan(
-		&f.ID, &f.Titol, &f.Descripcio, &f.Imatges, &f.Actiu, &f.NotificarEntrenadors, &f.CreatedAt,
+		&f.ID, &f.Titol, &f.Descripcio, &f.Imatges, &f.Tags, &f.Actiu, &f.NotificarEntrenadors, &f.CreatedAt,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, errors.New("form not found or inactive")
@@ -114,14 +152,18 @@ func (s *PostgresStore) GetPublicForm(ctx context.Context, id string) (*models.F
 	if f.Imatges == nil {
 		f.Imatges = []string{}
 	}
+	if f.Tags == nil {
+		f.Tags = []string{}
+	}
 
 	f.Questions, err = s.getFormQuestions(ctx, f.ID)
+	f.QuestionsCount = len(f.Questions)
 	return &f, err
 }
 
 func (s *PostgresStore) getFormQuestions(ctx context.Context, formID string) ([]models.FormQuestion, error) {
 	query := `
-		SELECT id, form_id, pregunta, tipus, opcions, obligatori, ordre, imatges, created_at
+		SELECT id, form_id, pregunta, tipus, opcions, COALESCE(permet_altres, FALSE), obligatori, ordre, imatges, created_at
 		FROM form_questions
 		WHERE form_id = $1
 		ORDER BY ordre ASC
@@ -135,13 +177,16 @@ func (s *PostgresStore) getFormQuestions(ctx context.Context, formID string) ([]
 	var questions []models.FormQuestion
 	for rows.Next() {
 		var q models.FormQuestion
-		if err := rows.Scan(&q.ID, &q.FormID, &q.Pregunta, &q.Tipus, &q.Opcions, &q.Obligatori, &q.Ordre, &q.Imatges, &q.CreatedAt); err != nil {
+		if err := rows.Scan(&q.ID, &q.FormID, &q.Pregunta, &q.Tipus, &q.Opcions, &q.PermetAltres, &q.Obligatori, &q.Ordre, &q.Imatges, &q.CreatedAt); err != nil {
 			return nil, err
 		}
 		if q.Imatges == nil {
 			q.Imatges = []string{}
 		}
 		questions = append(questions, q)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 	if questions == nil {
 		questions = []models.FormQuestion{}
@@ -163,6 +208,20 @@ func (s *PostgresStore) UpdateForm(ctx context.Context, id string, req models.Up
 	if imatges == nil {
 		imatges = []string{}
 	}
+	if req.Tags != nil {
+		tags := sanitizeFormTags(req.Tags)
+		cmd, err := s.pool.Exec(ctx, `
+			UPDATE forms SET titol = $1, descripcio = $2, imatges = $3, tags = $4, actiu = $5, notificar_entrenadors = $6
+			WHERE id = $7
+		`, req.Titol, req.Descripcio, imatges, tags, req.Actiu, req.NotificarEntrenadors, id)
+		if err != nil {
+			return err
+		}
+		if cmd.RowsAffected() == 0 {
+			return errors.New("not found or forbidden")
+		}
+		return nil
+	}
 	cmd, err := s.pool.Exec(ctx, `
 		UPDATE forms SET titol = $1, descripcio = $2, imatges = $3, actiu = $4, notificar_entrenadors = $5
 		WHERE id = $6
@@ -174,6 +233,18 @@ func (s *PostgresStore) UpdateForm(ctx context.Context, id string, req models.Up
 		return errors.New("not found or forbidden")
 	}
 	return nil
+}
+
+func (s *PostgresStore) UpdateFormTags(ctx context.Context, id string, rawTags []string) ([]string, error) {
+	tags := sanitizeFormTags(rawTags)
+	cmd, err := s.pool.Exec(ctx, `UPDATE forms SET tags = $1 WHERE id = $2`, tags, id)
+	if err != nil {
+		return nil, err
+	}
+	if cmd.RowsAffected() == 0 {
+		return nil, errors.New("not found or forbidden")
+	}
+	return tags, nil
 }
 
 func (s *PostgresStore) DeleteForm(ctx context.Context, id string) error {
@@ -195,12 +266,15 @@ func (s *PostgresStore) CloneForm(ctx context.Context, id string) (string, error
 	defer tx.Rollback(ctx)
 
 	var f models.Form
-	err = tx.QueryRow(ctx, `SELECT titol, descripcio, imatges, notificar_entrenadors FROM forms WHERE id = $1`, id).Scan(&f.Titol, &f.Descripcio, &f.Imatges, &f.NotificarEntrenadors)
+	err = tx.QueryRow(ctx, `SELECT titol, descripcio, imatges, COALESCE(tags, '{}'::text[]), notificar_entrenadors FROM forms WHERE id = $1`, id).Scan(&f.Titol, &f.Descripcio, &f.Imatges, &f.Tags, &f.NotificarEntrenadors)
 	if err != nil {
 		return "", errors.New("form not found")
 	}
 	if f.Imatges == nil {
 		f.Imatges = []string{}
+	}
+	if f.Tags == nil {
+		f.Tags = []string{}
 	}
 
 	baseTitol := f.Titol + " (Clon)"
@@ -221,15 +295,15 @@ func (s *PostgresStore) CloneForm(ctx context.Context, id string) (string, error
 
 	var newFormID string
 	err = tx.QueryRow(ctx, `
-		INSERT INTO forms (titol, descripcio, imatges, actiu, notificar_entrenadors)
-		VALUES ($1, $2, $3, false, $4)
+		INSERT INTO forms (titol, descripcio, imatges, tags, actiu, notificar_entrenadors)
+		VALUES ($1, $2, $3, $4, false, $5)
 		RETURNING id
-	`, nouTitol, f.Descripcio, f.Imatges, f.NotificarEntrenadors).Scan(&newFormID)
+	`, nouTitol, f.Descripcio, f.Imatges, f.Tags, f.NotificarEntrenadors).Scan(&newFormID)
 	if err != nil {
 		return "", err
 	}
 
-	rows, err := tx.Query(ctx, `SELECT pregunta, tipus, opcions, obligatori, ordre, imatges FROM form_questions WHERE form_id = $1`, id)
+	rows, err := tx.Query(ctx, `SELECT pregunta, tipus, opcions, COALESCE(permet_altres, FALSE), obligatori, ordre, imatges FROM form_questions WHERE form_id = $1`, id)
 	if err != nil {
 		return "", err
 	}
@@ -238,7 +312,7 @@ func (s *PostgresStore) CloneForm(ctx context.Context, id string) (string, error
 	var qs []models.FormQuestion
 	for rows.Next() {
 		var q models.FormQuestion
-		if err := rows.Scan(&q.Pregunta, &q.Tipus, &q.Opcions, &q.Obligatori, &q.Ordre, &q.Imatges); err != nil {
+		if err := rows.Scan(&q.Pregunta, &q.Tipus, &q.Opcions, &q.PermetAltres, &q.Obligatori, &q.Ordre, &q.Imatges); err != nil {
 			return "", err
 		}
 		if q.Imatges == nil {
@@ -246,13 +320,17 @@ func (s *PostgresStore) CloneForm(ctx context.Context, id string) (string, error
 		}
 		qs = append(qs, q)
 	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return "", err
+	}
 	rows.Close()
 
 	for _, q := range qs {
 		_, err = tx.Exec(ctx, `
-			INSERT INTO form_questions (form_id, pregunta, tipus, opcions, obligatori, ordre, imatges)
-			VALUES ($1, $2, $3, $4, $5, $6, $7)
-		`, newFormID, q.Pregunta, q.Tipus, q.Opcions, q.Obligatori, q.Ordre, q.Imatges)
+			INSERT INTO form_questions (form_id, pregunta, tipus, opcions, permet_altres, obligatori, ordre, imatges)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		`, newFormID, q.Pregunta, q.Tipus, q.Opcions, q.PermetAltres, q.Obligatori, q.Ordre, q.Imatges)
 		if err != nil {
 			return "", err
 		}
@@ -287,12 +365,13 @@ func (s *PostgresStore) AddFormQuestion(ctx context.Context, formID string, req 
 	if imatges == nil {
 		imatges = []string{}
 	}
+	permetAltres := req.PermetAltres && (req.Tipus == "select" || req.Tipus == "multiselect")
 	err = s.pool.QueryRow(ctx, `
-		INSERT INTO form_questions (form_id, pregunta, tipus, opcions, obligatori, ordre, imatges)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)
-		RETURNING id, form_id, pregunta, tipus, opcions, obligatori, ordre, imatges, created_at
-	`, formID, req.Pregunta, req.Tipus, req.Opcions, req.Obligatori, req.Ordre, imatges).Scan(
-		&q.ID, &q.FormID, &q.Pregunta, &q.Tipus, &q.Opcions, &q.Obligatori, &q.Ordre, &q.Imatges, &q.CreatedAt,
+		INSERT INTO form_questions (form_id, pregunta, tipus, opcions, permet_altres, obligatori, ordre, imatges)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		RETURNING id, form_id, pregunta, tipus, opcions, COALESCE(permet_altres, FALSE), obligatori, ordre, imatges, created_at
+	`, formID, req.Pregunta, req.Tipus, req.Opcions, permetAltres, req.Obligatori, req.Ordre, imatges).Scan(
+		&q.ID, &q.FormID, &q.Pregunta, &q.Tipus, &q.Opcions, &q.PermetAltres, &q.Obligatori, &q.Ordre, &q.Imatges, &q.CreatedAt,
 	)
 	return &q, err
 }
@@ -310,10 +389,11 @@ func (s *PostgresStore) UpdateFormQuestion(ctx context.Context, formID, question
 	if imatges == nil {
 		imatges = []string{}
 	}
+	permetAltres := req.PermetAltres && (req.Tipus == "select" || req.Tipus == "multiselect")
 	_, err = s.pool.Exec(ctx, `
-		UPDATE form_questions SET pregunta = $1, tipus = $2, opcions = $3, obligatori = $4, ordre = $5, imatges = $6
-		WHERE id = $7 AND form_id = $8
-	`, req.Pregunta, req.Tipus, req.Opcions, req.Obligatori, req.Ordre, imatges, questionID, formID)
+		UPDATE form_questions SET pregunta = $1, tipus = $2, opcions = $3, permet_altres = $4, obligatori = $5, ordre = $6, imatges = $7
+		WHERE id = $8 AND form_id = $9
+	`, req.Pregunta, req.Tipus, req.Opcions, permetAltres, req.Obligatori, req.Ordre, imatges, questionID, formID)
 	return err
 }
 
@@ -386,6 +466,10 @@ func (s *PostgresStore) GetFormResponses(ctx context.Context, formID string) ([]
 		}
 		responses = append(responses, r)
 	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, err
+	}
 	rows.Close()
 
 	for i, r := range responses {
@@ -405,6 +489,10 @@ func (s *PostgresStore) GetFormResponses(ctx context.Context, formID string) ([]
 				return nil, err
 			}
 			answers = append(answers, a)
+		}
+		if err := ansRows.Err(); err != nil {
+			ansRows.Close()
+			return nil, err
 		}
 		ansRows.Close()
 		if answers == nil {
@@ -483,6 +571,35 @@ func (s *PostgresStore) SubmitFormResponse(ctx context.Context, formID string, r
 		return errors.New("form inactive")
 	}
 
+	questions, errQ := s.getFormQuestions(ctx, realFormID)
+	if errQ == nil && len(questions) > 0 {
+		ansByQ := map[string]string{}
+		for _, ans := range req.Answers {
+			if ans.Valor != nil {
+				ansByQ[ans.QuestionID] = strings.TrimSpace(*ans.Valor)
+			}
+		}
+		for _, q := range questions {
+			val := ansByQ[q.ID]
+			if q.Obligatori && val == "" {
+				return fmt.Errorf("la pregunta \"%s\" és obligatòria", q.Pregunta)
+			}
+			if q.PermetAltres && (q.Tipus == "select" || q.Tipus == "multiselect") && val != "" {
+				parts := []string{val}
+				if q.Tipus == "multiselect" {
+					parts = strings.Split(val, ",")
+				}
+				for _, p := range parts {
+					clean := strings.TrimSpace(p)
+					low := strings.ToLower(clean)
+					if low == "altres" || low == "__altres__" || (strings.HasPrefix(low, "altres:") && strings.TrimSpace(clean[len("altres:"):]) == "") {
+						return fmt.Errorf("si marques \"Altres\" a \"%s\", cal especificar el text", q.Pregunta)
+					}
+				}
+			}
+		}
+	}
+
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return err
@@ -536,5 +653,47 @@ func (s *PostgresStore) SubmitFormResponse(ctx context.Context, formID string, r
 
 func (s *PostgresStore) AssignFormResponseEntrenador(ctx context.Context, responseID string, entrenadorID *string) error {
 	_, err := s.pool.Exec(ctx, `UPDATE form_responses SET entrenador_id = $1 WHERE id = $2`, entrenadorID, responseID)
+	return err
+}
+
+func (s *PostgresStore) GetFormResponseByID(ctx context.Context, responseID string) (*models.FormResponse, error) {
+	var r models.FormResponse
+	err := s.pool.QueryRow(ctx, `
+		SELECT fr.id, fr.form_id, fr.nom_candidat, fr.email_candidat, fr.telefon_candidat,
+		       fr.estat, COALESCE(fr.is_interesting, false), fr.comentari, fr.created_at,
+		       fr.atleta_id, fr.entrenador_id,
+		       CASE WHEN u.id IS NOT NULL THEN TRIM(u.nom || ' ' || COALESCE(u.cognoms, '')) ELSE NULL END,
+		       e.nom
+		FROM form_responses fr
+		LEFT JOIN atletes a ON a.id = fr.atleta_id
+		LEFT JOIN usuaris u ON u.id = a.usuari_id
+		LEFT JOIN entrenadors e ON e.id = fr.entrenador_id
+		WHERE fr.id = $1
+	`, responseID).Scan(
+		&r.ID, &r.FormID, &r.NomCandidat, &r.EmailCandidat, &r.TelefonCandidat,
+		&r.Estat, &r.IsInteresting, &r.Comentari, &r.CreatedAt,
+		&r.AtletaID, &r.EntrenadorID, &r.AtletaNom, &r.EntrenadorNom,
+	)
+	if err != nil {
+		return nil, err
+	}
+	return &r, nil
+}
+
+func (s *PostgresStore) LinkFormResponseToCreatedAtleta(ctx context.Context, responseID, atletaID, entrenadorID string) error {
+	_, err := s.pool.Exec(ctx, `
+		UPDATE form_responses
+		SET estat = 'acceptat', atleta_id = $1, entrenador_id = $2
+		WHERE id = $3
+	`, atletaID, entrenadorID, responseID)
+	return err
+}
+
+func (s *PostgresStore) EnsureFinClientForNewAtleta(ctx context.Context, usuariID, nomFiscal, email, telefon string) error {
+	_, err := s.pool.Exec(ctx, `
+		INSERT INTO fin_clients (usuari_id, nom_fiscal, email, telefon, actiu)
+		SELECT $1, $2, $3, $4, TRUE
+		WHERE NOT EXISTS (SELECT 1 FROM fin_clients WHERE usuari_id = $1)
+	`, usuariID, strings.TrimSpace(nomFiscal), strings.TrimSpace(email), strings.TrimSpace(telefon))
 	return err
 }

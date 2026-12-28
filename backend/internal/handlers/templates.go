@@ -17,7 +17,7 @@ func (h *Handler) ListWeekTemplates(c *gin.Context) {
 
 	templates, err := h.Store.ListWeekTemplatesByAtleta(c.Request.Context(), atleta.ID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "error llistant plantilles: " + err.Error()})
+		respondInternalError(c, "error llistant plantilles", err)
 		return
 	}
 
@@ -40,7 +40,7 @@ func (h *Handler) CreateWeekTemplate(c *gin.Context) {
 
 	template, err := h.Store.CreateWeekTemplate(c.Request.Context(), atleta.ID, req.Nom, req.Slots)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "error creant la plantilla: " + err.Error()})
+		respondInternalError(c, "error creant la plantilla", err)
 		return
 	}
 
@@ -63,7 +63,7 @@ func (h *Handler) DeleteWeekTemplate(c *gin.Context) {
 
 	err = h.Store.DeleteWeekTemplate(c.Request.Context(), templateID, atleta.ID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "error eliminant la plantilla: " + err.Error()})
+		respondInternalError(c, "error eliminant la plantilla", err)
 		return
 	}
 

@@ -1,99 +1,451 @@
-name: Deploy Trainee to VPS
+name: Continuous Deployment (CD)
 
 on:
   push:
     branches:
       - main
+      - pre
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 'Entorn a desplegar'
+        required: true
+        default: 'auto'
+        type: choice
+        options:
+          - auto
+          - pre
+          - pro
+          - all
 
-env:
-  REGISTRY: ghcr.io
-  IMAGE_NAME: ${{ github.repository }}
+concurrency:
+  group: deploy-${{ github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: write
 
 jobs:
-  build-and-push-images:
+  # -----------------------------------------------------------------------
+  # Avaluació de condicions d'execució (PRE vs PRO)
+  # -----------------------------------------------------------------------
+  check-targets:
+    name: Check Deployment Target
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
+    outputs:
+      deploy_pre: ${{ steps.flags.outputs.deploy_pre }}
+      deploy_pro: ${{ steps.flags.outputs.deploy_pro }}
+    steps:
+      - name: Compute deployment flags
+        id: flags
+        run: |
+          TARGET="${{ github.event.inputs.target || 'auto' }}"
+          REF="${{ github.ref }}"
+          
+          DEPLOY_PRE=false
+          DEPLOY_PRO=false
+          
+          if [ "$TARGET" = "pre" ]; then
+            DEPLOY_PRE=true
+          elif [ "$TARGET" = "pro" ]; then
+            DEPLOY_PRO=true
+          elif [ "$TARGET" = "all" ]; then
+            DEPLOY_PRE=true
+            DEPLOY_PRO=true
+          elif [ "$REF" = "refs/heads/pre" ]; then
+            DEPLOY_PRE=true
+          elif [ "$REF" = "refs/heads/main" ]; then
+            DEPLOY_PRO=true
+          fi
+          
+          echo "deploy_pre=$DEPLOY_PRE" >> $GITHUB_OUTPUT
+          echo "deploy_pro=$DEPLOY_PRO" >> $GITHUB_OUTPUT
+          echo "Target=$TARGET, Ref=$REF => DEPLOY_PRE=$DEPLOY_PRE, DEPLOY_PRO=$DEPLOY_PRO"
 
+  # =======================================================================
+  # PIPELINE PRE (Model Yule amb PRE_SSH_HOST, PRE_SSH_USER, PRE_SSH_KEY)
+  # =======================================================================
+  build-and-push-pre:
+    name: Build & Publish PRE Images (GHCR)
+    needs: check-targets
+    if: needs.check-targets.outputs.deploy_pre == 'true'
+    runs-on: ubuntu-latest
+    outputs:
+      image_tag: ${{ steps.resolve-tag-pre.outputs.image_tag }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Log in to the Container registry
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry (GHCR)
         uses: docker/login-action@v3
         with:
-          registry: ${{ env.REGISTRY }}
+          registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # BACKEND
-      - name: Extract metadata (tags, labels) for Backend
-        id: meta-backend
+      # Backend PRE
+      - name: Extract metadata for Backend PRE
+        id: meta-backend-pre
         uses: docker/metadata-action@v5
         with:
-          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-backend
+          images: ghcr.io/${{ github.repository_owner }}/trainee-backend-pre
           tags: |
-            type=raw,value=latest,enable={{is_default_branch}}
-            type=ref,event=branch
+            type=sha,format=short,prefix=sha-
+            type=raw,value=latest
 
-      - name: Build and push Backend Docker image
-        uses: docker/build-push-action@v5
+      - name: Build and push Backend PRE image
+        uses: docker/build-push-action@v6
         with:
           context: ./backend
+          file: ./backend/Dockerfile
           push: true
-          tags: ${{ steps.meta-backend.outputs.tags }}
-          labels: ${{ steps.meta-backend.outputs.labels }}
+          tags: ${{ steps.meta-backend-pre.outputs.tags }}
+          labels: ${{ steps.meta-backend-pre.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
 
-      # FRONTEND
-      - name: Extract metadata (tags, labels) for Frontend
-        id: meta-frontend
+      # Frontend PRE
+      - name: Extract metadata for Frontend PRE
+        id: meta-frontend-pre
         uses: docker/metadata-action@v5
         with:
-          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-frontend
+          images: ghcr.io/${{ github.repository_owner }}/trainee-frontend-pre
           tags: |
-            type=raw,value=latest,enable={{is_default_branch}}
-            type=ref,event=branch
+            type=sha,format=short,prefix=sha-
+            type=raw,value=latest
 
-      - name: Build and push Frontend Docker image
-        uses: docker/build-push-action@v5
+      - name: Build and push Frontend PRE image
+        uses: docker/build-push-action@v6
         with:
-          context: ./frontend
+          context: ./frontend-pre
+          file: ./frontend-pre/Dockerfile
           push: true
-          tags: ${{ steps.meta-frontend.outputs.tags }}
-          labels: ${{ steps.meta-frontend.outputs.labels }}
+          tags: ${{ steps.meta-frontend-pre.outputs.tags }}
+          labels: ${{ steps.meta-frontend-pre.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
 
-  deploy:
+      - name: Resolve immutable SHA tag (PRE)
+        id: resolve-tag-pre
+        env:
+          META_TAGS: ${{ steps.meta-backend-pre.outputs.tags }}
+        run: |
+          SHA_TAG=$(echo "$META_TAGS" | grep -oE 'sha-[0-9a-f]+' | head -n1 || true)
+          if [ -z "$SHA_TAG" ]; then
+            SHA_TAG="sha-${GITHUB_SHA:0:7}"
+          fi
+          echo "image_tag=$SHA_TAG" >> "$GITHUB_OUTPUT"
+          echo "Resolved PRE immutable tag: $SHA_TAG"
+
+  deploy-pre:
+    name: Deploy Containers to Remote PRE VPS
+    needs: [check-targets, build-and-push-pre]
+    if: needs.check-targets.outputs.deploy_pre == 'true'
     runs-on: ubuntu-latest
-    needs: build-and-push-images
-    
     steps:
-      - name: Deploy to VPS
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Copy docker-compose.pre.yml to VPS
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.PRE_SSH_HOST }}
+          username: ${{ secrets.PRE_SSH_USER }}
+          key: ${{ secrets.PRE_SSH_KEY }}
+          port: ${{ secrets.PRE_SSH_PORT || 22 }}
+          source: "docker-compose.pre.yml"
+          target: "/opt/apps/trainee-pre"
+
+      - name: Execute remote deployment commands via SSH (PRE)
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.PRE_SSH_HOST }}
+          username: ${{ secrets.PRE_SSH_USER }}
+          key: ${{ secrets.PRE_SSH_KEY }}
+          port: ${{ secrets.PRE_SSH_PORT || 22 }}
+          script: |
+            set -euo pipefail
+            mkdir -p /opt/apps/trainee-pre
+            cd /opt/apps/trainee-pre
+            if [ -f docker-compose.pre.yml ]; then
+              mv -f docker-compose.pre.yml docker-compose.yml
+            fi
+            [ -f .env.backend ] || touch .env.backend 2>/dev/null || true
+            NEW_TAG="${{ needs.build-and-push-pre.outputs.image_tag }}"
+            PREV_TAG=""
+            if [ -f .last_good_tag ]; then
+              PREV_TAG="$(tr -d '[:space:]' < .last_good_tag || true)"
+            fi
+            if [ -z "$PREV_TAG" ]; then
+              PREV_IMG="$(docker inspect --format='{{.Config.Image}}' trainee-backend-pre 2>/dev/null || true)"
+              PREV_TAG="${PREV_IMG##*:}"
+            fi
+            if [ -z "$PREV_TAG" ]; then
+              PREV_TAG="latest"
+            fi
+            echo "Deploying PRE tag: $NEW_TAG (previous good tag: $PREV_TAG)"
+            trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
+            echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+            IMAGE_TAG="$NEW_TAG" docker compose pull
+            IMAGE_TAG="$NEW_TAG" docker compose up -d --remove-orphans || (sleep 4 && IMAGE_TAG="$NEW_TAG" docker compose up -d --remove-orphans)
+
+            HEALTHY=false
+            for i in $(seq 1 20); do
+              if docker exec trainee-backend-pre wget -qO- http://127.0.0.1:8080/health >/dev/null 2>&1; then
+                HEALTHY=true
+                break
+              fi
+              echo "Waiting for trainee-backend-pre /health ($i/20)..."
+              sleep 2
+            done
+
+            if [ "$HEALTHY" != "true" ]; then
+              echo "::error::Healthcheck failed for tag $NEW_TAG! Dumping last logs..."
+              docker logs --tail 60 trainee-backend-pre || true
+              if [ -n "$PREV_TAG" ] && [ "$PREV_TAG" != "$NEW_TAG" ]; then
+                echo "Rolling back PRE to previous tag: $PREV_TAG"
+                IMAGE_TAG="$PREV_TAG" docker compose up -d --remove-orphans || true
+                sleep 4
+                docker exec trainee-backend-pre wget -qO- http://127.0.0.1:8080/health >/dev/null 2>&1 && echo "Rollback healthcheck OK" || echo "Rollback healthcheck FAILED"
+              fi
+              exit 1
+            fi
+
+            echo "$NEW_TAG" > .last_good_tag
+            docker image prune -f --filter "until=168h" || true
+            docker compose ps
+
+      # -----------------------------------------------------------------------
+      # Registre a RawCraft Monitor (PRE)
+      # -----------------------------------------------------------------------
+      - name: 🚀 Registrar Desplegament a RawCraft Monitor (PRE)
+        if: always()
+        env:
+          RAWCRAFT_API_KEY: ${{ secrets.RAWCRAFT_API_KEY }}
+          HEAD_COMMIT_MSG: ${{ github.event.head_commit.message || github.ref_name }}
+          DEPLOY_VERSION: ${{ github.ref_name }}
+          DEPLOY_SHA: ${{ github.sha }}
+          DEPLOY_BRANCH: ${{ github.ref_name }}
+          DEPLOY_ACTOR: ${{ github.actor }}
+          DEPLOY_STATUS: ${{ job.status == 'success' && 'SUCCESS' || 'FAILED' }}
+        run: |
+          SERVICES=("trainee-pre-back" "trainee-pre-front")
+          if [ -z "$RAWCRAFT_API_KEY" ]; then
+            echo "⚠️ Advertència: El secret RAWCRAFT_API_KEY no està definit a GitHub Secrets. Ometent registre."
+            exit 0
+          fi
+
+          for PRODUCT in "${SERVICES[@]}"; do
+            echo "🚀 Registrant desplegament a RawCraft Monitor per a: $PRODUCT (Estat: $DEPLOY_STATUS)..."
+            PAYLOAD=$(jq -n \
+              --arg product_name "$PRODUCT" \
+              --arg environment "pre" \
+              --arg version "$DEPLOY_VERSION" \
+              --arg commit_sha "$DEPLOY_SHA" \
+              --arg commit_message "$HEAD_COMMIT_MSG" \
+              --arg branch "$DEPLOY_BRANCH" \
+              --arg deployed_by "$DEPLOY_ACTOR" \
+              --arg status "$DEPLOY_STATUS" \
+              '{product_name:$product_name, environment:$environment, version:$version, commit_sha:$commit_sha, commit_message:$commit_message, branch:$branch, deployed_by:$deployed_by, status:$status}')
+            curl -fsSL -X POST https://api.monitor.ericzapater.cat/api/v1/deploys \
+              -H "Content-Type: application/json" \
+              -H "X-Agent-Key: $RAWCRAFT_API_KEY" \
+              -d "$PAYLOAD"
+            echo ""
+          done
+
+  # =======================================================================
+  # PIPELINE PRO (Entorn de Producció existent)
+  # =======================================================================
+  build-and-push-pro:
+    name: Build & Publish PRO Images (GHCR)
+    needs: check-targets
+    if: needs.check-targets.outputs.deploy_pro == 'true'
+    runs-on: ubuntu-latest
+    outputs:
+      image_tag: ${{ steps.resolve-tag-pro.outputs.image_tag }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry (GHCR)
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Backend PRO
+      - name: Extract metadata for Backend PRO
+        id: meta-backend-pro
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/trainee-backend
+          tags: |
+            type=sha,format=short,prefix=sha-
+            type=raw,value=latest
+
+      - name: Build and push Backend PRO image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./backend
+          file: ./backend/Dockerfile
+          push: true
+          tags: ${{ steps.meta-backend-pro.outputs.tags }}
+          labels: ${{ steps.meta-backend-pro.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # Frontend PRO
+      - name: Extract metadata for Frontend PRO
+        id: meta-frontend-pro
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/trainee-frontend
+          tags: |
+            type=sha,format=short,prefix=sha-
+            type=raw,value=latest
+
+      - name: Build and push Frontend PRO image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./frontend-pre
+          file: ./frontend-pre/Dockerfile
+          push: true
+          tags: ${{ steps.meta-frontend-pro.outputs.tags }}
+          labels: ${{ steps.meta-frontend-pro.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Resolve immutable SHA tag (PRO)
+        id: resolve-tag-pro
+        env:
+          META_TAGS: ${{ steps.meta-backend-pro.outputs.tags }}
+        run: |
+          SHA_TAG=$(echo "$META_TAGS" | grep -oE 'sha-[0-9a-f]+' | head -n1 || true)
+          if [ -z "$SHA_TAG" ]; then
+            SHA_TAG="sha-${GITHUB_SHA:0:7}"
+          fi
+          echo "image_tag=$SHA_TAG" >> "$GITHUB_OUTPUT"
+          echo "Resolved PRO immutable tag: $SHA_TAG"
+
+  deploy-pro:
+    name: Deploy Containers to Remote PRO VPS
+    needs: [check-targets, build-and-push-pro]
+    if: needs.check-targets.outputs.deploy_pro == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Copy docker-compose.yml to VPS (PRO)
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_KEY }}
+          port: ${{ secrets.SSH_PORT || 22 }}
+          source: "docker-compose.yml"
+          target: "/opt/apps/trainee"
+
+      - name: Deploy to PRO VPS
         uses: appleboy/ssh-action@v1.0.3
         with:
           host: ${{ secrets.SSH_HOST }}
           username: ${{ secrets.SSH_USER }}
           key: ${{ secrets.SSH_KEY }}
+          port: ${{ secrets.SSH_PORT || 22 }}
           script: |
-            # Navegar a la carpeta del projecte (s'assumeix que hi ha el docker-compose.yml allà o bé el creem via comandes)
-            # IMPORTANT: El repositori o almenys l'arxiu docker-compose.yml ha d'existir prèviament al VPS
-            # per exemple a /opt/trainee o /home/trainee/app
-            cd /opt/trainee || cd ~/trainee
-            
-            # Fer login al Github Container Registry des del VPS
-            echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
-            
-            # Assegurar-nos d'estirar l'última versió de la branca main (si el projecte està clonat)
-            # O només fer docker compose pull si només tenim el fitxer .yml sol.
-            
-            # Si fas servir export per a les variables dins d'un .env. Aquest .env ja ha d'estar
-            # creat i configurat al VPS manualment com has esmentat: "el .env de backend i el .env de front els podem tindre al vps".
-            
-            # Descarregar noves imatges
-            docker compose pull
-            
-            # Reiniciar contenidors
-            docker compose up -d
-            
-            # Netejar imatges antigues (prune) per no omplir el disc del VPS
-            docker image prune -af
+            set -euo pipefail
+            mkdir -p /opt/apps/trainee
+            cd /opt/apps/trainee
+            [ -f .env.backend ] || touch .env.backend 2>/dev/null || true
+            NEW_TAG="${{ needs.build-and-push-pro.outputs.image_tag }}"
+            PREV_TAG=""
+            if [ -f .last_good_tag ]; then
+              PREV_TAG="$(tr -d '[:space:]' < .last_good_tag || true)"
+            fi
+            if [ -z "$PREV_TAG" ]; then
+              PREV_IMG="$(docker inspect --format='{{.Config.Image}}' trainee-backend 2>/dev/null || true)"
+              PREV_TAG="${PREV_IMG##*:}"
+            fi
+            if [ -z "$PREV_TAG" ]; then
+              PREV_TAG="latest"
+            fi
+            echo "Deploying PRO tag: $NEW_TAG (previous good tag: $PREV_TAG)"
+            trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
+            echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+            IMAGE_TAG="$NEW_TAG" docker compose pull trainee-backend trainee-frontend
+            IMAGE_TAG="$NEW_TAG" docker compose up -d --no-deps trainee-backend trainee-frontend
+
+            HEALTHY=false
+            for i in $(seq 1 20); do
+              if docker exec trainee-backend wget -qO- http://127.0.0.1:8080/health >/dev/null 2>&1; then
+                HEALTHY=true
+                break
+              fi
+              echo "Waiting for trainee-backend /health ($i/20)..."
+              sleep 2
+            done
+
+            if [ "$HEALTHY" != "true" ]; then
+              echo "::error::Healthcheck failed for PRO tag $NEW_TAG! Dumping last logs..."
+              docker logs --tail 60 trainee-backend || true
+              if [ -n "$PREV_TAG" ] && [ "$PREV_TAG" != "$NEW_TAG" ]; then
+                echo "Rolling back PRO to previous tag: $PREV_TAG"
+                IMAGE_TAG="$PREV_TAG" docker compose up -d --no-deps trainee-backend trainee-frontend || true
+                sleep 4
+                docker exec trainee-backend wget -qO- http://127.0.0.1:8080/health >/dev/null 2>&1 && echo "Rollback healthcheck OK" || echo "Rollback healthcheck FAILED"
+              fi
+              exit 1
+            fi
+
+            echo "$NEW_TAG" > .last_good_tag
+            docker image prune -f --filter "until=168h" || true
+            docker compose ps
+
+      # -----------------------------------------------------------------------
+      # Registre a RawCraft Monitor (PRO)
+      # -----------------------------------------------------------------------
+      - name: 🚀 Registrar Desplegament a RawCraft Monitor (PRO)
+        if: always()
+        env:
+          RAWCRAFT_API_KEY: ${{ secrets.RAWCRAFT_API_KEY }}
+          HEAD_COMMIT_MSG: ${{ github.event.head_commit.message || github.ref_name }}
+          DEPLOY_VERSION: ${{ github.ref_name }}
+          DEPLOY_SHA: ${{ github.sha }}
+          DEPLOY_BRANCH: ${{ github.ref_name }}
+          DEPLOY_ACTOR: ${{ github.actor }}
+          DEPLOY_STATUS: ${{ job.status == 'success' && 'SUCCESS' || 'FAILED' }}
+        run: |
+          SERVICES=("trainee-pro-back" "trainee-pro-front")
+          if [ -z "$RAWCRAFT_API_KEY" ]; then
+            echo "⚠️ Advertència: El secret RAWCRAFT_API_KEY no està definit a GitHub Secrets. Ometent registre."
+            exit 0
+          fi
+
+          for PRODUCT in "${SERVICES[@]}"; do
+            echo "🚀 Registrant desplegament a RawCraft Monitor per a: $PRODUCT (Estat: $DEPLOY_STATUS)..."
+            PAYLOAD=$(jq -n \
+              --arg product_name "$PRODUCT" \
+              --arg environment "production" \
+              --arg version "$DEPLOY_VERSION" \
+              --arg commit_sha "$DEPLOY_SHA" \
+              --arg commit_message "$HEAD_COMMIT_MSG" \
+              --arg branch "$DEPLOY_BRANCH" \
+              --arg deployed_by "$DEPLOY_ACTOR" \
+              --arg status "$DEPLOY_STATUS" \
+              '{product_name:$product_name, environment:$environment, version:$version, commit_sha:$commit_sha, commit_message:$commit_message, branch:$branch, deployed_by:$deployed_by, status:$status}')
+            curl -fsSL -X POST https://api.monitor.ericzapater.cat/api/v1/deploys \
+              -H "Content-Type: application/json" \
+              -H "X-Agent-Key: $RAWCRAFT_API_KEY" \
+              -d "$PAYLOAD"
+            echo ""
+          done

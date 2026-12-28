@@ -13,7 +13,11 @@ import (
 // and sends them a reminder email.
 func GenerateReminders(s store.Store, m mailer.Mailer, jwtSecret string) error {
 	ctx := context.Background()
+	loc, errLoc := time.LoadLocation("Europe/Madrid")
 	now := time.Now()
+	if errLoc == nil {
+		now = now.In(loc)
+	}
 
 	// Calculem el dilluns de la setmana que ve
 	daysUntilMonday := (int(time.Monday) - int(now.Weekday()) + 7) % 7

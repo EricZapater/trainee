@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"time"
 )
 
 type Service interface {
@@ -22,7 +23,7 @@ type service struct {
 func NewService(apiKey string) Service {
 	return &service{
 		apiKey: apiKey,
-		client: &http.Client{},
+		client: &http.Client{Timeout: 10 * time.Second},
 	}
 }
 

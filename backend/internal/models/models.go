@@ -13,12 +13,30 @@ type Usuari struct {
 	Email               string    `json:"email"`
 	PasswordHash        string    `json:"-"`
 	Rol                 string    `json:"rol"`
+	EsAdministracio     bool      `json:"es_administracio"`
+	EsEditorAcademia    bool      `json:"es_editor_academia"`
+	EsEstadistiques     bool      `json:"es_estadistiques"`
+	MustChangePassword  bool      `json:"must_change_password"`
+	CompromisWellness   bool      `json:"compromis_wellness"`
 	Actiu               bool      `json:"actiu"`
 	Idioma              string    `json:"idioma"`
 	NotificacionsTauler bool      `json:"notificacions_tauler"`
 	BrevoID             *string   `json:"brevo_id"`
 	BrevoSyncStatus     string    `json:"brevo_sync_status"`
+	TokenVersion        int       `json:"-"`
 	CreatedAt           time.Time `json:"created_at"`
+}
+
+type ToggleUsuariAdministracioRequest struct {
+	EsAdministracio bool `json:"es_administracio"`
+}
+
+type ToggleUsuariEditorAcademiaRequest struct {
+	EsEditorAcademia bool `json:"es_editor_academia"`
+}
+
+type ToggleUsuariEstadistiquesRequest struct {
+	EsEstadistiques bool `json:"es_estadistiques"`
 }
 
 type Entrenador struct {
@@ -29,15 +47,21 @@ type Entrenador struct {
 }
 
 type Atleta struct {
-	ID           string    `json:"id"`
-	UsuariID     string    `json:"usuari_id"`
-	EntrenadorID string    `json:"entrenador_id"`
-	CreatedAt    time.Time `json:"created_at"`
-	Nom          string    `json:"nom,omitempty"`
-	Cognoms      string    `json:"cognoms,omitempty"`
-	Email        string    `json:"email,omitempty"`
-	Actiu        bool      `json:"actiu"`
-	Idioma       string    `json:"idioma,omitempty"`
+	ID                string    `json:"id"`
+	UsuariID          string    `json:"usuari_id"`
+	EntrenadorID      string    `json:"entrenador_id"`
+	EntrenadorNom     string    `json:"entrenador_nom,omitempty"`
+	CompromisWellness bool      `json:"compromis_wellness"`
+	CreatedAt         time.Time `json:"created_at"`
+	Nom               string    `json:"nom,omitempty"`
+	Cognoms           string    `json:"cognoms,omitempty"`
+	Email             string    `json:"email,omitempty"`
+	Actiu             bool      `json:"actiu"`
+	Idioma            string    `json:"idioma,omitempty"`
+}
+
+type ToggleCompromisWellnessRequest struct {
+	CompromisWellness bool `json:"compromis_wellness"`
 }
 
 type ReassignAtletaRequest struct {
@@ -223,15 +247,19 @@ type ChangePasswordRequest struct {
 // ============================================================
 
 type UserStatusHistory struct {
-	ID        string    `json:"id"`
-	UsuariID  string    `json:"usuari_id"`
-	Accio     string    `json:"accio"`
-	ChangedBy *string   `json:"changed_by"`
-	CreatedAt time.Time `json:"created_at"`
+	ID           string    `json:"id"`
+	UsuariID     string    `json:"usuari_id"`
+	Accio        string    `json:"accio"`
+	ChangedBy    *string   `json:"changed_by"`
+	Motiu        string    `json:"motiu"`
+	Observacions string    `json:"observacions"`
+	CreatedAt    time.Time `json:"created_at"`
 }
 
 type ToggleUserStatusRequest struct {
-	Actiu bool `json:"actiu"`
+	Actiu        bool   `json:"actiu"`
+	Motiu        string `json:"motiu"`
+	Observacions string `json:"observacions"`
 }
 
 // ============================================================
@@ -410,25 +438,27 @@ type JWTClaims struct {
 // ============================================================
 
 type Form struct {
-	ID           string    `json:"id"`
-	Titol        string    `json:"titol"`
-	Descripcio   *string   `json:"descripcio"`
-	Imatges      []string  `json:"imatges"`
-	Actiu        bool      `json:"actiu"`
-	NotificarEntrenadors bool `json:"notificar_entrenadors"`
-	CreatedAt    time.Time `json:"created_at"`
+	ID                   string    `json:"id"`
+	Titol                string    `json:"titol"`
+	Descripcio           *string   `json:"descripcio"`
+	Imatges              []string  `json:"imatges"`
+	Tags                 []string  `json:"tags"`
+	Actiu                bool      `json:"actiu"`
+	NotificarEntrenadors bool      `json:"notificar_entrenadors"`
+	CreatedAt            time.Time `json:"created_at"`
 }
 
 type FormQuestion struct {
-	ID         string    `json:"id"`
-	FormID     string    `json:"form_id"`
-	Pregunta   string    `json:"pregunta"`
-	Tipus      string    `json:"tipus"` // text, textarea, number, select, boolean
-	Opcions    *string   `json:"opcions"` // JSON string for select options
-	Obligatori bool      `json:"obligatori"`
-	Ordre      int       `json:"ordre"`
-	Imatges    []string  `json:"imatges"`
-	CreatedAt  time.Time `json:"created_at"`
+	ID           string    `json:"id"`
+	FormID       string    `json:"form_id"`
+	Pregunta     string    `json:"pregunta"`
+	Tipus        string    `json:"tipus"` // text, textarea, number, select, multiselect, boolean
+	Opcions      *string   `json:"opcions"`
+	PermetAltres bool      `json:"permet_altres"`
+	Obligatori   bool      `json:"obligatori"`
+	Ordre        int       `json:"ordre"`
+	Imatges      []string  `json:"imatges"`
+	CreatedAt    time.Time `json:"created_at"`
 }
 
 type FormResponse struct {
@@ -461,28 +491,44 @@ type FormAnswer struct {
 // Request Models
 
 type CreateFormRequest struct {
-	Titol      string   `json:"titol" binding:"required"`
-	Descripcio string   `json:"descripcio"`
-	Imatges    []string `json:"imatges"`
-	Actiu      bool     `json:"actiu"`
-	NotificarEntrenadors bool `json:"notificar_entrenadors"`
+	Titol                string   `json:"titol" binding:"required"`
+	Descripcio           string   `json:"descripcio"`
+	Imatges              []string `json:"imatges"`
+	Tags                 []string `json:"tags"`
+	Actiu                bool     `json:"actiu"`
+	NotificarEntrenadors bool     `json:"notificar_entrenadors"`
 }
 
 type UpdateFormRequest struct {
-	Titol      string   `json:"titol" binding:"required"`
-	Descripcio string   `json:"descripcio"`
-	Imatges    []string `json:"imatges"`
-	Actiu      bool     `json:"actiu"`
-	NotificarEntrenadors bool `json:"notificar_entrenadors"`
+	Titol                string   `json:"titol" binding:"required"`
+	Descripcio           string   `json:"descripcio"`
+	Imatges              []string `json:"imatges"`
+	Tags                 []string `json:"tags"`
+	Actiu                bool     `json:"actiu"`
+	NotificarEntrenadors bool     `json:"notificar_entrenadors"`
+}
+
+type UpdateFormTagsRequest struct {
+	Tags []string `json:"tags"`
 }
 
 type CreateFormQuestionRequest struct {
-	Pregunta   string   `json:"pregunta" binding:"required"`
-	Tipus      string   `json:"tipus" binding:"required"`
-	Opcions    *string  `json:"opcions"`
-	Obligatori bool     `json:"obligatori"`
-	Ordre      int      `json:"ordre" binding:"required"`
-	Imatges    []string `json:"imatges"`
+	Pregunta     string   `json:"pregunta" binding:"required"`
+	Tipus        string   `json:"tipus" binding:"required"`
+	Opcions      *string  `json:"opcions"`
+	PermetAltres bool     `json:"permet_altres"`
+	Obligatori   bool     `json:"obligatori"`
+	Ordre        int      `json:"ordre" binding:"required"`
+	Imatges      []string `json:"imatges"`
+}
+
+type CreateUserFromFormResponseRequest struct {
+	Nom               string `json:"nom" binding:"required"`
+	Cognoms           string `json:"cognoms"`
+	Email             string `json:"email" binding:"required,email"`
+	EntrenadorID      string `json:"entrenador_id" binding:"required"`
+	Idioma            string `json:"idioma"`
+	CompromisWellness bool   `json:"compromis_wellness"`
 }
 
 type ReorderFormQuestionRequest struct {
@@ -526,8 +572,9 @@ type AssignFormResponseRequest struct {
 
 type FormWithQuestions struct {
 	Form
-	Questions []FormQuestion `json:"questions"`
-	ResponsesCount int       `json:"responses_count"`
+	Questions      []FormQuestion `json:"questions"`
+	QuestionsCount int            `json:"questions_count"`
+	ResponsesCount int            `json:"responses_count"`
 }
 
 type FormResponseWithAnswers struct {
