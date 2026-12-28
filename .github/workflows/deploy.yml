@@ -158,7 +158,7 @@ jobs:
           key: ${{ secrets.PRE_SSH_KEY }}
           port: ${{ secrets.PRE_SSH_PORT || 22 }}
           source: "docker-compose.pre.yml"
-          target: "/opt/apps/trainee"
+          target: "/opt/apps/trainee-pre"
 
       - name: Execute remote deployment commands via SSH (PRE)
         uses: appleboy/ssh-action@v1.0.3
@@ -169,13 +169,12 @@ jobs:
           port: ${{ secrets.PRE_SSH_PORT || 22 }}
           script: |
             set -euo pipefail
-            mkdir -p /opt/apps/trainee
-            cd /opt/apps/trainee
+            mkdir -p /opt/apps/trainee-pre
+            cd /opt/apps/trainee-pre
             if [ -f docker-compose.pre.yml ]; then
               mv -f docker-compose.pre.yml docker-compose.yml
             fi
             [ -f .env.backend ] || touch .env.backend 2>/dev/null || true
-            [ -f .env.frontend ] || touch .env.frontend 2>/dev/null || true
             NEW_TAG="${{ needs.build-and-push-pre.outputs.image_tag }}"
             PREV_TAG=""
             if [ -f .last_good_tag ]; then
@@ -317,8 +316,8 @@ jobs:
       - name: Build and push Frontend PRO image
         uses: docker/build-push-action@v6
         with:
-          context: ./frontend
-          file: ./frontend/Dockerfile
+          context: ./frontend-pre
+          file: ./frontend-pre/Dockerfile
           push: true
           tags: ${{ steps.meta-frontend-pro.outputs.tags }}
           labels: ${{ steps.meta-frontend-pro.outputs.labels }}
@@ -346,15 +345,28 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Copy docker-compose.yml to VPS (PRO)
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_KEY }}
+          port: ${{ secrets.SSH_PORT || 22 }}
+          source: "docker-compose.yml"
+          target: "/opt/apps/trainee"
+
       - name: Deploy to PRO VPS
         uses: appleboy/ssh-action@v1.0.3
         with:
           host: ${{ secrets.SSH_HOST }}
           username: ${{ secrets.SSH_USER }}
           key: ${{ secrets.SSH_KEY }}
+          port: ${{ secrets.SSH_PORT || 22 }}
           script: |
             set -euo pipefail
-            cd /opt/trainee 2>/dev/null || cd ~/trainee
+            mkdir -p /opt/apps/trainee
+            cd /opt/apps/trainee
+            [ -f .env.backend ] || touch .env.backend 2>/dev/null || true
             NEW_TAG="${{ needs.build-and-push-pro.outputs.image_tag }}"
             PREV_TAG=""
             if [ -f .last_good_tag ]; then

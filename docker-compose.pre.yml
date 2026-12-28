@@ -17,6 +17,12 @@ services:
       - BREVO_API_KEY=
     volumes:
       - backend_uploads_pre:/app/uploads
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
     mem_limit: 512m
     pids_limit: 256
     logging:
@@ -27,6 +33,7 @@ services:
     networks:
       - db
       - proxy
+      - internal
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.trainee-backend-pre.rule=Host(`pre.api.trainee.ericzapater.cat`)"
@@ -40,6 +47,10 @@ services:
     image: ghcr.io/${GITHUB_REPOSITORY_OWNER:-ericzapater}/trainee-frontend-pre:${IMAGE_TAG:-latest}
     container_name: trainee-frontend-pre
     restart: unless-stopped
+    depends_on:
+      - trainee-backend-pre
+    environment:
+      - BACKEND_UPSTREAM=trainee-backend-pre:8080
     mem_limit: 128m
     pids_limit: 128
     logging:
@@ -49,6 +60,7 @@ services:
         max-file: "5"
     networks:
       - proxy
+      - internal
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.trainee-frontend-pre.rule=Host(`pre.trainee.ericzapater.cat`)"
@@ -67,3 +79,5 @@ networks:
     external: true
   db:
     external: true
+  internal:
+    driver: bridge
