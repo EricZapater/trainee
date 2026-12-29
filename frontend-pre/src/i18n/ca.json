@@ -1431,7 +1431,20 @@
     "unassignedSuccess": "Assignació eliminada",
     "assignError": "Error en canviar l'assignació",
     "notesSaved": "Observacions desades",
-    "notesError": "Error en desar les observacions"
+    "notesError": "Error en desar les observacions",
+    "unmarkInterestingTitle": "Treure de destacats",
+    "starredAnswersBadge": "{{count}} destacades",
+    "commentedAnswersBadge": "{{count}} comentaris",
+    "toggleAnswerInterestingTitle": "Marcar resposta com a destacada",
+    "unmarkAnswerInterestingTitle": "Treure estrella d'aquesta resposta",
+    "answerCommentLabel": "Comentari de l'entrenador",
+    "answerCommentPlaceholder": "Afegeix una nota sobre aquesta resposta...",
+    "saveAnswerCommentBtn": "Desar",
+    "answerMarkedInteresting": "Resposta marcada com a destacada",
+    "answerUnmarkedInteresting": "Estrella treta de la resposta",
+    "answerInterestingError": "Error en actualitzar l'estrella de la resposta",
+    "answerCommentSaved": "Comentari de la resposta desat",
+    "answerCommentError": "Error en desar el comentari de la resposta"
   },
   "academiaCatalog": {
     "badge": "Acadèmia TrainEE",

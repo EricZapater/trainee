@@ -1431,7 +1431,20 @@
     "unassignedSuccess": "Assignment removed",
     "assignError": "Error changing assignment",
     "notesSaved": "Notes saved",
-    "notesError": "Error saving notes"
+    "notesError": "Error saving notes",
+    "unmarkInterestingTitle": "Remove from interesting",
+    "starredAnswersBadge": "{{count}} starred",
+    "commentedAnswersBadge": "{{count}} comments",
+    "toggleAnswerInterestingTitle": "Star this answer",
+    "unmarkAnswerInterestingTitle": "Unstar this answer",
+    "answerCommentLabel": "Coach comment",
+    "answerCommentPlaceholder": "Add a note about this answer...",
+    "saveAnswerCommentBtn": "Save",
+    "answerMarkedInteresting": "Answer starred",
+    "answerUnmarkedInteresting": "Answer unstarred",
+    "answerInterestingError": "Error updating answer star",
+    "answerCommentSaved": "Answer comment saved",
+    "answerCommentError": "Error saving answer comment"
   },
   "academiaCatalog": {
     "badge": "TrainEE Academy",

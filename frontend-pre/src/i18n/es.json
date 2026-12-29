@@ -1431,7 +1431,20 @@
     "unassignedSuccess": "Asignación eliminada",
     "assignError": "Error al cambiar la asignación",
     "notesSaved": "Observaciones guardadas",
-    "notesError": "Error al guardar las observaciones"
+    "notesError": "Error al guardar las observaciones",
+    "unmarkInterestingTitle": "Quitar de destacados",
+    "starredAnswersBadge": "{{count}} destacadas",
+    "commentedAnswersBadge": "{{count}} comentarios",
+    "toggleAnswerInterestingTitle": "Marcar respuesta como destacada",
+    "unmarkAnswerInterestingTitle": "Quitar estrella de esta respuesta",
+    "answerCommentLabel": "Comentario del entrenador",
+    "answerCommentPlaceholder": "Añade una nota sobre esta respuesta...",
+    "saveAnswerCommentBtn": "Guardar",
+    "answerMarkedInteresting": "Respuesta marcada como destacada",
+    "answerUnmarkedInteresting": "Estrella quitada de la respuesta",
+    "answerInterestingError": "Error al actualizar la estrella de la respuesta",
+    "answerCommentSaved": "Comentario de la respuesta guardado",
+    "answerCommentError": "Error al guardar el comentario de la respuesta"
   },
   "academiaCatalog": {
     "badge": "Academia TrainEE",
