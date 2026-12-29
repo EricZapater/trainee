@@ -8,6 +8,7 @@ import {
   Phone, 
   Mail, 
   MessageCircle, 
+  MessageSquare,
   Star, 
   Calendar, 
   Loader2, 
@@ -25,8 +26,10 @@ import {
   getFormDetails, 
   updateResponseStatus, 
   updateFormResponseDetails, 
+  updateFormAnswer,
   assignFormResponse, 
   createUserFromFormResponse,
+  type FormAnswer,
   type FormResponseWithAnswers, 
   type FormWithQuestions 
 } from '../api/forms'
@@ -55,6 +58,9 @@ export const FormResponsesPage: React.FC = () => {
   const [selectedResponse, setSelectedResponse] = useState<FormResponseWithAnswers | null>(null)
   const [commentText, setCommentText] = useState('')
   const [savingComment, setSavingComment] = useState(false)
+  const [answerComments, setAnswerComments] = useState<Record<string, string>>({})
+  const [savingAnswerId, setSavingAnswerId] = useState<string | null>(null)
+  const [togglingAnswerId, setTogglingAnswerId] = useState<string | null>(null)
 
   // Coaches list + Create User on Accept modal
   const [coaches, setCoaches] = useState<{ id: string; nom: string }[]>([])
@@ -233,11 +239,14 @@ export const FormResponsesPage: React.FC = () => {
 
   const handleSaveComment = async () => {
     if (!selectedResponse) return
+    const trimmed = commentText.trim()
     setSavingComment(true)
     try {
-      await updateFormResponseDetails(selectedResponse.id, { comentari: commentText.trim() || null })
-      setResponses(prev => prev.map(item => item.id === selectedResponse.id ? { ...item, comentari: commentText.trim() || null } : item))
-      setSelectedResponse(prev => prev ? { ...prev, comentari: commentText.trim() || null } : null)
+      await updateFormResponseDetails(selectedResponse.id, { comentari: trimmed })
+      const stored = trimmed || null
+      setResponses(prev => prev.map(item => item.id === selectedResponse.id ? { ...item, comentari: stored } : item))
+      setSelectedResponse(prev => prev ? { ...prev, comentari: stored } : null)
+      setCommentText(trimmed)
       showToast(t('formResponses.notesSaved'))
     } catch {
       showToast(t('formResponses.notesError'), 'error')
@@ -246,9 +255,86 @@ export const FormResponsesPage: React.FC = () => {
     }
   }
 
+  const handleToggleAnswerInteresting = async (responseId: string, ans: FormAnswer) => {
+    const newVal = !ans.is_interesting
+    setTogglingAnswerId(ans.id)
+    try {
+      await updateFormAnswer(ans.id, { is_interesting: newVal })
+      setResponses(prev =>
+        prev.map(item =>
+          item.id === responseId
+            ? {
+                ...item,
+                answers: (item.answers || []).map(a =>
+                  a.id === ans.id ? { ...a, is_interesting: newVal } : a
+                )
+              }
+            : item
+        )
+      )
+      setSelectedResponse(prev =>
+        prev && prev.id === responseId
+          ? {
+              ...prev,
+              answers: (prev.answers || []).map(a =>
+                a.id === ans.id ? { ...a, is_interesting: newVal } : a
+              )
+            }
+          : prev
+      )
+      showToast(newVal ? t('formResponses.answerMarkedInteresting') : t('formResponses.answerUnmarkedInteresting'))
+    } catch {
+      showToast(t('formResponses.answerInterestingError'), 'error')
+    } finally {
+      setTogglingAnswerId(null)
+    }
+  }
+
+  const handleSaveAnswerComment = async (responseId: string, ans: FormAnswer) => {
+    const trimmed = (answerComments[ans.id] ?? ans.comentari ?? '').trim()
+    setSavingAnswerId(ans.id)
+    try {
+      await updateFormAnswer(ans.id, { comentari: trimmed })
+      const stored = trimmed || null
+      setResponses(prev =>
+        prev.map(item =>
+          item.id === responseId
+            ? {
+                ...item,
+                answers: (item.answers || []).map(a =>
+                  a.id === ans.id ? { ...a, comentari: stored } : a
+                )
+              }
+            : item
+        )
+      )
+      setSelectedResponse(prev =>
+        prev && prev.id === responseId
+          ? {
+              ...prev,
+              answers: (prev.answers || []).map(a =>
+                a.id === ans.id ? { ...a, comentari: stored } : a
+              )
+            }
+          : prev
+      )
+      setAnswerComments(prev => ({ ...prev, [ans.id]: trimmed }))
+      showToast(t('formResponses.answerCommentSaved'))
+    } catch {
+      showToast(t('formResponses.answerCommentError'), 'error')
+    } finally {
+      setSavingAnswerId(null)
+    }
+  }
+
   const openDetailModal = (r: FormResponseWithAnswers) => {
     setSelectedResponse(r)
     setCommentText(r.comentari || '')
+    const initialAnswerComments: Record<string, string> = {}
+    ;(r.answers || []).forEach(a => {
+      initialAnswerComments[a.id] = a.comentari || ''
+    })
+    setAnswerComments(initialAnswerComments)
   }
 
   // Filtered responses
@@ -460,17 +546,30 @@ export const FormResponsesPage: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {filteredResponses.map(r => (
-                  <tr key={r.id} className="hover:bg-bg-hover/50 transition-colors">
+                {filteredResponses.map(r => {
+                  const starredAnswersCount = (r.answers || []).filter(a => a.is_interesting).length
+                  const commentedAnswersCount = (r.answers || []).filter(a => Boolean(a.comentari?.trim())).length
+                  const hasAnyInteresting = Boolean(r.is_interesting || starredAnswersCount > 0)
+                  return (
+                  <tr
+                    key={r.id}
+                    className={
+                      hasAnyInteresting
+                        ? 'bg-amber-50/40 hover:bg-amber-50/70 transition-colors'
+                        : 'hover:bg-bg-hover/50 transition-colors'
+                    }
+                  >
                     <td className="py-3 px-3 text-center">
                       <button
+                        type="button"
                         onClick={() => handleToggleInteresting(r)}
                         className={`p-1 rounded-md transition ${
                           r.is_interesting 
                             ? 'text-amber-500 hover:text-amber-600' 
                             : 'text-slate-300 hover:text-slate-500'
                         }`}
-                        title={t('formResponses.toggleInterestingTitle')}
+                        title={r.is_interesting ? t('formResponses.unmarkInterestingTitle') : t('formResponses.toggleInterestingTitle')}
+                        aria-label={r.is_interesting ? t('formResponses.unmarkInterestingTitle') : t('formResponses.toggleInterestingTitle')}
                       >
                         <Star className={`w-4 h-4 ${r.is_interesting ? 'fill-current' : ''}`} />
                       </button>
@@ -482,6 +581,22 @@ export const FormResponsesPage: React.FC = () => {
                         {r.atleta_id && (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-extrabold">
                             <CheckCircle2 className="w-3 h-3" /> {t('formResponses.userCreatedBadge')}
+                          </span>
+                        )}
+                        {starredAnswersCount > 0 && (
+                          <span
+                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-extrabold"
+                            title={t('formResponses.starredAnswersBadge', { count: starredAnswersCount })}
+                          >
+                            <Star className="w-2.5 h-2.5 fill-current" /> {starredAnswersCount}
+                          </span>
+                        )}
+                        {commentedAnswersCount > 0 && (
+                          <span
+                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-extrabold"
+                            title={t('formResponses.commentedAnswersBadge', { count: commentedAnswersCount })}
+                          >
+                            <MessageSquare className="w-2.5 h-2.5" /> {commentedAnswersCount}
                           </span>
                         )}
                       </div>
@@ -599,7 +714,8 @@ export const FormResponsesPage: React.FC = () => {
                       </div>
                     </td>
                   </tr>
-                ))}
+                  )
+                })}
               </tbody>
             </table>
           </div>
@@ -616,7 +732,10 @@ export const FormResponsesPage: React.FC = () => {
                 <div className="flex items-center gap-2">
                   <h3 className="text-lg font-bold text-text-primary">{selectedResponse.nom_candidat}</h3>
                   <button
+                    type="button"
                     onClick={() => handleToggleInteresting(selectedResponse)}
+                    title={selectedResponse.is_interesting ? t('formResponses.unmarkInterestingTitle') : t('formResponses.toggleInterestingTitle')}
+                    aria-label={selectedResponse.is_interesting ? t('formResponses.unmarkInterestingTitle') : t('formResponses.toggleInterestingTitle')}
                     className={`p-1 rounded-md transition ${
                       selectedResponse.is_interesting 
                         ? 'text-amber-500 hover:text-amber-600' 
@@ -683,11 +802,38 @@ export const FormResponsesPage: React.FC = () => {
 
                 {form?.questions?.map((q, idx) => {
                   const ans = selectedResponse.answers?.find(a => a.question_id === q.id)
+                  const draftComment = ans ? (answerComments[ans.id] ?? '') : ''
+                  const isCommentDirty = ans ? draftComment.trim() !== (ans.comentari ?? '').trim() : false
                   return (
-                    <div key={q.id} className="p-3.5 rounded-xl bg-bg-surface border border-border space-y-1">
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-bold text-brand-600">{t('formResponses.questionPrefix', { num: idx + 1 })}</span>
-                        <span className="text-xs font-bold text-text-primary">{q.pregunta}</span>
+                    <div
+                      key={q.id}
+                      className={
+                        ans?.is_interesting
+                          ? 'p-3.5 rounded-xl bg-amber-50/70 border border-amber-300 shadow-sm space-y-2 transition-colors'
+                          : 'p-3.5 rounded-xl bg-bg-surface border border-border space-y-2 transition-colors'
+                      }
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-start gap-2 min-w-0">
+                          <span className="text-xs font-bold text-brand-600 shrink-0">{t('formResponses.questionPrefix', { num: idx + 1 })}</span>
+                          <span className="text-xs font-bold text-text-primary">{q.pregunta}</span>
+                        </div>
+                        {ans && (
+                          <button
+                            type="button"
+                            disabled={togglingAnswerId === ans.id}
+                            onClick={() => handleToggleAnswerInteresting(selectedResponse.id, ans)}
+                            title={ans.is_interesting ? t('formResponses.unmarkAnswerInterestingTitle') : t('formResponses.toggleAnswerInterestingTitle')}
+                            aria-label={ans.is_interesting ? t('formResponses.unmarkAnswerInterestingTitle') : t('formResponses.toggleAnswerInterestingTitle')}
+                            className={`p-1 rounded-md shrink-0 transition disabled:opacity-50 ${
+                              ans.is_interesting
+                                ? 'text-amber-500 hover:text-amber-600'
+                                : 'text-slate-300 hover:text-amber-500'
+                            }`}
+                          >
+                            <Star className={`w-4 h-4 ${ans.is_interesting ? 'fill-current' : ''}`} />
+                          </button>
+                        )}
                       </div>
 
                       <div className="pl-4 text-xs font-medium text-text-secondary">
@@ -728,6 +874,51 @@ export const FormResponsesPage: React.FC = () => {
                           <span className="text-text-muted italic text-[11px]">{t('formResponses.noAnswer')}</span>
                         )}
                       </div>
+
+                      {ans && (
+                        <div className="pt-2.5 border-t border-dashed border-border/80 space-y-1.5">
+                          <label
+                            htmlFor={`answer-comment-${ans.id}`}
+                            className="flex items-center gap-1.5 text-[11px] font-semibold text-text-muted"
+                          >
+                            <MessageSquare className="w-3 h-3" />
+                            <span>{t('formResponses.answerCommentLabel')}</span>
+                          </label>
+                          <div className="flex items-start gap-2">
+                            <textarea
+                              id={`answer-comment-${ans.id}`}
+                              rows={1}
+                              value={draftComment}
+                              onChange={e => setAnswerComments(prev => ({ ...prev, [ans.id]: e.target.value }))}
+                              onKeyDown={e => {
+                                if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                                  e.preventDefault()
+                                  void handleSaveAnswerComment(selectedResponse.id, ans)
+                                }
+                              }}
+                              placeholder={t('formResponses.answerCommentPlaceholder')}
+                              className="flex-1 bg-white border border-border rounded-lg px-2.5 py-1.5 text-xs text-text-primary placeholder-text-muted focus:outline-none focus:border-brand-500 resize-y"
+                            />
+                            <button
+                              type="button"
+                              disabled={savingAnswerId === ans.id}
+                              onClick={() => handleSaveAnswerComment(selectedResponse.id, ans)}
+                              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold border transition shrink-0 disabled:opacity-50 ${
+                                isCommentDirty
+                                  ? 'bg-brand-500 hover:bg-brand-600 text-white border-brand-500 shadow-sm'
+                                  : 'bg-white hover:bg-bg-hover text-text-secondary border-border'
+                              }`}
+                            >
+                              {savingAnswerId === ans.id ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <Check className="w-3.5 h-3.5" />
+                              )}
+                              <span>{t('formResponses.saveAnswerCommentBtn')}</span>
+                            </button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )
                 })}
