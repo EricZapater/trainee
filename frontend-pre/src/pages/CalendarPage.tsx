@@ -10,13 +10,16 @@ import {
   Plus, 
   Trash2, 
   Save, 
+  Check,
   CheckCircle2, 
   Bookmark, 
   Settings, 
   Clock, 
   AlertCircle,
   HeartPulse,
-  Sparkles
+  Lock,
+  Sparkles,
+  X
 } from 'lucide-react'
 import { 
   getOpenWeeks, 
@@ -27,6 +30,13 @@ import {
   createWeekTemplate, 
   deleteWeekTemplate 
 } from '../api/calendar'
+import {
+  appendActivitiesToDaySlots,
+  getMondayISO,
+  pickDefaultWeekStart,
+  toggleSelectedActivity
+} from '../features/calendar/calendarUtils'
+import { getApiErrorMessage } from '../utils/errors'
 import type { Week, Activitat, SlotEntry, WeekTemplate } from '../types'
 
 const DURADES_OPTIONS = [
@@ -74,8 +84,9 @@ export const CalendarPage: React.FC = () => {
     0: true, 1: true, 2: true, 3: true, 4: true, 5: true, 6: true
   })
 
-  // Selected Activity from Palette (for click-to-add on mobile/desktop)
-  const [selectedActivity, setSelectedActivity] = useState<Activitat | null>(null)
+  // Selected Activities from Palette (supports multi-select & drag-and-drop)
+  const [selectedActivities, setSelectedActivities] = useState<Activitat[]>([])
+  const [dragOverDay, setDragOverDay] = useState<number | null>(null)
 
   // Template Modals
   const [showSaveTemplateModal, setShowSaveTemplateModal] = useState(false)
@@ -91,43 +102,36 @@ export const CalendarPage: React.FC = () => {
   const loadInitialData = useCallback(async () => {
     setIsLoading(true)
     try {
-      const [weeksData, activitatsData, templatesData] = await Promise.all([
+      const [weeksRes, activitatsRes, templatesRes] = await Promise.allSettled([
         getOpenWeeks(),
         getActivitats(),
         getWeekTemplates()
       ])
+
+      const weeksData = weeksRes.status === 'fulfilled' ? weeksRes.value : []
       const sortedWeeks = [...weeksData].sort((a, b) => a.week_start.localeCompare(b.week_start))
       setWeeks(sortedWeeks)
-      setActivitats(activitatsData.filter(a => a.activa))
-      setTemplates(templatesData)
 
-      if (activitatsData.length > 0) {
-        setSelectedActivity(activitatsData[0])
-      }
-
-      if (sortedWeeks.length > 0) {
-        if (weekParam && sortedWeeks.some(w => w.week_start === weekParam)) {
-          setCurrentWeekStart(weekParam)
+      if (activitatsRes.status === 'fulfilled') {
+        const activeActivitats = activitatsRes.value.filter(a => a.activa)
+        setActivitats(activeActivitats)
+        if (activeActivitats.length > 0) {
+          setSelectedActivities([activeActivitats[0]])
         } else {
-          // Default to current real-world week if present, or first open week, or latest
-          const d = new Date()
-          const day = d.getDay()
-          const diff = d.getDate() - day + (day === 0 ? -6 : 1)
-          const todayMonday = new Date(d.setDate(diff)).toISOString().split('T')[0]
-
-          const matchingWeek = sortedWeeks.find(w => w.week_start === todayMonday)
-          const openWeek = sortedWeeks.find(w => w.estat === 'oberta')
-          const defaultWeek = matchingWeek || openWeek || sortedWeeks[sortedWeeks.length - 1]
-          setCurrentWeekStart(defaultWeek.week_start)
+          setSelectedActivities([])
         }
       } else {
-        // Fallback: calculate current week monday
-        const d = new Date()
-        const day = d.getDay()
-        const diff = d.getDate() - day + (day === 0 ? -6 : 1)
-        const monday = new Date(d.setDate(diff)).toISOString().split('T')[0]
-        setCurrentWeekStart(weekParam || monday)
+        console.error('Error loading activities:', activitatsRes.reason)
+        showNotification('error', t('calendar.loadError'))
       }
+
+      if (templatesRes.status === 'fulfilled') {
+        setTemplates(templatesRes.value)
+      } else {
+        setTemplates([])
+      }
+
+      setCurrentWeekStart(pickDefaultWeekStart(sortedWeeks, getMondayISO(), weekParam))
     } catch (err) {
       console.error('Error loading calendar data:', err)
       showNotification('error', t('calendar.loadError'))
@@ -198,6 +202,10 @@ export const CalendarPage: React.FC = () => {
 
   const currentWeek = weeks.find(w => w.week_start === currentWeekStart)
   const isWeekOpen = currentWeek ? currentWeek.estat === 'oberta' : true
+  const todayMonday = getMondayISO()
+  const nextOpenWeek =
+    weeks.find(w => w.estat === 'oberta' && w.week_start >= todayMonday) ||
+    weeks.find(w => w.estat === 'oberta')
 
   const formatDate = (baseDateStr: string, offsetDays: number = 0) => {
     if (!baseDateStr) return ''
@@ -210,26 +218,77 @@ export const CalendarPage: React.FC = () => {
     setExpandedDays(prev => ({ ...prev, [dia]: !prev[dia] }))
   }
 
-  const handleAddActivityToDay = (dia: number, act?: Activitat) => {
-    if (!isWeekOpen) return
-    const targetActivity = act || selectedActivity
-    if (!targetActivity) return
+  const handleTogglePaletteActivity = (act: Activitat) => {
+    setSelectedActivities(prev => toggleSelectedActivity(prev, act))
+  }
 
-    const newSlot: SlotEntry = {
-      dia,
-      ordre: slotsByDay[dia].length,
-      activitat_id: targetActivity.id,
-      activitat_nom: targetActivity.nom,
-      activitat_icona: targetActivity.icona,
-      activitat_color: targetActivity.color,
-      durada_hores: horesPerDia[dia] || 1.0,
-      notes: ''
+  const handleAddActivitiesToDay = (dia: number, acts?: Activitat[]) => {
+    if (!isWeekOpen) return
+    const targets = acts ?? selectedActivities
+    if (targets.length === 0) {
+      showNotification('error', t('calendar.selectActivityFirst'))
+      return
     }
 
     setSlotsByDay(prev => ({
       ...prev,
-      [dia]: [...prev[dia], newSlot]
+      [dia]: appendActivitiesToDaySlots(prev[dia] || [], dia, targets, horesPerDia[dia] || 1.0)
     }))
+  }
+
+  const handlePaletteDragStart = (e: React.DragEvent<HTMLButtonElement>, act: Activitat) => {
+    if (!isWeekOpen) {
+      e.preventDefault()
+      return
+    }
+    const isSelected = selectedActivities.some(item => item.id === act.id)
+    const payload = isSelected ? selectedActivities : [act]
+    e.dataTransfer.effectAllowed = 'copy'
+    e.dataTransfer.setData('application/json', JSON.stringify({ type: 'multi', activities: payload }))
+  }
+
+  const handleDayDragOver = (e: React.DragEvent<HTMLDivElement>, diaIndex: number) => {
+    if (!isWeekOpen) return
+    e.preventDefault()
+    e.dataTransfer.dropEffect = 'copy'
+    if (dragOverDay !== diaIndex) {
+      setDragOverDay(diaIndex)
+    }
+  }
+
+  const handleDayDragLeave = (e: React.DragEvent<HTMLDivElement>, diaIndex: number) => {
+    if (!e.currentTarget.contains(e.relatedTarget as Node | null) && dragOverDay === diaIndex) {
+      setDragOverDay(null)
+    }
+  }
+
+  const handleDayDrop = (e: React.DragEvent<HTMLDivElement>, diaIndex: number) => {
+    setDragOverDay(null)
+    if (!isWeekOpen) return
+    e.preventDefault()
+    const raw = e.dataTransfer.getData('application/json')
+    if (!raw) return
+    try {
+      const parsed: unknown = JSON.parse(raw)
+      if (
+        typeof parsed === 'object' &&
+        parsed !== null &&
+        'type' in parsed &&
+        (parsed as { type?: unknown }).type === 'multi' &&
+        'activities' in parsed &&
+        Array.isArray((parsed as { activities?: unknown }).activities)
+      ) {
+        const droppedIds = (parsed as { activities: unknown[] }).activities
+          .filter((item): item is { id: string } => typeof item === 'object' && item !== null && 'id' in item && typeof (item as { id?: unknown }).id === 'string')
+          .map(item => activitats.find(a => a.id === item.id))
+          .filter((item): item is Activitat => Boolean(item))
+        if (droppedIds.length > 0) {
+          handleAddActivitiesToDay(diaIndex, droppedIds)
+        }
+      }
+    } catch {
+      // Ignore malformed drag payload
+    }
   }
 
   const handleRemoveSlot = (dia: number, index: number) => {
@@ -307,9 +366,9 @@ export const CalendarPage: React.FC = () => {
       })
       setSubmissionEstat(estat)
       showNotification('success', completada ? t('calendar.submittedSuccess') : t('calendar.draftSaved'))
-    } catch (err) {
+    } catch (err: unknown) {
       console.error('Error saving submission:', err)
-      showNotification('error', t('calendar.saveError'))
+      showNotification('error', getApiErrorMessage(err, t('calendar.saveError')))
     } finally {
       setIsSaving(false)
     }
@@ -582,26 +641,69 @@ export const CalendarPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Activity Palette (Sticky / Interactive Selection) */}
-      <div className="glass-card p-3 sm:p-4">
-        <div className="flex items-center justify-between mb-2">
-          <span className="text-xs font-bold uppercase tracking-wider text-text-muted flex items-center gap-1.5">
-            <Plus className="w-3.5 h-3.5 text-brand-500" /> {t('calendar.paletteTitle')}
-          </span>
+      {/* Closed Week Warning Banner */}
+      {!isWeekOpen && (
+        <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-amber-900 shadow-sm">
+          <div className="flex items-start sm:items-center gap-3">
+            <Lock className="w-5 h-5 text-amber-600 shrink-0 mt-0.5 sm:mt-0" />
+            <p className="text-xs sm:text-sm font-semibold">{t('calendar.closedWeekBanner')}</p>
+          </div>
+          {nextOpenWeek && nextOpenWeek.week_start !== currentWeekStart && (
+            <button
+              type="button"
+              onClick={() => setCurrentWeekStart(nextOpenWeek.week_start)}
+              className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shrink-0 self-end sm:self-center transition-colors shadow-sm"
+            >
+              {t('calendar.jumpToOpenWeek')} ({formatDate(nextOpenWeek.week_start)})
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Activity Palette (Multi-Select & Drag-and-Drop) */}
+      <div className="glass-card p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-xs font-bold uppercase tracking-wider text-text-muted flex items-center gap-1.5">
+              <Plus className="w-3.5 h-3.5 text-brand-500" /> {t('calendar.paletteTitle')}
+            </span>
+            {selectedActivities.length > 0 && (
+              <>
+                <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-brand-100 text-brand-700">
+                  {t('calendar.selectedCount', { count: selectedActivities.length })}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setSelectedActivities([])}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-text-muted hover:text-rose-600 transition-colors"
+                >
+                  <X className="w-3 h-3" />
+                  {t('calendar.clearSelection')}
+                </button>
+              </>
+            )}
+          </div>
           <span className="text-[11px] text-text-muted">
             {t('calendar.paletteHint')}
           </span>
         </div>
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+        <div className="flex flex-wrap items-center gap-2.5 py-1">
           {activitats.map(act => {
-            const isSelected = selectedActivity?.id === act.id
+            const selectedIdx = selectedActivities.findIndex(item => item.id === act.id)
+            const isSelected = selectedIdx !== -1
             return (
               <button
+                type="button"
                 key={act.id}
-                onClick={() => setSelectedActivity(act)}
-                className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold shrink-0 transition-all shadow-sm border ${
-                  isSelected 
-                    ? 'border-brand-500 ring-2 ring-brand-500/30 scale-105' 
+                aria-pressed={isSelected}
+                draggable={isWeekOpen}
+                onDragStart={(e) => handlePaletteDragStart(e, act)}
+                onClick={() => handleTogglePaletteActivity(act)}
+                className={`flex items-center gap-2 px-3.5 py-2.5 min-h-[42px] rounded-xl text-xs sm:text-sm font-bold transition-all shadow-sm border ${
+                  isWeekOpen ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer opacity-70'
+                } ${
+                  isSelected
+                    ? 'border-brand-500 ring-2 ring-brand-500/30'
                     : 'border-border-light hover:border-slate-300 bg-white/70'
                 }`}
                 style={{
@@ -609,11 +711,16 @@ export const CalendarPage: React.FC = () => {
                   color: act.color || '#1e293b'
                 }}
               >
-                <span 
-                  className="w-3 h-3 rounded-full shrink-0" 
+                <span
+                  className="w-3.5 h-3.5 rounded-full shrink-0"
                   style={{ backgroundColor: act.color || '#e3001b' }}
                 />
-                {act.nom}
+                <span>{act.nom}</span>
+                {isSelected && (
+                  <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-brand-500 text-white text-[10px] font-black leading-none">
+                    {selectedActivities.length > 1 ? selectedIdx + 1 : <Check className="w-3 h-3" />}
+                  </span>
+                )}
               </button>
             )
           })}
@@ -631,7 +738,14 @@ export const CalendarPage: React.FC = () => {
           return (
             <div 
               key={diaIndex}
-              className="glass-card p-3 flex flex-col justify-between min-h-[380px] border border-border-light/60 hover:border-brand-500/40 transition-all group"
+              onDragOver={(e) => handleDayDragOver(e, diaIndex)}
+              onDragLeave={(e) => handleDayDragLeave(e, diaIndex)}
+              onDrop={(e) => handleDayDrop(e, diaIndex)}
+              className={`glass-card p-3 flex flex-col justify-between min-h-[380px] border transition-all group ${
+                dragOverDay === diaIndex
+                  ? 'border-brand-500 ring-2 ring-brand-500/30 bg-brand-50/20'
+                  : 'border-border-light/60 hover:border-brand-500/40'
+              }`}
             >
               {/* Day Header */}
               <div>
@@ -711,10 +825,14 @@ export const CalendarPage: React.FC = () => {
               {/* Add Button */}
               {isWeekOpen && (
                 <button
-                  onClick={() => handleAddActivityToDay(diaIndex)}
+                  type="button"
+                  onClick={() => handleAddActivitiesToDay(diaIndex)}
                   className="mt-3 w-full py-2 border-2 border-dashed border-border-light hover:border-brand-500/50 hover:bg-brand-50/20 text-text-muted hover:text-brand-600 rounded-xl text-xs font-semibold flex items-center justify-center gap-1 transition-all"
                 >
-                  <Plus className="w-3.5 h-3.5" /> {t('calendar.addBtn')}
+                  <Plus className="w-3.5 h-3.5" />{' '}
+                  {selectedActivities.length > 1
+                    ? t('calendar.addSelectedCount', { count: selectedActivities.length })
+                    : t('calendar.addBtn')}
                 </button>
               )}
             </div>
@@ -819,11 +937,16 @@ export const CalendarPage: React.FC = () => {
 
                   {isWeekOpen && (
                     <button
-                      onClick={() => handleAddActivityToDay(diaIndex)}
+                      type="button"
+                      onClick={() => handleAddActivitiesToDay(diaIndex)}
                       className="w-full py-2.5 bg-white border border-border-light hover:border-brand-500 rounded-xl text-xs font-bold text-brand-600 flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition-transform"
                     >
                       <Plus className="w-4 h-4" />
-                      {t('calendar.addActivity', { name: selectedActivity ? selectedActivity.nom : t('calendar.defaultActivity') })}
+                      {selectedActivities.length === 0
+                        ? t('calendar.selectActivityShort')
+                        : selectedActivities.length === 1
+                          ? t('calendar.addActivity', { name: selectedActivities[0].nom })
+                          : t('calendar.addMultipleActivities', { count: selectedActivities.length })}
                     </button>
                   )}
                 </div>
