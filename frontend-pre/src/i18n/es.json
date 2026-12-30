@@ -807,6 +807,7 @@
     "slotDurationAria": "Duración de {{activity}}",
     "removeSlot": "Eliminar franja",
     "slotNotesPlaceholder": "Notas franja...",
+    "slotNotesAria": "Notas de {{activity}}",
     "slotNotesMobilePlaceholder": "Añade notas de la franja (ej: rodaje suave)...",
     "addBtn": "Añadir",
     "addSelectedCount": "Añadir ({{count}})",

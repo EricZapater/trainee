@@ -41,6 +41,7 @@ import {
   updateSlotDuration
 } from '../features/calendar/calendarUtils'
 import { getApiErrorMessage } from '../utils/errors'
+import { AutoGrowTextarea } from '../components/AutoGrowTextarea'
 import type { Week, Activitat, SlotEntry, WeekTemplate } from '../types'
 
 const DURADES_OPTIONS = [
@@ -825,13 +826,15 @@ export const CalendarPage: React.FC = () => {
                         </select>
                       </div>
 
-                      <input
-                        type="text"
+                      <AutoGrowTextarea
+                        variant="compact"
+                        rows={2}
+                        aria-label={t('calendar.slotNotesAria', { activity: slot.activitat_nom || t('calendar.defaultActivity') })}
                         placeholder={t('calendar.slotNotesPlaceholder')}
                         value={slot.notes || ''}
                         onChange={(e) => handleUpdateSlotNotes(diaIndex, sIdx, e.target.value)}
                         disabled={!isWeekOpen}
-                        className="w-full text-[11px] bg-bg-surface/50 border border-transparent focus:border-border-light focus:bg-white rounded px-1.5 py-0.5 outline-none transition-colors"
+                        className="bg-bg-surface/50 border-transparent focus:border-border-light focus:bg-white rounded outline-none transition-colors"
                       />
                     </div>
                   ))}
@@ -957,13 +960,15 @@ export const CalendarPage: React.FC = () => {
                           </div>
                         </div>
 
-                        <input
-                          type="text"
+                        <AutoGrowTextarea
+                          variant="mobile"
+                          rows={2}
+                          aria-label={t('calendar.slotNotesAria', { activity: slot.activitat_nom || t('calendar.defaultActivity') })}
                           placeholder={t('calendar.slotNotesMobilePlaceholder')}
                           value={slot.notes || ''}
                           onChange={(e) => handleUpdateSlotNotes(diaIndex, sIdx, e.target.value)}
                           disabled={!isWeekOpen}
-                          className="w-full text-xs bg-bg-surface/60 border border-border-light rounded-lg px-2.5 py-1.5 focus:bg-white outline-none"
+                          className="bg-bg-surface/60 border-border-light rounded-lg focus:bg-white outline-none"
                         />
                       </div>
                     ))

@@ -807,6 +807,7 @@
     "slotDurationAria": "Duration for {{activity}}",
     "removeSlot": "Remove slot",
     "slotNotesPlaceholder": "Slot notes...",
+    "slotNotesAria": "Notes for {{activity}}",
     "slotNotesMobilePlaceholder": "Add slot notes (e.g. easy jog)...",
     "addBtn": "Add",
     "addSelectedCount": "Add ({{count}})",
