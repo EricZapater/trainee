@@ -549,10 +549,15 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
           {/* ============================================================ */}
           {/* DESKTOP MATRIX TABLE (>= 768px)                              */}
           {/* ============================================================ */}
-          <div className="hidden lg:block glass-card overflow-x-auto">
-            <table className="w-full text-left text-xs border-collapse">
-              <thead>
-                <tr className="border-b border-border-light text-text-muted font-bold uppercase text-[11px] bg-bg-surface/50">
+          <div
+            tabIndex={0}
+            role="region"
+            aria-label={t('coachSubmissions.title')}
+            className="hidden lg:block glass-card overflow-auto max-h-[calc(100vh-14rem)] scroll-pt-14"
+          >
+            <table className="w-full text-left text-xs border-separate border-spacing-0">
+              <thead className="sticky top-0 z-20 shadow-xs [&_th]:sticky [&_th]:top-0 [&_th]:z-20 [&_th]:bg-slate-50/95 [&_th]:backdrop-blur-sm [&_th]:border-b [&_th]:border-border-light">
+                <tr className="text-text-muted font-bold uppercase text-[11px]">
                   <th 
                     onClick={() => handleSort('nom')}
                     className="py-3 px-3 w-48 cursor-pointer hover:text-text-primary transition-colors select-none"
@@ -618,7 +623,7 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
                   <th className="py-3 px-2 text-right w-16">{t('coachSubmissions.thAction')}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border-light">
+              <tbody className="[&_td]:border-b [&_td]:border-border-light/70 [&_tr:last-child_td]:border-b-0">
                 {sortedAndFilteredAtletes.map(ath => {
                   const totalHores = getTotalHours(ath.slots)
                   const isGestionat = ath.gestionat

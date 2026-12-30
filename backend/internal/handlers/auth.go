@@ -222,7 +222,24 @@ func (h *Handler) ChangePassword(c *gin.Context) {
 		respondInternalError(c, "no s'ha pogut canviar la contrasenya", err)
 		return
 	}
-	auth.RevokeUserTokensBefore(userID, time.Now())
+
+	// Invalidem la cache d'estat d'autenticació i els tokens previs sense invalidar el nou token emès en aquest segon
+	auth.RevokeUserTokensBefore(userID, time.Now().Add(-time.Second))
+
+	updatedUser := *user
+	updatedUser.MustChangePassword = false
+	if updatedUser.TokenVersion <= 0 {
+		updatedUser.TokenVersion = 1
+	}
+	updatedUser.TokenVersion++
+	if refreshed, errR := h.Store.GetUsuariByID(c.Request.Context(), userID); errR == nil && refreshed != nil && refreshed.TokenVersion > user.TokenVersion {
+		updatedUser = *refreshed
+	}
+
+	if newToken, errT := auth.GenerateToken(updatedUser, h.JWTSecret); errT == nil {
+		auth.SetSessionCookie(c, auth.SessionCookieName, newToken, 86400)
+	}
+
 	if wasTemp && h.Notifier != nil {
 		h.Notifier.NotifyOnboardingMilestone(c.Request.Context(), userID, "activated")
 	}
