@@ -1042,7 +1042,7 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
                               <span className="font-bold" style={{ color: s.activitat_color || '#e3001b' }}>
                                 {s.durada_hores}h {s.activitat_nom}
                               </span>
-                              {s.notes && <span className="text-text-muted italic text-[11px]">- {s.notes}</span>}
+                              {s.notes && <span className="text-text-muted italic text-[11px] whitespace-pre-line">- {s.notes}</span>}
                             </div>
                           ))
                         )}

@@ -99,4 +99,55 @@ describe('CalendarPage individualized slot durations', () => {
       })
     )
   })
+
+  it('renders auto-growing multiline notes textareas synced with data-replicated-value and saves line breaks', async () => {
+    render(
+      <MemoryRouter initialEntries={['/calendar?week=2026-12-28']}>
+        <CalendarPage />
+      </MemoryRouter>
+    )
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Força/i })).toBeTruthy()
+    })
+
+    // Add the auto-selected Trail activity to Monday
+    const addButtons = screen.getAllByRole('button', { name: /^Afegir$/i })
+    fireEvent.click(addButtons[0])
+
+    // Both desktop (compact) and mobile (mobile) views render <textarea> notes
+    const notesTextareas = await screen.findAllByLabelText('Notes de Trail') as HTMLTextAreaElement[]
+    expect(notesTextareas).toHaveLength(2)
+    notesTextareas.forEach(el => {
+      expect(el.tagName).toBe('TEXTAREA')
+    })
+
+    const multilineNote = 'Primera línia\nSegona línia amb més detall'
+    fireEvent.change(notesTextareas[1], { target: { value: multilineNote } })
+
+    // Verify fallback mirror attribute stays synced on both desktop and mobile wrappers
+    await waitFor(() => {
+      expect(notesTextareas[0].parentElement?.getAttribute('data-replicated-value')).toBe(multilineNote)
+      expect(notesTextareas[1].parentElement?.getAttribute('data-replicated-value')).toBe(multilineNote)
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: /Desar com a Esborrany/i }))
+
+    await waitFor(() => {
+      expect(calendarApi.saveSubmission).toHaveBeenCalledTimes(1)
+    })
+
+    expect(calendarApi.saveSubmission).toHaveBeenCalledWith(
+      expect.objectContaining({
+        slots: [
+          expect.objectContaining({
+            dia: 0,
+            ordre: 0,
+            activitat_id: 'act-run',
+            notes: multilineNote,
+          }),
+        ],
+      })
+    )
+  })
 })

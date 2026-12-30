@@ -42,6 +42,76 @@ body {
   -webkit-backdrop-filter: none !important;
 }
 
+/* Auto-growing multiline textarea using field-sizing: content with Grid mirror fallback */
+.auto-grow-textarea {
+  width: 100%;
+}
+
+.auto-grow-textarea--compact {
+  font-size: 11px;
+  line-height: 1.35;
+  --agt-px: 0.375rem;
+  --agt-py: 0.25rem;
+  --agt-min-h: 2.5rem;
+  --agt-max-h: 8rem;
+}
+
+.auto-grow-textarea--mobile {
+  font-size: 0.875rem;
+  line-height: 1.4;
+  --agt-px: 0.625rem;
+  --agt-py: 0.5rem;
+  --agt-min-h: 3.75rem;
+  --agt-max-h: 14rem;
+}
+
+.auto-grow-textarea > textarea {
+  field-sizing: content;
+  width: 100%;
+  height: auto;
+  min-block-size: var(--agt-min-h, 3.75rem);
+  max-block-size: var(--agt-max-h, 14rem);
+  padding: var(--agt-py, 0.5rem) var(--agt-px, 0.625rem);
+  font: inherit;
+  line-height: inherit;
+  resize: none;
+  overflow-y: auto;
+  display: block;
+}
+
+@supports not (field-sizing: content) {
+  .auto-grow-textarea {
+    display: grid;
+  }
+
+  .auto-grow-textarea::after,
+  .auto-grow-textarea > textarea {
+    grid-area: 1 / 1 / 2 / 2;
+    font: inherit;
+    line-height: inherit;
+    padding: var(--agt-py, 0.5rem) var(--agt-px, 0.625rem);
+    border: 1px solid transparent;
+    box-sizing: border-box;
+    min-block-size: var(--agt-min-h, 3.75rem);
+    max-block-size: var(--agt-max-h, 14rem);
+    word-break: break-word;
+    overflow-wrap: anywhere;
+  }
+
+  .auto-grow-textarea::after {
+    content: attr(data-replicated-value) " ";
+    white-space: pre-wrap;
+    visibility: hidden;
+    pointer-events: none;
+    overflow: hidden;
+  }
+
+  .auto-grow-textarea > textarea {
+    height: 100%;
+    overflow-y: auto;
+  }
+}
+
 /* Scrollbar */
 ::-webkit-scrollbar {
   width: 8px;
