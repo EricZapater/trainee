@@ -251,7 +251,7 @@ export const ProfilePage: React.FC = () => {
 
     try {
       await api.post('/auth/change-password', {
-        current_password: currentPassword,
+        old_password: currentPassword,
         new_password: newPassword
       })
       setPasswordSuccess(true)

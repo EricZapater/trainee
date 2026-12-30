@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { Lock, ShieldAlert, Loader2, LogOut, CheckCircle2, AlertCircle } from 'lucide-react'
 import api from '../api/client'
@@ -7,6 +8,7 @@ import { getApiErrorMessage } from '../utils/errors'
 
 export const ForceChangePasswordModal: React.FC = () => {
   const { t } = useTranslation()
+  const location = useLocation()
   const { user, refreshUser, logout, isAdminImpersonating } = useAuth()
   const [oldPassword, setOldPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
@@ -15,7 +17,7 @@ export const ForceChangePasswordModal: React.FC = () => {
   const [error, setError] = useState('')
   const [done, setDone] = useState(false)
 
-  if (!user?.must_change_password || isAdminImpersonating) {
+  if (!user?.must_change_password || isAdminImpersonating || location.pathname === '/legal-consent') {
     return null
   }
 

@@ -289,15 +289,15 @@ func main() {
 	jwtOnly := api.Group("")
 	jwtOnly.Use(middleware.JWTAuth(cfg.JWTSecret, s))
 	{
+		jwtOnly.GET("/auth/me", h.GetAuthMe)
+		jwtOnly.GET("/usuaris/me", h.GetAuthMe)
+		jwtOnly.POST("/auth/change-password", h.ChangePassword)
 		jwtOnly.POST("/legal/consent", h.RecordLegalConsent)
 	}
 
 	authenticated := api.Group("")
 	authenticated.Use(middleware.JWTAuth(cfg.JWTSecret, s), middleware.RequireConsent(s, "v1.0"))
 	{
-		authenticated.GET("/auth/me", h.GetAuthMe)
-		authenticated.GET("/usuaris/me", h.GetAuthMe)
-		authenticated.POST("/auth/change-password", h.ChangePassword)
 		authenticated.PATCH("/usuaris/me/idioma", h.UpdateIdioma)
 		authenticated.PATCH("/usuaris/me/notificacions-tauler", h.UpdateNotificacionsTauler)
 		authenticated.PUT("/usuaris/me", h.UpdateProfile)

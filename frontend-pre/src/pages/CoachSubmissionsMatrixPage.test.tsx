@@ -73,4 +73,27 @@ describe('CoachSubmissionsMatrixPage active athletes filter', () => {
     expect(screen.queryByText(/Oriol Baixa/i)).toBeNull()
     expect(screen.getByText('1 / 1')).toBeTruthy()
   })
+
+  it('renders a scrollable table region with a sticky header', async () => {
+    render(
+      <MemoryRouter>
+        <CoachSubmissionsMatrixPage />
+      </MemoryRouter>
+    )
+
+    await waitFor(() => {
+      expect(screen.getAllByText(/Marta Soler/i).length).toBeGreaterThan(0)
+    })
+
+    const region = screen.getByRole('region', { name: /Matriu/i })
+    expect(region.getAttribute('tabindex')).toBe('0')
+    expect(region.className).toContain('overflow-auto')
+    expect(region.className).toContain('max-h-[calc(100vh-14rem)]')
+
+    const table = region.querySelector('table')
+    const thead = region.querySelector('thead')
+    expect(table?.className).toContain('border-separate')
+    expect(thead?.className).toContain('sticky')
+    expect(thead?.className).toContain('top-0')
+  })
 })
