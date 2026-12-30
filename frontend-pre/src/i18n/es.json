@@ -804,6 +804,7 @@
     "copyDayToAll": "Copiar {{day}} a toda la semana",
     "copyDayShort": "Copiar día",
     "durationLabel": "Duración:",
+    "slotDurationAria": "Duración de {{activity}}",
     "removeSlot": "Eliminar franja",
     "slotNotesPlaceholder": "Notas franja...",
     "slotNotesMobilePlaceholder": "Añade notas de la franja (ej: rodaje suave)...",

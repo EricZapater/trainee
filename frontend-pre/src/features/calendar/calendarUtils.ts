@@ -79,3 +79,50 @@ export function appendActivitiesToDaySlots(
   }))
   return [...existing, ...added]
 }
+
+export function updateSlotDuration(
+  slots: SlotEntry[],
+  index: number,
+  duradaHores: number
+): SlotEntry[] {
+  return slots.map((slot, i) => (i === index ? { ...slot, durada_hores: duradaHores } : slot))
+}
+
+export function calculateTotalHours(slotsByDay: Record<number, SlotEntry[]>): number {
+  return Object.values(slotsByDay).reduce(
+    (dayAcc, daySlots) => dayAcc + daySlots.reduce((slotAcc, slot) => slotAcc + (slot.durada_hores || 0), 0),
+    0
+  )
+}
+
+export function serializeSlotsForSubmission(
+  slotsByDay: Record<number, SlotEntry[]>,
+  fallbackHoresPerDia: Record<number, number>
+): SlotEntry[] {
+  const allSlots: SlotEntry[] = []
+  Object.keys(slotsByDay).forEach(diaKey => {
+    const d = parseInt(diaKey, 10)
+    ;(slotsByDay[d] || []).forEach((slot, idx) => {
+      allSlots.push({
+        ...slot,
+        dia: d,
+        ordre: idx,
+        durada_hores: slot.durada_hores || fallbackHoresPerDia[d] || 1.0
+      })
+    })
+  })
+  return allSlots
+}
+
+export function cloneDaySlotsForDay(
+  sourceSlots: SlotEntry[],
+  targetDia: number,
+  fallbackHores: number
+): SlotEntry[] {
+  return sourceSlots.map((slot, idx) => ({
+    ...slot,
+    dia: targetDia,
+    ordre: idx,
+    durada_hores: slot.durada_hores || fallbackHores
+  }))
+}
