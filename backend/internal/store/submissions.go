@@ -129,11 +129,22 @@ func (s *PostgresStore) GetSubmissionByAtletaAndWeek(ctx context.Context, atleta
 	return &resp, rows.Err()
 }
 
+func filterActiveAtletes(atletes []models.Atleta) []models.Atleta {
+	active := make([]models.Atleta, 0, len(atletes))
+	for _, atleta := range atletes {
+		if atleta.Actiu {
+			active = append(active, atleta)
+		}
+	}
+	return active
+}
+
 func (s *PostgresStore) GetSubmissionsByEntrenadorAndWeek(ctx context.Context, entrenadorID, weekStart string) (*models.EntrenadorSubmissionsResponse, error) {
 	atletes, err := s.ListAtletesByEntrenadorID(ctx, entrenadorID)
 	if err != nil {
 		return nil, err
 	}
+	atletes = filterActiveAtletes(atletes)
 
 	resp := &models.EntrenadorSubmissionsResponse{
 		WeekStart: weekStart,

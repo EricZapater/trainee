@@ -112,7 +112,9 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
         })
       }
 
-      const mergedAtletes: AtletaSubmissionSummary[] = (submissionsRes.atletes || []).map(ath => {
+      const mergedAtletes: AtletaSubmissionSummary[] = (submissionsRes.atletes || [])
+        .filter(ath => ath.actiu !== false)
+        .map(ath => {
         const wel = wellnessMap[ath.atleta_id]
         return {
           ...ath,

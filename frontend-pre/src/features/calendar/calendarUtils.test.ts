@@ -2,9 +2,13 @@ import { describe, expect, it } from 'vitest'
 import type { Activitat, SlotEntry, Week } from '../../types'
 import {
   appendActivitiesToDaySlots,
+  calculateTotalHours,
+  cloneDaySlotsForDay,
   getMondayISO,
   pickDefaultWeekStart,
-  toggleSelectedActivity
+  serializeSlotsForSubmission,
+  toggleSelectedActivity,
+  updateSlotDuration
 } from './calendarUtils'
 
 const makeWeek = (week_start: string, estat: Week['estat']): Week => ({
@@ -121,5 +125,62 @@ describe('calendarUtils', () => {
       durada_hores: 2.0,
       notes: ''
     })
+  })
+
+  it('updates duration for a single slot without affecting siblings', () => {
+    const slots: SlotEntry[] = [
+      { dia: 0, ordre: 0, activitat_id: runAct.id, activitat_nom: runAct.nom, durada_hores: 1.0, notes: '' },
+      { dia: 0, ordre: 1, activitat_id: gymAct.id, activitat_nom: gymAct.nom, durada_hores: 1.0, notes: '' }
+    ]
+
+    const updated = updateSlotDuration(slots, 1, 2.5)
+    expect(updated[0].durada_hores).toBe(1.0)
+    expect(updated[1].durada_hores).toBe(2.5)
+    expect(slots[1].durada_hores).toBe(1.0)
+  })
+
+  it('sums total hours across all individual slots and days', () => {
+    const slotsByDay: Record<number, SlotEntry[]> = {
+      0: [
+        { dia: 0, ordre: 0, activitat_id: runAct.id, durada_hores: 1.5 },
+        { dia: 0, ordre: 1, activitat_id: gymAct.id, durada_hores: 1.0 }
+      ],
+      1: [],
+      2: [{ dia: 2, ordre: 0, activitat_id: bikeAct.id, durada_hores: 2.5 }]
+    }
+
+    expect(calculateTotalHours(slotsByDay)).toBe(5.0)
+  })
+
+  it('preserves individualized slot durations when serializing for submission', () => {
+    const slotsByDay: Record<number, SlotEntry[]> = {
+      0: [
+        { dia: 0, ordre: 0, activitat_id: runAct.id, durada_hores: 1.5, notes: 'llarg' },
+        { dia: 0, ordre: 1, activitat_id: gymAct.id, durada_hores: 2.5, notes: '' }
+      ],
+      1: [
+        { dia: 1, ordre: 0, activitat_id: bikeAct.id, durada_hores: 0, notes: '' }
+      ]
+    }
+    const fallbackHores: Record<number, number> = { 0: 1.0, 1: 2.0 }
+
+    const serialized = serializeSlotsForSubmission(slotsByDay, fallbackHores)
+    expect(serialized).toHaveLength(3)
+    expect(serialized[0]).toMatchObject({ dia: 0, ordre: 0, activitat_id: runAct.id, durada_hores: 1.5 })
+    expect(serialized[1]).toMatchObject({ dia: 0, ordre: 1, activitat_id: gymAct.id, durada_hores: 2.5 })
+    expect(serialized[2]).toMatchObject({ dia: 1, ordre: 0, activitat_id: bikeAct.id, durada_hores: 2.0 })
+  })
+
+  it('preserves individualized slot durations when cloning a day to another day', () => {
+    const source: SlotEntry[] = [
+      { dia: 0, ordre: 0, activitat_id: runAct.id, durada_hores: 1.5, notes: 'a' },
+      { dia: 0, ordre: 1, activitat_id: gymAct.id, durada_hores: 2.5, notes: 'b' }
+    ]
+
+    const cloned = cloneDaySlotsForDay(source, 3, 1.0)
+    expect(cloned).toEqual([
+      { dia: 3, ordre: 0, activitat_id: runAct.id, durada_hores: 1.5, notes: 'a' },
+      { dia: 3, ordre: 1, activitat_id: gymAct.id, durada_hores: 2.5, notes: 'b' }
+    ])
   })
 })

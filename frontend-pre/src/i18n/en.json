@@ -804,6 +804,7 @@
     "copyDayToAll": "Copy {{day}} to whole week",
     "copyDayShort": "Copy day",
     "durationLabel": "Duration:",
+    "slotDurationAria": "Duration for {{activity}}",
     "removeSlot": "Remove slot",
     "slotNotesPlaceholder": "Slot notes...",
     "slotNotesMobilePlaceholder": "Add slot notes (e.g. easy jog)...",

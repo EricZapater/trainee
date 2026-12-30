@@ -356,15 +356,16 @@ func main() {
 		authenticated.PATCH("/nutricio/plans/:id/estat", h.UpdateNutricioPlanEstat)
 		authenticated.PUT("/nutricio/plans/:id/estat", h.UpdateNutricioPlanEstat)
 		authenticated.DELETE("/nutricio/plans/:id", h.DeleteNutricioPlan)
+		// Bústia de Feedback i Suggeriments (lectura i creació per a tots els usuaris autenticats)
+		authenticated.GET("/feedback", h.GetFeedbackTickets)
+		authenticated.POST("/feedback", h.CreateFeedbackTicket)
 	}
 
 
 	adminAndEntrenador := authenticated.Group("")
 	adminAndEntrenador.Use(middleware.RequireRole("entrenador"))
 	{
-		adminAndEntrenador.GET("/feedback", h.GetFeedbackTickets)
 		adminAndEntrenador.PATCH("/feedback/:id", h.UpdateFeedbackTicket)
-		adminAndEntrenador.POST("/feedback", h.CreateFeedbackTicket)
 	}
 
 	entrenadorRoutes := api.Group("/entrenador")

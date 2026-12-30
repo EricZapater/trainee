@@ -32,9 +32,13 @@ import {
 } from '../api/calendar'
 import {
   appendActivitiesToDaySlots,
+  calculateTotalHours,
+  cloneDaySlotsForDay,
   getMondayISO,
   pickDefaultWeekStart,
-  toggleSelectedActivity
+  serializeSlotsForSubmission,
+  toggleSelectedActivity,
+  updateSlotDuration
 } from '../features/calendar/calendarUtils'
 import { getApiErrorMessage } from '../utils/errors'
 import type { Week, Activitat, SlotEntry, WeekTemplate } from '../types'
@@ -181,7 +185,7 @@ export const CalendarPage: React.FC = () => {
           sub.slots.forEach(slot => {
             if (newSlots[slot.dia]) {
               newSlots[slot.dia].push(slot)
-              if (slot.durada_hores) {
+              if (newSlots[slot.dia].length === 1 && slot.durada_hores) {
                 newHores[slot.dia] = slot.durada_hores
               }
             }
@@ -307,6 +311,14 @@ export const CalendarPage: React.FC = () => {
     }))
   }
 
+  const handleUpdateSlotDuration = (dia: number, index: number, duradaHores: number) => {
+    if (!isWeekOpen) return
+    setSlotsByDay(prev => ({
+      ...prev,
+      [dia]: updateSlotDuration(prev[dia] || [], index, duradaHores)
+    }))
+  }
+
   const handleSetHoresDia = (dia: number, hores: number) => {
     if (!isWeekOpen) return
     setHoresPerDia(prev => ({ ...prev, [dia]: hores }))
@@ -327,11 +339,7 @@ export const CalendarPage: React.FC = () => {
     for (let d = 0; d < 7; d++) {
       if (d !== sourceDia) {
         updatedHores[d] = sourceHores
-        updatedSlots[d] = sourceSlots.map(s => ({
-          ...s,
-          dia: d,
-          durada_hores: sourceHores
-        }))
+        updatedSlots[d] = cloneDaySlotsForDay(sourceSlots, d, sourceHores)
       }
     }
 
@@ -344,18 +352,7 @@ export const CalendarPage: React.FC = () => {
     setIsSaving(true)
     const estat = completada ? 'completada' : 'esborrany'
 
-    const allSlots: SlotEntry[] = []
-    Object.keys(slotsByDay).forEach(diaKey => {
-      const d = parseInt(diaKey)
-      slotsByDay[d].forEach((slot, idx) => {
-        allSlots.push({
-          ...slot,
-          dia: d,
-          ordre: idx,
-          durada_hores: horesPerDia[d] || slot.durada_hores || 1.0
-        })
-      })
-    })
+    const allSlots = serializeSlotsForSubmission(slotsByDay, horesPerDia)
 
     try {
       await saveSubmission({
@@ -399,7 +396,9 @@ export const CalendarPage: React.FC = () => {
           activitat_icona: act?.icona || 'ti ti-activity',
           activitat_color: act?.color || '#e3001b'
         })
-        newHores[ts.dia] = ts.durada_hores
+        if (newSlots[ts.dia].length === 1 && ts.durada_hores) {
+          newHores[ts.dia] = ts.durada_hores
+        }
       }
     })
 
@@ -419,7 +418,7 @@ export const CalendarPage: React.FC = () => {
           dia: d,
           ordre: idx,
           activitat_id: s.activitat_id,
-          durada_hores: horesPerDia[d] || s.durada_hores || 1.0,
+          durada_hores: s.durada_hores || horesPerDia[d] || 1.0,
           notes: s.notes
         })
       })
@@ -449,10 +448,7 @@ export const CalendarPage: React.FC = () => {
   }
 
   // Calculate total hours
-  const totalHores = Object.keys(slotsByDay).reduce((acc, diaKey) => {
-    const d = parseInt(diaKey)
-    return acc + (slotsByDay[d].length > 0 ? (horesPerDia[d] || 0) : 0)
-  }, 0)
+  const totalHores = calculateTotalHours(slotsByDay)
 
   if (isLoading) {
     return (
@@ -756,8 +752,9 @@ export const CalendarPage: React.FC = () => {
                   </div>
                   <button 
                     onClick={() => handleCopyDayToAll(diaIndex)}
+                    disabled={!isWeekOpen}
                     title={t('calendar.copyDayToAll', { day: nomDia })}
-                    className="opacity-0 group-hover:opacity-100 p-1 text-text-muted hover:text-brand-600 transition-opacity"
+                    className="opacity-0 group-hover:opacity-100 p-1 text-text-muted hover:text-brand-600 transition-opacity disabled:opacity-30 disabled:cursor-not-allowed"
                   >
                     <Copy className="w-3.5 h-3.5" />
                   </button>
@@ -787,26 +784,45 @@ export const CalendarPage: React.FC = () => {
                       key={sIdx}
                       className="p-2 rounded-xl bg-white shadow-sm border border-border-light text-xs space-y-1 relative group/slot animate-scale-up"
                     >
-                      <div className="flex items-center justify-between">
+                      <div className="flex items-center justify-between gap-1">
                         <span 
-                          className="font-bold flex items-center gap-1.5"
+                          className="font-bold flex items-center gap-1.5 min-w-0 truncate"
                           style={{ color: slot.activitat_color || '#1e293b' }}
                         >
                           <span 
-                            className="w-2 h-2 rounded-full" 
+                            className="w-2 h-2 rounded-full shrink-0" 
                             style={{ backgroundColor: slot.activitat_color || '#e3001b' }}
                           />
-                          {slot.activitat_nom || t('calendar.defaultActivity')}
+                          <span className="truncate">{slot.activitat_nom || t('calendar.defaultActivity')}</span>
                         </span>
                         {isWeekOpen && (
                           <button 
+                            type="button"
                             onClick={() => handleRemoveSlot(diaIndex, sIdx)}
-                            className="text-text-muted hover:text-rose-600 transition-colors"
+                            className="text-text-muted hover:text-rose-600 transition-colors shrink-0"
                             title={t('calendar.removeSlot')}
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
                         )}
+                      </div>
+
+                      <div className="flex items-center gap-1.5">
+                        <Clock className="w-3 h-3 text-text-muted shrink-0" />
+                        <select
+                          aria-label={t('calendar.slotDurationAria', { activity: slot.activitat_nom || t('calendar.defaultActivity') })}
+                          value={slot.durada_hores ?? hores}
+                          onChange={(e) => handleUpdateSlotDuration(diaIndex, sIdx, parseFloat(e.target.value))}
+                          disabled={!isWeekOpen}
+                          className="text-[11px] font-bold px-1.5 py-0.5 rounded-md bg-bg-surface border border-border-light text-brand-600 focus:outline-none focus:ring-1 focus:ring-brand-500/40 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                        >
+                          {slot.durada_hores !== undefined && !DURADES_OPTIONS.some(opt => opt.value === slot.durada_hores) && (
+                            <option value={slot.durada_hores}>{slot.durada_hores}h</option>
+                          )}
+                          {DURADES_OPTIONS.map(opt => (
+                            <option key={opt.value} value={opt.value}>{opt.label}</option>
+                          ))}
+                        </select>
                       </div>
 
                       <input
@@ -883,8 +899,9 @@ export const CalendarPage: React.FC = () => {
 
                   <button
                     onClick={() => handleCopyDayToAll(diaIndex)}
+                    disabled={!isWeekOpen}
                     title={t('calendar.copyDayShort')}
-                    className="p-1.5 rounded-lg bg-white border border-border-light text-text-muted hover:text-brand-600 shadow-sm"
+                    className="p-1.5 rounded-lg bg-white border border-border-light text-text-muted hover:text-brand-600 shadow-sm disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     <Copy className="w-3.5 h-3.5" />
                   </button>
@@ -902,25 +919,42 @@ export const CalendarPage: React.FC = () => {
                         key={sIdx}
                         className="p-2.5 rounded-xl bg-white shadow-sm border border-border-light flex flex-col gap-1.5"
                       >
-                        <div className="flex items-center justify-between">
+                        <div className="flex items-center justify-between gap-2">
                           <span 
-                            className="font-bold text-xs flex items-center gap-2"
+                            className="font-bold text-xs flex items-center gap-2 min-w-0 truncate"
                             style={{ color: slot.activitat_color || '#1e293b' }}
                           >
                             <span 
-                              className="w-2.5 h-2.5 rounded-full" 
+                              className="w-2.5 h-2.5 rounded-full shrink-0" 
                               style={{ backgroundColor: slot.activitat_color || '#e3001b' }}
                             />
-                            {slot.activitat_nom}
+                            <span className="truncate">{slot.activitat_nom}</span>
                           </span>
-                          {isWeekOpen && (
-                            <button 
-                              onClick={() => handleRemoveSlot(diaIndex, sIdx)}
-                              className="text-text-muted hover:text-rose-600 p-1"
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <select
+                              aria-label={t('calendar.slotDurationAria', { activity: slot.activitat_nom || t('calendar.defaultActivity') })}
+                              value={slot.durada_hores ?? hores}
+                              onChange={(e) => handleUpdateSlotDuration(diaIndex, sIdx, parseFloat(e.target.value))}
+                              disabled={!isWeekOpen}
+                              className="text-xs font-bold px-2 py-1 rounded-lg bg-bg-surface border border-border-light text-brand-600 focus:outline-none disabled:opacity-60 disabled:cursor-not-allowed"
                             >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          )}
+                              {slot.durada_hores !== undefined && !DURADES_OPTIONS.some(opt => opt.value === slot.durada_hores) && (
+                                <option value={slot.durada_hores}>{slot.durada_hores}h</option>
+                              )}
+                              {DURADES_OPTIONS.map(opt => (
+                                <option key={opt.value} value={opt.value}>{opt.label}</option>
+                              ))}
+                            </select>
+                            {isWeekOpen && (
+                              <button 
+                                type="button"
+                                onClick={() => handleRemoveSlot(diaIndex, sIdx)}
+                                className="text-text-muted hover:text-rose-600 p-1"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            )}
+                          </div>
                         </div>
 
                         <input
