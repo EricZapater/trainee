@@ -2457,7 +2457,22 @@
     "noActivity": "Sense activitat",
     "generalNotesLabel": "Notes generals de l'atleta:",
     "modalMarkedManaged": "Marcat com a Gestionat",
-    "modalMarkManagedTP": "Marcar Gestionat a TrainingPeaks"
+    "modalMarkManagedTP": "Marcar Gestionat a TrainingPeaks",
+    "commentsModalTitle": "Comentaris de l'atleta",
+    "commentsCountOne": "1 comentari",
+    "commentsCountMany": "{{count}} comentaris",
+    "commentsBadgeTooltip": "Té {{count}} comentari(s). Clica per veure el detall i l'origen",
+    "commentsOpenAria": "Veure {{count}} comentaris de {{name}}",
+    "commentsSlotAria": "Veure comentari de {{hours}}h {{activity}} ({{day}})",
+    "commentsTypeActivity": "Activitat",
+    "commentsTypeWeek": "Setmana",
+    "commentsTypeWellness": "Wellness",
+    "commentsOriginActivity": "{{hours}}h {{activity}}",
+    "commentsDefaultActivity": "Activitat",
+    "commentsOriginDay": "Dia {{day}} {{date}}",
+    "commentsOriginWeek": "Setmana {{start}} - {{end}}",
+    "commentsOriginWellness": "Check-in de Wellness",
+    "commentsHighlightedBadge": "Seleccionat"
   },
   "nutricio": {
     "defaultPlanTitle": "Estratègia Nutricional Competició",

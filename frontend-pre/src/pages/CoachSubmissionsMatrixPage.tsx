@@ -19,9 +19,15 @@ import {
   ArrowUpDown,
   ArrowUp,
   ArrowDown,
-  SlidersHorizontal
+  SlidersHorizontal,
+  MessageSquareText
 } from 'lucide-react'
 import { WellnessDetailModal } from '../components/WellnessDetailModal'
+import {
+  AthleteCommentsModal,
+  collectAthleteComments,
+  getSlotCommentId
+} from '../components/AthleteCommentsModal'
 import { 
   getEntrenadorWeeks, 
   getEntrenadorSubmissions, 
@@ -53,6 +59,12 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
   // Wellness Detail Modal state
   const [wellnessModalAthlete, setWellnessModalAthlete] = useState<AtletaSubmissionSummary | null>(null)
   const [isWellnessModalOpen, setIsWellnessModalOpen] = useState(false)
+
+  // Athlete Comments Modal state
+  const [commentsModalState, setCommentsModalState] = useState<{
+    athlete: AtletaSubmissionSummary
+    highlightedCommentId?: string
+  } | null>(null)
 
   const handleSort = (field: 'nom' | 'estat' | 'wellness' | 'gestionat') => {
     if (sortField === field) {
@@ -291,7 +303,9 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
   }
 
   const getDaySlots = (slots: AtletaSubmissionSummary['slots'], dia: number) => {
-    return (slots || []).filter(s => s.dia === dia)
+    return (slots || [])
+      .filter(s => s.dia === dia)
+      .sort((a, b) => (a.ordre ?? 0) - (b.ordre ?? 0))
   }
 
   const getTotalHours = (slots: AtletaSubmissionSummary['slots']) => {
@@ -627,6 +641,8 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
                 {sortedAndFilteredAtletes.map(ath => {
                   const totalHores = getTotalHours(ath.slots)
                   const isGestionat = ath.gestionat
+                  const athleteComments = collectAthleteComments(ath, selectedWeek, daysShort, formatDate, t)
+                  const athleteFullName = `${ath.nom} ${ath.cognoms || ''}`.trim()
 
                   return (
                     <tr 
@@ -637,19 +653,36 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
                     >
                       {/* Athlete info */}
                       <td className="py-3 px-3">
-                        <div 
-                          onClick={() => setSelectedAthlete(ath)}
-                          className="font-bold text-text-primary hover:text-brand-600 cursor-pointer flex items-center gap-2"
-                        >
-                          <div className="w-7 h-7 rounded-full bg-brand-50 text-brand-600 font-bold text-xs flex items-center justify-center shrink-0 border border-brand-200">
-                            {ath.nom.charAt(0)}
-                          </div>
-                          <div>
-                            <div className="truncate max-w-[120px]">{ath.nom} {ath.cognoms}</div>
-                            <div className="text-[10px] text-text-muted font-normal">
-                              {t('coachSubmissions.totalLabel')} <strong className="text-brand-600">{totalHores}h</strong>
+                        <div className="flex flex-col gap-1">
+                          <div 
+                            onClick={() => setSelectedAthlete(ath)}
+                            className="font-bold text-text-primary hover:text-brand-600 cursor-pointer flex items-center gap-2"
+                          >
+                            <div className="w-7 h-7 rounded-full bg-brand-50 text-brand-600 font-bold text-xs flex items-center justify-center shrink-0 border border-brand-200">
+                              {ath.nom.charAt(0)}
+                            </div>
+                            <div className="min-w-0">
+                              <div className="truncate max-w-[120px]">{ath.nom} {ath.cognoms}</div>
+                              <div className="text-[10px] text-text-muted font-normal">
+                                {t('coachSubmissions.totalLabel')} <strong className="text-brand-600">{totalHores}h</strong>
+                              </div>
                             </div>
                           </div>
+                          {athleteComments.length > 0 && (
+                            <div className="pl-9">
+                              <button
+                                type="button"
+                                onClick={() => setCommentsModalState({ athlete: ath })}
+                                title={t('coachSubmissions.commentsBadgeTooltip', { count: athleteComments.length })}
+                                aria-label={t('coachSubmissions.commentsOpenAria', { name: athleteFullName, count: athleteComments.length })}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 shadow-2xs transition-colors cursor-pointer"
+                              >
+                                <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
+                                <MessageSquareText className="w-3 h-3 shrink-0 text-amber-700" />
+                                <span>{athleteComments.length}</span>
+                              </button>
+                            </div>
+                          )}
                         </div>
                       </td>
 
@@ -724,24 +757,57 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
                               <span className="text-[11px] text-slate-300">-</span>
                             ) : (
                               <div className="space-y-1">
-                                {daySlots.map((slot, sIdx) => (
-                                  <div 
-                                    key={sIdx}
-                                    title={`${slot.activitat_nom} (${slot.durada_hores}h)${slot.notes ? ': ' + slot.notes : ''}`}
-                                    className="p-1 rounded-lg text-[10px] font-bold border truncate max-w-[100px] mx-auto text-left flex items-center gap-1 shadow-2xs"
-                                    style={{
-                                      backgroundColor: `${slot.activitat_color || '#e3001b'}15`,
-                                      borderColor: `${slot.activitat_color || '#e3001b'}40`,
-                                      color: slot.activitat_color || '#1e293b'
-                                    }}
-                                  >
-                                    <span 
-                                      className="w-1.5 h-1.5 rounded-full shrink-0" 
-                                      style={{ backgroundColor: slot.activitat_color || '#e3001b' }}
-                                    />
-                                    <span className="truncate">{slot.durada_hores}h {slot.activitat_nom}</span>
-                                  </div>
-                                ))}
+                                {daySlots.map((slot, sIdx) => {
+                                  const slotHasNotes = Boolean(slot.notes && slot.notes.trim())
+                                  const slotCommentId = getSlotCommentId(slot, sIdx)
+                                  const pillStyle = {
+                                    backgroundColor: `${slot.activitat_color || '#e3001b'}15`,
+                                    borderColor: `${slot.activitat_color || '#e3001b'}40`,
+                                    color: slot.activitat_color || '#1e293b'
+                                  }
+
+                                  if (slotHasNotes) {
+                                    return (
+                                      <button
+                                        key={sIdx}
+                                        type="button"
+                                        onClick={() => setCommentsModalState({ athlete: ath, highlightedCommentId: slotCommentId })}
+                                        title={`${slot.activitat_nom} (${slot.durada_hores}h): ${slot.notes}`}
+                                        aria-label={t('coachSubmissions.commentsSlotAria', {
+                                          hours: slot.durada_hores,
+                                          activity: slot.activitat_nom || t('coachSubmissions.commentsDefaultActivity'),
+                                          day: daysShort[diaIdx]
+                                        })}
+                                        className="w-full p-1 rounded-lg text-[10px] font-bold border max-w-[104px] mx-auto text-left flex items-center gap-1 shadow-2xs ring-1 ring-amber-400/90 hover:brightness-95 cursor-pointer transition-all"
+                                        style={pillStyle}
+                                      >
+                                        <span
+                                          className="w-1.5 h-1.5 rounded-full shrink-0"
+                                          style={{ backgroundColor: slot.activitat_color || '#e3001b' }}
+                                        />
+                                        <span className="truncate">{slot.durada_hores}h {slot.activitat_nom}</span>
+                                        <span className="ml-auto shrink-0 inline-flex items-center justify-center w-4 h-4 rounded bg-amber-200 text-amber-900">
+                                          <MessageSquareText className="w-2.5 h-2.5" />
+                                        </span>
+                                      </button>
+                                    )
+                                  }
+
+                                  return (
+                                    <div 
+                                      key={sIdx}
+                                      title={`${slot.activitat_nom} (${slot.durada_hores}h)`}
+                                      className="p-1 rounded-lg text-[10px] font-bold border truncate max-w-[104px] mx-auto text-left flex items-center gap-1 shadow-2xs"
+                                      style={pillStyle}
+                                    >
+                                      <span 
+                                        className="w-1.5 h-1.5 rounded-full shrink-0" 
+                                        style={{ backgroundColor: slot.activitat_color || '#e3001b' }}
+                                      />
+                                      <span className="truncate">{slot.durada_hores}h {slot.activitat_nom}</span>
+                                    </div>
+                                  )
+                                })}
                               </div>
                             )}
                           </td>
@@ -802,6 +868,11 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
             {sortedAndFilteredAtletes.map(ath => {
               const totalHores = getTotalHours(ath.slots)
               const isGestionat = ath.gestionat
+              const athleteComments = collectAthleteComments(ath, selectedWeek, daysShort, formatDate, t)
+              const athleteFullName = `${ath.nom} ${ath.cognoms || ''}`.trim()
+              const commentsCountLabel = athleteComments.length === 1
+                ? t('coachSubmissions.commentsCountOne')
+                : t('coachSubmissions.commentsCountMany', { count: athleteComments.length })
 
               return (
                 <div 
@@ -818,7 +889,7 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
                       </div>
                       <div>
                         <h4 className="font-bold text-sm text-text-primary">{ath.nom} {ath.cognoms}</h4>
-                        <div className="flex items-center gap-2 mt-0.5">
+                        <div className="flex items-center gap-2 mt-0.5 flex-wrap">
                           <span className="text-xs text-brand-600 font-semibold">{t('coachSubmissions.totalHoursMobile', { hours: totalHores })}</span>
                           {ath.absent ? (
                             <span className="bg-slate-100 text-slate-600 text-[10px] font-bold px-2 py-0.5 rounded-full">{t('coachSubmissions.statusAbsent')}</span>
@@ -830,6 +901,18 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
                             </span>
                           ) : (
                             <span className="bg-rose-100 text-rose-800 text-[10px] font-bold px-2 py-0.5 rounded-full">{t('coachSubmissions.statusPending')}</span>
+                          )}
+                          {athleteComments.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => setCommentsModalState({ athlete: ath })}
+                              title={t('coachSubmissions.commentsBadgeTooltip', { count: athleteComments.length })}
+                              aria-label={t('coachSubmissions.commentsOpenAria', { name: athleteFullName, count: athleteComments.length })}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 shadow-2xs transition-colors cursor-pointer"
+                            >
+                              <MessageSquareText className="w-3 h-3 shrink-0 text-amber-700" />
+                              <span>{commentsCountLabel}</span>
+                            </button>
                           )}
                         </div>
                       </div>
@@ -877,6 +960,28 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
                     {daysShort.map((diaNom, diaIdx) => {
                       const daySlots = getDaySlots(ath.slots, diaIdx)
                       const hasSlots = daySlots.length > 0
+                      const dayComment = athleteComments.find(c => c.sourceType === 'activity' && c.dayIndex === diaIdx)
+                      const firstCommentSlot = daySlots.find(s => Boolean(s.notes && s.notes.trim()))
+
+                      if (dayComment && firstCommentSlot) {
+                        return (
+                          <button
+                            key={diaIdx}
+                            type="button"
+                            onClick={() => setCommentsModalState({ athlete: ath, highlightedCommentId: dayComment.id })}
+                            aria-label={t('coachSubmissions.commentsSlotAria', {
+                              hours: firstCommentSlot.durada_hores,
+                              activity: firstCommentSlot.activitat_nom || t('coachSubmissions.commentsDefaultActivity'),
+                              day: diaNom
+                            })}
+                            className="p-1 text-center rounded-lg border text-[10px] bg-brand-50 border-brand-200 text-brand-800 font-bold ring-1 ring-amber-400 cursor-pointer"
+                          >
+                            <div>{diaNom}</div>
+                            <div>{hasSlots ? `${daySlots.reduce((a, b) => a + (b.durada_hores || 0), 0)}h` : '-'}</div>
+                            <MessageSquareText className="w-2.5 h-2.5 text-amber-700 mx-auto mt-0.5" />
+                          </button>
+                        )
+                      }
 
                       return (
                         <div 
@@ -893,10 +998,15 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
                   </div>
 
                   {/* Notes summary if any */}
-                  {ath.notes_setmana && (
-                    <p className="text-xs text-text-muted bg-white/60 p-2 rounded-lg italic">
-                      "{ath.notes_setmana}"
-                    </p>
+                  {ath.notes_setmana?.trim() && (
+                    <button
+                      type="button"
+                      onClick={() => setCommentsModalState({ athlete: ath, highlightedCommentId: 'week' })}
+                      className="w-full text-left text-xs text-text-muted bg-amber-50/60 hover:bg-amber-50 border border-amber-200 p-2 rounded-lg italic flex items-start gap-2 cursor-pointer transition-colors"
+                    >
+                      <MessageSquareText className="w-3.5 h-3.5 text-amber-700 shrink-0 mt-0.5" />
+                      <span className="line-clamp-2">"{ath.notes_setmana}"</span>
+                    </button>
                   )}
 
                   {/* Mobile Actions Bar */}
@@ -1097,6 +1207,36 @@ export const CoachSubmissionsMatrixPage: React.FC = () => {
         atletaNom={wellnessModalAthlete ? `${wellnessModalAthlete.nom} ${wellnessModalAthlete.cognoms || ''}`.trim() : ''}
         weekStart={selectedWeek}
         wellness={wellnessModalAthlete?.wellness}
+      />
+
+      {/* Dedicated Athlete Comments Modal */}
+      <AthleteCommentsModal
+        isOpen={Boolean(commentsModalState)}
+        onClose={() => setCommentsModalState(null)}
+        atletaNom={
+          commentsModalState
+            ? `${commentsModalState.athlete.nom} ${commentsModalState.athlete.cognoms || ''}`.trim()
+            : ''
+        }
+        weekRangeLabel={t('coachSubmissions.commentsOriginWeek', {
+          start: formatDate(selectedWeek, 0),
+          end: formatDate(selectedWeek, 6),
+        })}
+        comments={
+          commentsModalState
+            ? collectAthleteComments(commentsModalState.athlete, selectedWeek, daysShort, formatDate, t)
+            : []
+        }
+        highlightedCommentId={commentsModalState?.highlightedCommentId}
+        onOpenFullDetail={
+          commentsModalState
+            ? () => {
+                const athlete = commentsModalState.athlete
+                setCommentsModalState(null)
+                setSelectedAthlete(athlete)
+              }
+            : undefined
+        }
       />
     </div>
   )

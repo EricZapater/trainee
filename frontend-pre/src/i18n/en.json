@@ -2457,7 +2457,22 @@
     "noActivity": "No activity",
     "generalNotesLabel": "General athlete notes:",
     "modalMarkedManaged": "Marked as Managed",
-    "modalMarkManagedTP": "Mark Managed in TrainingPeaks"
+    "modalMarkManagedTP": "Mark Managed in TrainingPeaks",
+    "commentsModalTitle": "Athlete comments",
+    "commentsCountOne": "1 comment",
+    "commentsCountMany": "{{count}} comments",
+    "commentsBadgeTooltip": "Has {{count}} comment(s). Click to view details and origin",
+    "commentsOpenAria": "View {{count}} comments from {{name}}",
+    "commentsSlotAria": "View comment for {{hours}}h {{activity}} ({{day}})",
+    "commentsTypeActivity": "Activity",
+    "commentsTypeWeek": "Week",
+    "commentsTypeWellness": "Wellness",
+    "commentsOriginActivity": "{{hours}}h {{activity}}",
+    "commentsDefaultActivity": "Activity",
+    "commentsOriginDay": "Day {{day}} {{date}}",
+    "commentsOriginWeek": "Week {{start}} - {{end}}",
+    "commentsOriginWellness": "Wellness check-in",
+    "commentsHighlightedBadge": "Selected"
   },
   "nutricio": {
     "defaultPlanTitle": "Race Nutrition Strategy",
