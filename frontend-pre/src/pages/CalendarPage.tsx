@@ -69,6 +69,7 @@ export const CalendarPage: React.FC = () => {
 
   const [weeks, setWeeks] = useState<Week[]>([])
   const [currentWeekStart, setCurrentWeekStart] = useState<string>('')
+  const [loadedWeekStart, setLoadedWeekStart] = useState<string>('')
   const [wellnessData, setWellnessData] = useState<Record<string, unknown> | null>(null)
   const [activitats, setActivitats] = useState<Activitat[]>([])
   const [templates, setTemplates] = useState<WeekTemplate[]>([])
@@ -197,6 +198,10 @@ export const CalendarPage: React.FC = () => {
         setHoresPerDia(newHores)
       } catch (err) {
         console.error('Error loading submission:', err)
+      } finally {
+        if (!cancelled) {
+          setLoadedWeekStart(currentWeekStart)
+        }
       }
     }
     void run()
@@ -207,6 +212,7 @@ export const CalendarPage: React.FC = () => {
 
   const currentWeek = weeks.find(w => w.week_start === currentWeekStart)
   const isWeekOpen = currentWeek ? currentWeek.estat === 'oberta' : true
+  const isWeekSubmissionLoading = Boolean(currentWeekStart && loadedWeekStart !== currentWeekStart)
   const todayMonday = getMondayISO()
   const nextOpenWeek =
     weeks.find(w => w.estat === 'oberta' && w.week_start >= todayMonday) ||
@@ -228,7 +234,7 @@ export const CalendarPage: React.FC = () => {
   }
 
   const handleAddActivitiesToDay = (dia: number, acts?: Activitat[]) => {
-    if (!isWeekOpen) return
+    if (!isWeekOpen || isWeekSubmissionLoading) return
     const targets = acts ?? selectedActivities
     if (targets.length === 0) {
       showNotification('error', t('calendar.selectActivityFirst'))
@@ -845,8 +851,9 @@ export const CalendarPage: React.FC = () => {
               {isWeekOpen && (
                 <button
                   type="button"
+                  disabled={isWeekSubmissionLoading}
                   onClick={() => handleAddActivitiesToDay(diaIndex)}
-                  className="mt-3 w-full py-2 border-2 border-dashed border-border-light hover:border-brand-500/50 hover:bg-brand-50/20 text-text-muted hover:text-brand-600 rounded-xl text-xs font-semibold flex items-center justify-center gap-1 transition-all"
+                  className="mt-3 w-full py-2 border-2 border-dashed border-border-light hover:border-brand-500/50 hover:bg-brand-50/20 text-text-muted hover:text-brand-600 rounded-xl text-xs font-semibold flex items-center justify-center gap-1 transition-all disabled:opacity-50"
                 >
                   <Plus className="w-3.5 h-3.5" />{' '}
                   {selectedActivities.length > 1
@@ -977,8 +984,9 @@ export const CalendarPage: React.FC = () => {
                   {isWeekOpen && (
                     <button
                       type="button"
+                      disabled={isWeekSubmissionLoading}
                       onClick={() => handleAddActivitiesToDay(diaIndex)}
-                      className="w-full py-2.5 bg-white border border-border-light hover:border-brand-500 rounded-xl text-xs font-bold text-brand-600 flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition-transform"
+                      className="w-full py-2.5 bg-white border border-border-light hover:border-brand-500 rounded-xl text-xs font-bold text-brand-600 flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition-transform disabled:opacity-50"
                     >
                       <Plus className="w-4 h-4" />
                       {selectedActivities.length === 0
