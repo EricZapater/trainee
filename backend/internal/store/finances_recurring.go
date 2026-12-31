@@ -536,7 +536,7 @@ func (s *PostgresStore) GetGraellaMes(ctx context.Context, mes string) (*models.
 			ORDER BY fv.created_at DESC
 			LIMIT 1
 		) ja_emesa ON TRUE
-		WHERE u.rol = 'atleta' AND u.actiu = TRUE
+		WHERE u.actiu = TRUE
 		ORDER BY u.nom ASC, u.cognoms ASC, aq.ordre ASC, a.nom ASC
 	`, monthStart, monthEnd)
 	if errA == nil {
@@ -944,7 +944,7 @@ func (s *PostgresStore) GetDynamicCashflowForecast(ctx context.Context, pastMont
 		FROM atleta_quotes aq
 		JOIN usuaris u ON u.id = aq.usuari_id
 		JOIN fin_articles a ON a.id = aq.article_id
-		WHERE u.rol = 'atleta' AND u.actiu = TRUE AND aq.pausat = FALSE
+		WHERE u.actiu = TRUE AND aq.pausat = FALSE
 	`).Scan(&totalQuotesRecurrents)
 
 	var totalDespesesRecurrents float64

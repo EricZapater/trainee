@@ -425,7 +425,8 @@ func (s *PostgresStore) SyncAtletesToFinClients(ctx context.Context) (int64, err
 		INSERT INTO fin_clients (usuari_id, nom_fiscal, email, actiu)
 		SELECT u.id, TRIM(u.nom || ' ' || COALESCE(u.cognoms, '')), u.email, u.actiu
 		FROM usuaris u
-		WHERE u.rol = 'atleta' AND u.actiu = TRUE
+		WHERE u.actiu = TRUE
+		  AND (u.rol = 'atleta' OR EXISTS (SELECT 1 FROM atletes a WHERE a.usuari_id = u.id) OR EXISTS (SELECT 1 FROM atleta_quotes aq WHERE aq.usuari_id = u.id))
 		  AND NOT EXISTS (SELECT 1 FROM fin_clients fc WHERE fc.usuari_id = u.id)
 	`)
 	if err != nil {

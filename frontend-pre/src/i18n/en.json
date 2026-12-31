@@ -3287,8 +3287,6 @@
       "subtitle": "Review recurring athlete fees and sales milestones due this month before issuing invoices.",
       "monthLabel": "Month:",
       "refreshTooltip": "Refresh month data",
-      "generateDay1Tooltip": "Generate fixed day-1 expenses (self-employed fees, rent) for this month",
-      "generateDay1Btn": "🔄 Generate Day-1 Expenses",
       "successTitle": "{{count}} invoices issued successfully!",
       "successDescPrefix": "Total billed: ",
       "successDescSuffix": ". All documents recorded with official sequential numbers.",

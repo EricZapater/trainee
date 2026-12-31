@@ -8,7 +8,6 @@ export interface FinanceGraellaTabProps {
   graellaMes: string
   onChangeMes: (mes: string) => void
   onRefresh: () => void
-  onGenerarDespesesRecurrents: () => void
   graellaData: GraellaMesResponse | null
   graellaLoading: boolean
   graellaEmitting: boolean
@@ -27,7 +26,6 @@ export const FinanceGraellaTab: React.FC<FinanceGraellaTabProps> = ({
   graellaMes,
   onChangeMes,
   onRefresh,
-  onGenerarDespesesRecurrents,
   graellaData,
   graellaLoading,
   graellaEmitting,
@@ -77,14 +75,6 @@ export const FinanceGraellaTab: React.FC<FinanceGraellaTabProps> = ({
             title={t('financeAdmin.graella.refreshTooltip')}
           >
             <RefreshCw className={`w-4 h-4 ${graellaLoading ? 'animate-spin text-emerald-600' : ''}`} />
-          </button>
-
-          <button
-            onClick={onGenerarDespesesRecurrents}
-            className="px-3 py-2 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 rounded-xl text-xs font-bold transition-colors flex items-center gap-1"
-            title={t('financeAdmin.graella.generateDay1Tooltip')}
-          >
-            <span>{t('financeAdmin.graella.generateDay1Btn')}</span>
           </button>
         </div>
       </div>

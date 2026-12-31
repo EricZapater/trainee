@@ -3287,8 +3287,6 @@
       "subtitle": "Revisa les quotes recurrents dels atletes i les fites de vendes que vencen aquest mes abans d'emetre.",
       "monthLabel": "Mes:",
       "refreshTooltip": "Refrescar dades del mes",
-      "generateDay1Tooltip": "Generar les despeses fixes del dia 1 (autònoms, lloguer) per aquest mes",
-      "generateDay1Btn": "🔄 Generar Despeses Dia 1",
       "successTitle": "S'han emès {{count}} factures correctament!",
       "successDescPrefix": "Total facturat: ",
       "successDescSuffix": ". Tots els documents registrats amb número oficial correlatiu.",

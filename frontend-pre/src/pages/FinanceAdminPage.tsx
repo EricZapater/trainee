@@ -671,10 +671,6 @@ export const FinanceAdminPage: React.FC = () => {
       }),
     [queryClient]
   )
-  const invalidateDynamicCashflow = useCallback(
-    () => queryClient.invalidateQueries({ queryKey: [...queryKeys.finances.all, 'dynamic-cashflow'] }),
-    [queryClient]
-  )
 
   const handleChangeFacturaEntrenador = async (facturaId: string, entrenadorId: string) => {
     try {
@@ -800,17 +796,6 @@ export const FinanceAdminPage: React.FC = () => {
         }
       }
     })
-  }
-
-  const handleGenerarDespesesRecurrents = async () => {
-    try {
-      const res = await generarDespesesRecurrentsMes(graellaMes)
-      showNotify('success', t('financeAdmin.msg.toastRecurringGenerated', { count: res.despeses_creades, month: graellaMes }))
-      void invalidateDespeses()
-      if (activeTab === 'tresoreria') void invalidateDynamicCashflow()
-    } catch (err: unknown) {
-      showNotify('error', getApiErrorMessage(err, t('financeAdmin.msg.errGenerateRecurring')))
-    }
   }
 
   const openCreateFacturaModal = () => {
@@ -1793,7 +1778,6 @@ export const FinanceAdminPage: React.FC = () => {
             setGraellaOverrides({ mes: '', selected: {}, amounts: {}, concepts: {} })
           }}
           onRefresh={() => void invalidateGraella(graellaMes)}
-          onGenerarDespesesRecurrents={handleGenerarDespesesRecurrents}
           graellaData={graellaData}
           graellaLoading={graellaLoading}
           graellaEmitting={graellaEmitting}

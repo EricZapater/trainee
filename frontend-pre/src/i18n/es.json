@@ -3287,8 +3287,6 @@
       "subtitle": "Revisa las cuotas recurrentes de los atletas y los hitos de venta que vencen este mes antes de emitir.",
       "monthLabel": "Mes:",
       "refreshTooltip": "Refrescar datos del mes",
-      "generateDay1Tooltip": "Generar los gastos fijos del día 1 (autónomos, alquiler) para este mes",
-      "generateDay1Btn": "🔄 Generar Gastos Día 1",
       "successTitle": "¡Se han emitido {{count}} facturas correctamente!",
       "successDescPrefix": "Total facturado: ",
       "successDescSuffix": ". Todos los documentos registrados con número oficial correlativo.",
