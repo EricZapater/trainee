@@ -57,9 +57,10 @@ describe('CalendarPage individualized slot durations', () => {
       </MemoryRouter>
     )
 
-    // Wait for calendar to load (Trail is auto-selected in palette)
+    // Wait for calendar and initial week submission to finish loading (Trail is auto-selected in palette)
     await waitFor(() => {
       expect(screen.getByRole('button', { name: /Força/i })).toBeTruthy()
+      expect((screen.getAllByRole('button', { name: /^Afegir$/i })[0] as HTMLButtonElement).disabled).toBe(false)
     })
 
     // Multi-select Força alongside Trail
@@ -109,6 +110,7 @@ describe('CalendarPage individualized slot durations', () => {
 
     await waitFor(() => {
       expect(screen.getByRole('button', { name: /Força/i })).toBeTruthy()
+      expect((screen.getAllByRole('button', { name: /^Afegir$/i })[0] as HTMLButtonElement).disabled).toBe(false)
     })
 
     // Add the auto-selected Trail activity to Monday
