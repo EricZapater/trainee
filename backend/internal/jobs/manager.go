@@ -38,9 +38,37 @@ type JobManager struct {
 	mail      mailer.Mailer
 	jwtSecret string
 
-	weekEntryID     cron.EntryID
-	reminderEntryID cron.EntryID
-	billingEntryID  cron.EntryID
+	weekEntryID           cron.EntryID
+	reminderEntryID       cron.EntryID
+	billingEntryID        cron.EntryID
+	seriesRolloverEntryID cron.EntryID
+	pushService           PushNotifier
+}
+
+func (jm *JobManager) SetPushService(p PushNotifier) {
+	jm.mu.Lock()
+	defer jm.mu.Unlock()
+	jm.pushService = p
+}
+
+func (jm *JobManager) EnsureCurrentYearSeriesOnStartup() {
+	jm.mu.Lock()
+	push := jm.pushService
+	jm.mu.Unlock()
+	targetYear := time.Now().Year()
+	ran, err := jm.runWithCronLock("cron_series_rollover", func() error {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		defer cancel()
+		_, errRun := RunAnnualSeriesRollover(ctx, jm.store, push, targetYear, false)
+		return errRun
+	})
+	if !ran {
+		log.Println("[CRON-SERIES] Una altra instància ja està comprovant les sèries anuals; ometent.")
+		return
+	}
+	if err != nil {
+		log.Printf("[CRON-SERIES] Error comprovant sèries anuals a l'arrencada (%d): %v", targetYear, err)
+	}
 }
 
 func NewJobManager(s store.Store, mail mailer.Mailer, jwtSecret string) *JobManager {
@@ -105,6 +133,36 @@ func (jm *JobManager) Start() error {
 	} else {
 		jm.billingEntryID = billingID
 		log.Println("[JobManager] BillingRemindersCron programat diàriament a les 09:00h.")
+	}
+
+	// Programar obertura automàtica de sèries de facturació l'1 de gener a les 00:05h
+	rolloverID, err := jm.c.AddFunc("5 0 1 1 *", func() {
+		targetYear := time.Now().Year()
+		log.Printf("[CRON-SERIES] Obrint exercici fiscal %d...", targetYear)
+		jm.mu.Lock()
+		push := jm.pushService
+		jm.mu.Unlock()
+		ran, err := jm.runWithCronLock("cron_series_rollover", func() error {
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+			defer cancel()
+			_, errRun := RunAnnualSeriesRollover(ctx, jm.store, push, targetYear, false)
+			return errRun
+		})
+		if !ran {
+			log.Println("[CRON-SERIES] Una altra instància ja està executant la tasca; ometent.")
+			return
+		}
+		if err != nil {
+			errStr := err.Error()
+			_ = jm.store.AddSystemLog(context.Background(), "cron_series_rollover", "ERROR", fmt.Sprintf("Error obrint exercici fiscal %d", targetYear), &errStr)
+			log.Printf("[CRON-SERIES] Error obrint exercici fiscal %d: %v", targetYear, err)
+		}
+	})
+	if err != nil {
+		log.Printf("[JobManager] Error programant SeriesRolloverCron: %v", err)
+	} else {
+		jm.seriesRolloverEntryID = rolloverID
+		log.Println("[JobManager] SeriesRolloverCron programat l'1 de gener a les 00:05h.")
 	}
 	jm.mu.Unlock()
 

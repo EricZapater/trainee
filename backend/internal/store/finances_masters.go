@@ -186,7 +186,7 @@ func (s *PostgresStore) DeleteFinImpost(ctx context.Context, id string) error {
 
 func (s *PostgresStore) ListFinSeries(ctx context.Context) ([]models.FinSerie, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT id, codi, descripcio, tipus, any_fiscal, prefix, ultim_numero, activa, created_at
+		SELECT id, codi, descripcio, tipus, any_fiscal, prefix, ultim_numero, activa, serie_origen_id::text, created_at
 		FROM fin_series
 		ORDER BY any_fiscal DESC, tipus ASC, codi ASC
 	`)
@@ -198,7 +198,7 @@ func (s *PostgresStore) ListFinSeries(ctx context.Context) ([]models.FinSerie, e
 	list := []models.FinSerie{}
 	for rows.Next() {
 		var sr models.FinSerie
-		if err := rows.Scan(&sr.ID, &sr.Codi, &sr.Descripcio, &sr.Tipus, &sr.AnyFiscal, &sr.Prefix, &sr.UltimNumero, &sr.Activa, &sr.CreatedAt); err != nil {
+		if err := rows.Scan(&sr.ID, &sr.Codi, &sr.Descripcio, &sr.Tipus, &sr.AnyFiscal, &sr.Prefix, &sr.UltimNumero, &sr.Activa, &sr.SerieOrigenID, &sr.CreatedAt); err != nil {
 			return nil, err
 		}
 		list = append(list, sr)
@@ -211,9 +211,9 @@ func (s *PostgresStore) CreateFinSerie(ctx context.Context, req models.UpsertFin
 	err := s.pool.QueryRow(ctx, `
 		INSERT INTO fin_series (codi, descripcio, tipus, any_fiscal, prefix, activa)
 		VALUES ($1, $2, $3, $4, $5, $6)
-		RETURNING id, codi, descripcio, tipus, any_fiscal, prefix, ultim_numero, activa, created_at
+		RETURNING id, codi, descripcio, tipus, any_fiscal, prefix, ultim_numero, activa, serie_origen_id::text, created_at
 	`, req.Codi, req.Descripcio, req.Tipus, req.AnyFiscal, req.Prefix, req.Activa).Scan(
-		&sr.ID, &sr.Codi, &sr.Descripcio, &sr.Tipus, &sr.AnyFiscal, &sr.Prefix, &sr.UltimNumero, &sr.Activa, &sr.CreatedAt,
+		&sr.ID, &sr.Codi, &sr.Descripcio, &sr.Tipus, &sr.AnyFiscal, &sr.Prefix, &sr.UltimNumero, &sr.Activa, &sr.SerieOrigenID, &sr.CreatedAt,
 	)
 	if err != nil {
 		return nil, err
@@ -227,9 +227,9 @@ func (s *PostgresStore) UpdateFinSerie(ctx context.Context, id string, req model
 		UPDATE fin_series
 		SET codi = $1, descripcio = $2, tipus = $3, any_fiscal = $4, prefix = $5, activa = $6
 		WHERE id = $7
-		RETURNING id, codi, descripcio, tipus, any_fiscal, prefix, ultim_numero, activa, created_at
+		RETURNING id, codi, descripcio, tipus, any_fiscal, prefix, ultim_numero, activa, serie_origen_id::text, created_at
 	`, req.Codi, req.Descripcio, req.Tipus, req.AnyFiscal, req.Prefix, req.Activa, id).Scan(
-		&sr.ID, &sr.Codi, &sr.Descripcio, &sr.Tipus, &sr.AnyFiscal, &sr.Prefix, &sr.UltimNumero, &sr.Activa, &sr.CreatedAt,
+		&sr.ID, &sr.Codi, &sr.Descripcio, &sr.Tipus, &sr.AnyFiscal, &sr.Prefix, &sr.UltimNumero, &sr.Activa, &sr.SerieOrigenID, &sr.CreatedAt,
 	)
 	if err != nil {
 		return nil, err

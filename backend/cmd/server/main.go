@@ -164,6 +164,10 @@ func main() {
 			slog.Warn("webpush_init_failed", slog.Any("error", errPush))
 		}
 	}
+	jm.SetPushService(pushService)
+	if !cfg.DisableJobs {
+		go jm.EnsureCurrentYearSeriesOnStartup()
+	}
 	bgPool := jobs.NewWorkerPool(8, 256)
 	metricsReg.SetWorkerPoolProvider(func() observability.WorkerPoolSnapshot {
 		st := bgPool.Stats()
@@ -488,6 +492,7 @@ func main() {
 		financesRoutes.GET("/series", financesHandler.ListSeries)
 		financesRoutes.POST("/series", financesHandler.CreateSerie)
 		financesRoutes.PUT("/series/:id", financesHandler.UpdateSerie)
+		financesRoutes.POST("/series/obrir-exercici", financesHandler.RolloverSeriesAny)
 
 		financesRoutes.GET("/unitats-negoci", financesHandler.ListUnitatsNegoci)
 		financesRoutes.POST("/unitats-negoci", financesHandler.CreateUnitatNegoci)

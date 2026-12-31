@@ -1,10 +1,12 @@
 import React, { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
+  AlertTriangle,
   ArrowRightLeft,
   Bell,
   Briefcase,
   Building2,
+  CalendarPlus,
   Eye,
   Hash,
   Package,
@@ -56,6 +58,7 @@ export interface FinanceConfigTabProps {
   onOpenEditUnitat: (u: FinUnitatNegoci) => void
   onOpenCreateSerie: () => void
   onOpenEditSerie: (s: FinSerie) => void
+  onRolloverSeries: (targetYear: number) => void
   onOpenCreateImpost: () => void
   onOpenEditImpost: (imp: FinImpost) => void
   onDeleteImpost: (id: string, nom?: string) => void
@@ -91,6 +94,7 @@ export const FinanceConfigTab: React.FC<FinanceConfigTabProps> = ({
   onOpenEditUnitat,
   onOpenCreateSerie,
   onOpenEditSerie,
+  onRolloverSeries,
   onOpenCreateImpost,
   onOpenEditImpost,
   onDeleteImpost,
@@ -467,76 +471,101 @@ export const FinanceConfigTab: React.FC<FinanceConfigTabProps> = ({
       )}
 
       {/* SUBTAB 3: SÈRIES & COMPTADORS */}
-      {activeConfigSubtab === 'series' && (
-        <div className="glass-card p-6 space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b">
-            <div>
-              <h3 className="font-bold text-base text-slate-900 flex items-center gap-2">
-                <Hash className="w-5 h-5 text-emerald-600" /> {t('financeAdmin.config.series.title')}
-              </h3>
-              <p className="text-xs text-slate-500">{t('financeAdmin.config.series.subtitle')}</p>
-            </div>
-            <button
-              onClick={onOpenCreateSerie}
-              className="btn-primary text-xs py-2 px-3.5 bg-emerald-600 hover:bg-emerald-700 flex items-center gap-1.5"
-            >
-              <Plus className="w-4 h-4" /> {t('financeAdmin.config.series.newBtn')}
-            </button>
-          </div>
+      {activeConfigSubtab === 'series' && (() => {
+        const currentYear = new Date().getFullYear()
+        const hasCurrentYearActive = series.some(s => s.activa && s.any_fiscal === currentYear)
+        const maxYear = series.reduce((m, s) => (s.any_fiscal > m ? s.any_fiscal : m), currentYear - 1)
+        const suggestedYear = hasCurrentYearActive ? maxYear + 1 : currentYear
+        const previousOpenCount = series.filter(s => s.activa && s.any_fiscal < currentYear).length
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] font-bold border-b">
-                <tr>
-                  <th className="p-3">{t('financeAdmin.config.series.colCode')}</th>
-                  <th className="p-3">{t('financeAdmin.config.series.colDesc')}</th>
-                  <th className="p-3">{t('financeAdmin.config.series.colType')}</th>
-                  <th className="p-3">{t('financeAdmin.config.series.colFiscalYear')}</th>
-                  <th className="p-3">{t('financeAdmin.config.series.colPrefix')}</th>
-                  <th className="p-3 text-right">{t('financeAdmin.config.series.colLastNum')}</th>
-                  <th className="p-3 text-center">{t('financeAdmin.config.series.colStatus')}</th>
-                  <th className="p-3 text-right">{t('financeAdmin.config.series.colActions')}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {series.map(s => (
-                  <tr key={s.id} className="hover:bg-slate-50/50">
-                    <td className="p-3 font-mono font-bold text-emerald-700">{s.codi}</td>
-                    <td className="p-3 font-semibold text-slate-900">{s.descripcio}</td>
-                    <td className="p-3">
-                      {s.tipus === 'rectificativa' ? (
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">{t('financeAdmin.config.series.typeRectificativa')}</span>
-                      ) : (
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-800">{t('financeAdmin.config.series.typeOrdinaria')}</span>
-                      )}
-                    </td>
-                    <td className="p-3 font-mono text-slate-600">{s.any_fiscal}</td>
-                    <td className="p-3 font-mono text-slate-600">{s.prefix}</td>
-                    <td className="p-3 text-right font-mono font-bold text-slate-900">{s.ultim_numero}</td>
-                    <td className="p-3 text-center">
-                      {s.activa ? (
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">{t('financeAdmin.config.series.active')}</span>
-                      ) : (
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600">{t('financeAdmin.config.series.inactive')}</span>
-                      )}
-                    </td>
-                    <td className="p-3 text-right">
-                      <button
-                        onClick={() => onOpenEditSerie(s)}
-                        className="p-1.5 rounded-lg text-emerald-600 hover:text-emerald-800 hover:bg-emerald-50 transition-colors inline-flex items-center gap-1 font-bold text-[11px]"
-                        title={t('financeAdmin.config.series.editTooltip')}
-                      >
-                        <Pencil className="w-3.5 h-3.5" />
-                        <span>{t('financeAdmin.config.series.editBtn')}</span>
-                      </button>
-                    </td>
+        return (
+          <div className="glass-card p-6 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b">
+              <div>
+                <h3 className="font-bold text-base text-slate-900 flex items-center gap-2">
+                  <Hash className="w-5 h-5 text-emerald-600" /> {t('financeAdmin.config.series.title')}
+                </h3>
+                <p className="text-xs text-slate-500">{t('financeAdmin.config.series.subtitle')}</p>
+              </div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => onRolloverSeries(suggestedYear)}
+                  className="text-xs py-2 px-3.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 font-bold flex items-center gap-1.5 transition-colors"
+                >
+                  <CalendarPlus className="w-4 h-4 text-amber-700" /> {t('financeAdmin.config.series.rolloverBtn', { year: suggestedYear })}
+                </button>
+                <button
+                  type="button"
+                  onClick={onOpenCreateSerie}
+                  className="btn-primary text-xs py-2 px-3.5 bg-emerald-600 hover:bg-emerald-700 flex items-center gap-1.5"
+                >
+                  <Plus className="w-4 h-4" /> {t('financeAdmin.config.series.newBtn')}
+                </button>
+              </div>
+            </div>
+
+            {previousOpenCount > 0 && (
+              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 flex items-start gap-2.5 text-xs text-amber-900">
+                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                <span>{t('financeAdmin.config.series.previousYearOpenBanner', { count: previousOpenCount })}</span>
+              </div>
+            )}
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] font-bold border-b">
+                  <tr>
+                    <th className="p-3">{t('financeAdmin.config.series.colCode')}</th>
+                    <th className="p-3">{t('financeAdmin.config.series.colDesc')}</th>
+                    <th className="p-3">{t('financeAdmin.config.series.colType')}</th>
+                    <th className="p-3">{t('financeAdmin.config.series.colFiscalYear')}</th>
+                    <th className="p-3">{t('financeAdmin.config.series.colPrefix')}</th>
+                    <th className="p-3 text-right">{t('financeAdmin.config.series.colLastNum')}</th>
+                    <th className="p-3 text-center">{t('financeAdmin.config.series.colStatus')}</th>
+                    <th className="p-3 text-right">{t('financeAdmin.config.series.colActions')}</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y">
+                  {series.map(s => (
+                    <tr key={s.id} className="hover:bg-slate-50/50">
+                      <td className="p-3 font-mono font-bold text-emerald-700">{s.codi}</td>
+                      <td className="p-3 font-semibold text-slate-900">{s.descripcio}</td>
+                      <td className="p-3">
+                        {s.tipus === 'rectificativa' ? (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">{t('financeAdmin.config.series.typeRectificativa')}</span>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-800">{t('financeAdmin.config.series.typeOrdinaria')}</span>
+                        )}
+                      </td>
+                      <td className="p-3 font-mono text-slate-600">{s.any_fiscal}</td>
+                      <td className="p-3 font-mono text-slate-600">{s.prefix}</td>
+                      <td className="p-3 text-right font-mono font-bold text-slate-900">{s.ultim_numero}</td>
+                      <td className="p-3 text-center">
+                        {s.activa ? (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">{t('financeAdmin.config.series.active')}</span>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600">{t('financeAdmin.config.series.inactive')}</span>
+                        )}
+                      </td>
+                      <td className="p-3 text-right">
+                        <button
+                          onClick={() => onOpenEditSerie(s)}
+                          className="p-1.5 rounded-lg text-emerald-600 hover:text-emerald-800 hover:bg-emerald-50 transition-colors inline-flex items-center gap-1 font-bold text-[11px]"
+                          title={t('financeAdmin.config.series.editTooltip')}
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                          <span>{t('financeAdmin.config.series.editBtn')}</span>
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
-        </div>
-      )}
+        )
+      })()}
 
       {/* SUBTAB 4: TIPUS D'IVA & IMPOSTOS */}
       {activeConfigSubtab === 'impostos' && (

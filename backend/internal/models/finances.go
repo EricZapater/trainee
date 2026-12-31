@@ -55,15 +55,25 @@ type UpsertFinImpostRequest struct {
 }
 
 type FinSerie struct {
-	ID          string    `json:"id"`
-	Codi        string    `json:"codi"`
-	Descripcio  string    `json:"descripcio"`
-	Tipus       string    `json:"tipus"` // 'ordinaria' | 'rectificativa'
-	AnyFiscal   int       `json:"any_fiscal"`
-	Prefix      string    `json:"prefix"`
-	UltimNumero int       `json:"ultim_numero"`
-	Activa      bool      `json:"activa"`
-	CreatedAt   time.Time `json:"created_at"`
+	ID            string    `json:"id"`
+	Codi          string    `json:"codi"`
+	Descripcio    string    `json:"descripcio"`
+	Tipus         string    `json:"tipus"` // 'ordinaria' | 'rectificativa'
+	AnyFiscal     int       `json:"any_fiscal"`
+	Prefix        string    `json:"prefix"`
+	UltimNumero   int       `json:"ultim_numero"`
+	Activa        bool      `json:"activa"`
+	SerieOrigenID *string   `json:"serie_origen_id,omitempty"`
+	CreatedAt     time.Time `json:"created_at"`
+}
+
+type FinSeriesRolloverResult struct {
+	TargetYear             int        `json:"target_year"`
+	SourceYear             int        `json:"source_year"`
+	SeriesCreades          []FinSerie `json:"series_creades"`
+	SeriesExistents        int        `json:"series_existents"`
+	UnitatsActualitzades   int        `json:"unitats_actualitzades"`
+	SeriesAnteriorsObertes int        `json:"series_anteriors_obertes"`
 }
 
 type UpsertFinSerieRequest struct {
@@ -393,6 +403,7 @@ type UpsertFinFacturaVendaRequest struct {
 	NotesTresoreria  string   `json:"notes_tresoreria"`
 	EmetreDirecte    bool     `json:"emetre_directe"`
 	TrainingCampID   *string  `json:"training_camp_id,omitempty"`
+	AtletaQuotaID    *string  `json:"atleta_quota_id,omitempty"`
 }
 
 type FinFacturaCobrament struct {
@@ -433,6 +444,7 @@ type CrearAbonamentRequest struct {
 	SerieRectificativaID *string  `json:"serie_rectificativa_id"`
 	MotiuRectificacio    string   `json:"motiu_rectificacio" binding:"required"`
 	BaseAbonarPositiva   *float64 `json:"base_abonar_positiva"` // nil o <=0 => abonament total
+	TotalAbonarPositiu   *float64 `json:"total_abonar_positiu,omitempty"`
 	DataEmissio          string   `json:"data_emissio"`
 	EmetreDirecte        bool     `json:"emetre_directe"`
 }
@@ -650,22 +662,50 @@ type FinCashflowForecastResponse struct {
 	MovimentsProjectats    []FinCashflowItem        `json:"moviments_projectats"`
 }
 
-// Model per a la configuració econòmica de l'atleta (Fase 1 + UNEs 1-a-N)
+// Model per a les quotes múltiples d'un atleta (1-a-N)
+type AtletaQuotaItem struct {
+	ID                string     `json:"id"`
+	ArticleID         string     `json:"article_id"`
+	ArticleNom        string     `json:"article_nom"`
+	PreuBase          float64    `json:"preu_base"`
+	IvaPercentatge    float64    `json:"iva_percentatge"`
+	TotalPvp          float64    `json:"total_pvp"`
+	PeriodicitatMesos *int       `json:"periodicitat_mesos,omitempty"`
+	CentreCostID      *string    `json:"centre_cost_id,omitempty"`
+	CentreCostNom     *string    `json:"centre_cost_nom,omitempty"`
+	EntrenadorID      *string    `json:"entrenador_id,omitempty"`
+	EntrenadorNom     *string    `json:"entrenador_nom,omitempty"`
+	Pausat            bool       `json:"pausat"`
+	PausatPer         *string    `json:"pausat_per,omitempty"`
+	PausatData        *time.Time `json:"pausat_data,omitempty"`
+	Ordre             int        `json:"ordre"`
+}
+
+type UpsertAtletaQuotaInput struct {
+	ID           *string `json:"id,omitempty"`
+	ArticleID    string  `json:"article_id"`
+	EntrenadorID *string `json:"entrenador_id,omitempty"`
+	Pausat       bool    `json:"pausat"`
+}
+
+// Model per a la configuració econòmica de l'atleta (Fase 1 + UNEs 1-a-N + Quotes 1-a-N)
 type AtletaEconomicaRequest struct {
-	ArticleQuotaID   *string  `json:"article_quota_id"`
-	FormaPagament    string   `json:"forma_pagament"` // sepa_domiciliacio, transferencia, targeta, efectiu
-	Iban             string   `json:"iban"`
-	PausatFacturacio bool     `json:"pausat_facturacio"`
-	NomFiscal        *string  `json:"nom_fiscal,omitempty"`
-	TipusIDFiscal    *string  `json:"tipus_id_fiscal,omitempty"`
-	NifCif           *string  `json:"nif_cif,omitempty"`
-	Adreca           *string  `json:"adreca,omitempty"`
-	Poblacio         *string  `json:"poblacio,omitempty"`
-	Provincia        *string  `json:"provincia,omitempty"`
-	Pais             *string  `json:"pais,omitempty"`
-	Cp               *string  `json:"cp,omitempty"`
-	Telefon          *string  `json:"telefon,omitempty"`
-	UnitatNegociIDs  []string `json:"unitat_negoci_ids,omitempty"`
+	ArticleQuotaID   *string                   `json:"article_quota_id"`
+	Quotes           *[]UpsertAtletaQuotaInput `json:"quotes,omitempty"`
+	FormaPagament    string                    `json:"forma_pagament"` // sepa_domiciliacio, transferencia, targeta, efectiu
+	Iban             string                    `json:"iban"`
+	PausatFacturacio bool                      `json:"pausat_facturacio"`
+	PausatPer        *string                   `json:"-"`
+	NomFiscal        *string                   `json:"nom_fiscal,omitempty"`
+	TipusIDFiscal    *string                   `json:"tipus_id_fiscal,omitempty"`
+	NifCif           *string                   `json:"nif_cif,omitempty"`
+	Adreca           *string                   `json:"adreca,omitempty"`
+	Poblacio         *string                   `json:"poblacio,omitempty"`
+	Provincia        *string                   `json:"provincia,omitempty"`
+	Pais             *string                   `json:"pais,omitempty"`
+	Cp               *string                   `json:"cp,omitempty"`
+	Telefon          *string                   `json:"telefon,omitempty"`
+	UnitatNegociIDs  []string                  `json:"unitat_negoci_ids,omitempty"`
 }
 
 type AtletaEconomicaResponse struct {
@@ -685,6 +725,9 @@ type AtletaEconomicaResponse struct {
 	UnitatNegociIDs          []string          `json:"unitat_negoci_ids"`
 	UnitatNegociNoms         []string          `json:"unitat_negoci_noms"`
 	DisponiblesUnitatsNegoci []FinUnitatNegoci `json:"disponibles_unitats_negoci,omitempty"`
+	EntrenadorPrincipalID    *string           `json:"entrenador_principal_id,omitempty"`
+	EntrenadorPrincipalNom   *string           `json:"entrenador_principal_nom,omitempty"`
+	Quotes                   []AtletaQuotaItem `json:"quotes"`
 	ArticleQuotaID           *string           `json:"article_quota_id"`
 	ArticleQuotaNom          *string           `json:"article_quota_nom,omitempty"`
 	ArticlePreuBase          *float64          `json:"article_preu_base,omitempty"`
@@ -702,9 +745,11 @@ type AtletaEconomicaResponse struct {
 
 // Graella de Facturació Periòdica del Mes (Fase 1)
 type GraellaMesItem struct {
-	ID             string  `json:"id"` // usuari_id per quota o fita_id per venciment pactat
+	ID             string  `json:"id"` // atleta_quota_id per quota o fita_id per venciment pactat
 	TipusOrigen    string  `json:"tipus_origen"` // "quota_recurrent" o "venciment_pactat"
 	UsuariID       *string `json:"usuari_id,omitempty"`
+	AtletaQuotaID  *string `json:"atleta_quota_id,omitempty"`
+	ArticleNom     *string `json:"article_nom,omitempty"`
 	ClientID       string  `json:"client_id"`
 	ClientNom      string  `json:"client_nom"`
 	ClientNif      string  `json:"client_nif"`
@@ -751,6 +796,7 @@ type EmetreGraellaItemRequest struct {
 	CentreCostID   *string  `json:"centre_cost_id,omitempty"`
 	EntrenadorID   *string  `json:"entrenador_id,omitempty"`
 	ArticleID      *string  `json:"article_id,omitempty"`
+	AtletaQuotaID  *string  `json:"atleta_quota_id,omitempty"`
 }
 
 type EmetreGraellaRequest struct {
@@ -986,6 +1032,8 @@ type FinConciliacioAlies struct {
 	TipusDesti       string    `json:"tipus_desti"` // "client" | "proveidor" | "despesa"
 	ClientID         *string   `json:"client_id,omitempty"`
 	ClientNom        *string   `json:"client_nom,omitempty"`
+	ClientIDs        []string  `json:"client_ids,omitempty"`
+	ClientNoms       []string  `json:"client_noms,omitempty"`
 	ProveidorID      *string   `json:"proveidor_id,omitempty"`
 	ProveidorNom     *string   `json:"proveidor_nom,omitempty"`
 	BeneficiariNom   string    `json:"beneficiari_nom"`
@@ -1000,7 +1048,7 @@ type FinConciliacioAlies struct {
 }
 
 type FinCandidatConciliacio struct {
-	Tipus          string   `json:"tipus"`        // "factura_venda" | "factures_multiples" | "client_sense_factura" | "compra" | "despesa" | "plantilla_proveidor" | "plantilla_despesa"
+	Tipus          string   `json:"tipus"`        // "factura_venda" | "factures_multiples" | "client_sense_factura" | "compra" | "despesa" | "plantilla_proveidor" | "plantilla_despesa" | "abonament_venda" | "plantilla_abonament" | "abonament_compra"
 	DocumentID     string   `json:"document_id"`  // factura_id, compra_id, despesa_id o ""
 	DocumentIDs    []string `json:"document_ids,omitempty"`
 	NumeroDocument string   `json:"numero_document,omitempty"`
@@ -1065,13 +1113,18 @@ type ConciliarImputacioFactura struct {
 
 type ConciliarMovimentBancariRequest struct {
 	// Mode:
-	// Entrades (>0): "factures_venda" | "crear_venda"
-	// Sortides (<0): "compra" | "despesa" | "crear_compra" | "crear_despesa"
+	// Entrades (>0): "factures_venda" | "crear_venda" | "abonament_compra" | "crear_abonament_compra"
+	// Sortides (<0): "compra" | "despesa" | "crear_compra" | "crear_despesa" | "abonament_venda" | "crear_abonament"
 	Mode string `json:"mode" binding:"required"`
 
 	// 1. Vincular a factures de venda existents (1 o N)
 	FacturaIDs  []string                    `json:"factura_ids"`
 	Imputacions []ConciliarImputacioFactura `json:"imputacions"`
+
+	// 1b. Vincular o crear abonament (R1) de venda
+	AbonamentID       string `json:"abonament_id"`
+	FacturaOrigenID   string `json:"factura_origen_id"`
+	MotiuRectificacio string `json:"motiu_rectificacio"`
 
 	// 2. Crear venda al vol (+ opció crear nou atleta/usuari/client amb email obligatori)
 	ClientID               string   `json:"client_id"`

@@ -248,6 +248,8 @@ type FinancesStore interface {
 	ListFinSeries(ctx context.Context) ([]models.FinSerie, error)
 	CreateFinSerie(ctx context.Context, req models.UpsertFinSerieRequest) (*models.FinSerie, error)
 	UpdateFinSerie(ctx context.Context, id string, req models.UpsertFinSerieRequest) (*models.FinSerie, error)
+	RolloverFinSeriesForYear(ctx context.Context, targetYear int) (*models.FinSeriesRolloverResult, error)
+	ListAdminFinanceUserIDs(ctx context.Context) ([]string, error)
 
 	ListFinUnitatsNegoci(ctx context.Context) ([]models.FinUnitatNegoci, error)
 	CreateFinUnitatNegoci(ctx context.Context, req models.UpsertFinUnitatNegociRequest) (*models.FinUnitatNegoci, error)

@@ -66,3 +66,27 @@ func TestComputeVendaAndCompraAmountsDecimal(t *testing.T) {
 		t.Fatalf("unexpected compra amounts: base=%v iva=%v irpf=%v total=%v", cBase, cIva, cIrpf, cTotal)
 	}
 }
+
+func TestReverseCreditNoteAndNegativeCompraAmounts(t *testing.T) {
+	// Partial R1 credit note matching bank refund of 50.00€ (21% IVA, 0% IRPF)
+	bPos, ivPos, irPos, totPos := computeReverseTotalAmountsPositive(50.00, 21, 0)
+	if totPos != 50.00 || math.Abs((bPos+ivPos-irPos)-50.00) > 1e-6 {
+		t.Fatalf("unexpected partial credit note (0%% IRPF): base=%v iva=%v irpf=%v tot=%v", bPos, ivPos, irPos, totPos)
+	}
+
+	// Partial R1 credit note with IRPF (21% IVA, 15% IRPF)
+	bPos2, ivPos2, irPos2, totPos2 := computeReverseTotalAmountsPositive(106.00, 21, 15)
+	if totPos2 != 106.00 || math.Abs((bPos2+ivPos2-irPos2)-106.00) > 1e-6 {
+		t.Fatalf("unexpected partial credit note (15%% IRPF): base=%v iva=%v irpf=%v tot=%v", bPos2, ivPos2, irPos2, totPos2)
+	}
+
+	// Negative supplier credit note (compra)
+	negPvp := -100.00
+	ncBase, _, ncIva, _, ncIrpf, ncTotal := computeCompraAmounts(models.UpsertFinCompraRequest{
+		PreuAmbIva:     &negPvp,
+		IvaPercentatge: 21,
+	})
+	if ncBase != -82.64 || ncIva != -17.36 || ncIrpf != 0 || ncTotal != -100.00 {
+		t.Fatalf("unexpected negative compra amounts: base=%v iva=%v irpf=%v total=%v", ncBase, ncIva, ncIrpf, ncTotal)
+	}
+}

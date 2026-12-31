@@ -1,6 +1,10 @@
 package store
 
-import "testing"
+import (
+	"testing"
+
+	"trainee-backend/internal/models"
+)
 
 func TestBankReconciliationFuzzyMatching(t *testing.T) {
 	obsSEPA := normalizeBankText("Javier Ortu o P rez Zegama")
@@ -38,3 +42,45 @@ func TestBankReconciliationFuzzyMatching(t *testing.T) {
 		t.Fatalf("unexpected BBVA date: %s (err=%v)", dt, err)
 	}
 }
+
+func TestFindMatchingInvoiceSubset(t *testing.T) {
+	invs := []models.FinFacturaVenda{
+		{ID: "camp-1", ClientID: "c1", ClientNom: "Joan Garcia", ImportPendent: 250.00, DataEmissio: "2026-10-01"},
+		{ID: "forca-1", ClientID: "c1", ClientNom: "Joan Garcia", ImportPendent: 45.00, DataEmissio: "2026-11-01"},
+		{ID: "trail-1", ClientID: "c1", ClientNom: "Joan Garcia", ImportPendent: 75.00, DataEmissio: "2026-11-02"},
+	}
+
+	// Non-adjacent 2-of-3 match (forca + trail skipping camp)
+	sub := findMatchingInvoiceSubset(invs, 120.00, 16)
+	if len(sub) != 2 || sub[0].ID != "forca-1" || sub[1].ID != "trail-1" {
+		t.Fatalf("expected [forca-1, trail-1], got %+v", sub)
+	}
+
+	// Cross-athlete family match (husband + wife)
+	family := []models.FinFacturaVenda{
+		{ID: "h1", ClientID: "c1", ClientNom: "Joan Garcia", ImportPendent: 70.00, DataEmissio: "2026-11-01"},
+		{ID: "other", ClientID: "c3", ClientNom: "Altres", ImportPendent: 99.00, DataEmissio: "2026-11-01"},
+		{ID: "w1", ClientID: "c2", ClientNom: "Maria Lopez", ImportPendent: 65.50, DataEmissio: "2026-11-02"},
+	}
+	subFam := findMatchingInvoiceSubset(family, 135.50, 16)
+	if len(subFam) != 2 || subFam[0].ID != "h1" || subFam[1].ID != "w1" {
+		t.Fatalf("expected [h1, w1], got %+v", subFam)
+	}
+
+	// 3-invoice match within cent tolerance (±0.02€)
+	three := []models.FinFacturaVenda{
+		{ID: "a", ImportPendent: 33.33},
+		{ID: "b", ImportPendent: 33.33},
+		{ID: "c", ImportPendent: 33.33},
+	}
+	sub3 := findMatchingInvoiceSubset(three, 100.00, 16)
+	if len(sub3) != 3 {
+		t.Fatalf("expected 3 invoices matching 100.00 within ±0.03€, got %d", len(sub3))
+	}
+
+	// No match
+	if noMatch := findMatchingInvoiceSubset(invs, 999.00, 16); noMatch != nil {
+		t.Fatalf("expected nil for unreachable amount, got %+v", noMatch)
+	}
+}
+

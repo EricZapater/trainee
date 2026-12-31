@@ -155,6 +155,33 @@ func (h *FinancesHandler) UpdateSerie(c *gin.Context) {
 	c.JSON(http.StatusOK, sr)
 }
 
+func (h *FinancesHandler) RolloverSeriesAny(c *gin.Context) {
+	var req struct {
+		AnyFiscal int `json:"any_fiscal"`
+	}
+	_ = c.ShouldBindJSON(&req)
+	targetYear := req.AnyFiscal
+	if targetYear == 0 {
+		targetYear = time.Now().Year()
+	}
+	if targetYear < 2020 || targetYear > 2100 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "any fiscal invàlid (rang permès 2020-2100)"})
+		return
+	}
+
+	var push jobs.PushNotifier
+	if h.Notifier != nil && h.Notifier.Push != nil {
+		push = h.Notifier.Push
+	}
+
+	res, err := jobs.RunAnnualSeriesRollover(c.Request.Context(), h.Store, push, targetYear, false)
+	if err != nil {
+		respondInternalError(c, "error obrint el nou exercici fiscal", err)
+		return
+	}
+	c.JSON(http.StatusOK, res)
+}
+
 func (h *FinancesHandler) ListUnitatsNegoci(c *gin.Context) {
 	list, err := h.Store.ListFinUnitatsNegoci(c.Request.Context())
 	if err != nil {
@@ -1006,6 +1033,9 @@ func (h *FinancesHandler) UpdateAtletaEconomica(c *gin.Context) {
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
+	}
+	if callerID := c.GetString("user_id"); callerID != "" {
+		req.PausatPer = &callerID
 	}
 	res, err := h.Store.UpdateAtletaEconomica(c.Request.Context(), usuariID, req)
 	if err != nil {

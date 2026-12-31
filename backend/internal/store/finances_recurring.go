@@ -55,6 +55,7 @@ func (s *PostgresStore) GetAtletaEconomica(ctx context.Context, athleteOrUserID 
 		       COALESCE(fc.nom_fiscal, ''), COALESCE(fc.tipus_id_fiscal, 'NIF'), COALESCE(fc.nif_cif, ''),
 		       COALESCE(fc.adreca, ''), COALESCE(fc.poblacio, ''), COALESCE(fc.provincia, ''), COALESCE(fc.pais, 'ES'),
 		       COALESCE(fc.cp, ''), COALESCE(fc.telefon, ''),
+		       atl.entrenador_id::text, ent.nom,
 		       u.article_quota_id, a.nom, a.preu_base::float8, a.iva_percentatge::float8,
 		       CASE WHEN a.preu_final IS NOT NULL AND a.preu_final <> 0 THEN a.preu_final::float8
 		            ELSE ROUND((a.preu_base * (1 + a.iva_percentatge / 100.0))::numeric, 2)::float8 END,
@@ -64,6 +65,8 @@ func (s *PostgresStore) GetAtletaEconomica(ctx context.Context, athleteOrUserID 
 		       u.pausat_facturacio, u.pausat_facturacio_per, u.pausat_facturacio_data
 		FROM usuaris u
 		LEFT JOIN fin_clients fc ON fc.usuari_id = u.id
+		LEFT JOIN atletes atl ON atl.usuari_id = u.id
+		LEFT JOIN entrenadors ent ON ent.id = atl.entrenador_id
 		LEFT JOIN fin_articles a ON a.id = u.article_quota_id
 		LEFT JOIN fin_unitats_negoci un ON un.id = a.unitat_negoci_id
 		WHERE u.id = $1
@@ -72,6 +75,7 @@ func (s *PostgresStore) GetAtletaEconomica(ctx context.Context, athleteOrUserID 
 		&res.NomFiscal, &res.TipusIDFiscal, &res.NifCif,
 		&res.Adreca, &res.Poblacio, &res.Provincia, &res.Pais,
 		&res.Cp, &res.Telefon,
+		&res.EntrenadorPrincipalID, &res.EntrenadorPrincipalNom,
 		&res.ArticleQuotaID, &artNom, &preuBase, &ivaPct, &totalPvp, &periodicitat,
 		&unID, &unNom,
 		&res.FormaPagament, &res.Iban,
@@ -79,6 +83,47 @@ func (s *PostgresStore) GetAtletaEconomica(ctx context.Context, athleteOrUserID 
 	)
 	if err != nil {
 		return nil, err
+	}
+
+	res.Quotes = []models.AtletaQuotaItem{}
+	rowsQ, errQ := s.pool.Query(ctx, `
+		SELECT aq.id::text, aq.article_id::text, a.nom,
+		       a.preu_base::float8, a.iva_percentatge::float8,
+		       CASE WHEN a.preu_final IS NOT NULL AND a.preu_final <> 0 THEN a.preu_final::float8
+		            ELSE ROUND((a.preu_base * (1 + a.iva_percentatge / 100.0))::numeric, 2)::float8 END,
+		       a.periodicitat_mesos,
+		       a.unitat_negoci_id::text, un.nom,
+		       aq.entrenador_id::text, ent.nom,
+		       aq.pausat, aq.pausat_per::text, aq.pausat_data,
+		       aq.ordre
+		FROM atleta_quotes aq
+		JOIN fin_articles a ON a.id = aq.article_id
+		LEFT JOIN fin_unitats_negoci un ON un.id = a.unitat_negoci_id
+		LEFT JOIN entrenadors ent ON ent.id = aq.entrenador_id
+		WHERE aq.usuari_id = $1
+		ORDER BY aq.ordre ASC, aq.created_at ASC
+	`, usuariID)
+	if errQ == nil {
+		for rowsQ.Next() {
+			var qi models.AtletaQuotaItem
+			if err := rowsQ.Scan(
+				&qi.ID, &qi.ArticleID, &qi.ArticleNom,
+				&qi.PreuBase, &qi.IvaPercentatge, &qi.TotalPvp,
+				&qi.PeriodicitatMesos,
+				&qi.CentreCostID, &qi.CentreCostNom,
+				&qi.EntrenadorID, &qi.EntrenadorNom,
+				&qi.Pausat, &qi.PausatPer, &qi.PausatData,
+				&qi.Ordre,
+			); err == nil {
+				qi.TotalPvp = roundCurrency(qi.TotalPvp)
+				res.Quotes = append(res.Quotes, qi)
+			}
+		}
+		if err := rowsQ.Err(); err != nil {
+			rowsQ.Close()
+			return nil, err
+		}
+		rowsQ.Close()
 	}
 
 	res.UnitatNegociIDs = []string{}
@@ -116,13 +161,30 @@ func (s *PostgresStore) GetAtletaEconomica(ctx context.Context, athleteOrUserID 
 		res.DisponiblesUnitatsNegoci = activeUNEs
 	}
 
-	res.ArticleQuotaNom = artNom
-	res.ArticlePreuBase = preuBase
-	res.ArticleIvaPct = ivaPct
-	res.ArticleTotalPvp = totalPvp
-	res.PeriodicitatMesos = periodicitat
-	res.CentreCostID = unID
-	res.CentreCostNom = unNom
+	if len(res.Quotes) > 0 {
+		first := res.Quotes[0]
+		firstArtID := first.ArticleID
+		firstArtNom := first.ArticleNom
+		firstPreuBase := first.PreuBase
+		firstIva := first.IvaPercentatge
+		firstPvp := first.TotalPvp
+		res.ArticleQuotaID = &firstArtID
+		res.ArticleQuotaNom = &firstArtNom
+		res.ArticlePreuBase = &firstPreuBase
+		res.ArticleIvaPct = &firstIva
+		res.ArticleTotalPvp = &firstPvp
+		res.PeriodicitatMesos = first.PeriodicitatMesos
+		res.CentreCostID = first.CentreCostID
+		res.CentreCostNom = first.CentreCostNom
+	} else {
+		res.ArticleQuotaNom = artNom
+		res.ArticlePreuBase = preuBase
+		res.ArticleIvaPct = ivaPct
+		res.ArticleTotalPvp = totalPvp
+		res.PeriodicitatMesos = periodicitat
+		res.CentreCostID = unID
+		res.CentreCostNom = unNom
+	}
 	res.PausatFacturacioPer = coachID
 	res.PausatData = pausatData
 
@@ -140,28 +202,160 @@ func (s *PostgresStore) UpdateAtletaEconomica(ctx context.Context, athleteOrUser
 		forma = "sepa_domiciliacio"
 	}
 
-	var artID *uuid.UUID
-	if req.ArticleQuotaID != nil && *req.ArticleQuotaID != "" {
-		parsed, err := uuid.Parse(*req.ArticleQuotaID)
-		if err == nil {
-			artID = &parsed
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+
+	var legacyArtID *uuid.UUID
+	legacyPaused := req.PausatFacturacio
+
+	if req.Quotes != nil {
+		validQuotes := make([]models.UpsertAtletaQuotaInput, 0, len(*req.Quotes))
+		for _, q := range *req.Quotes {
+			if strings.TrimSpace(q.ArticleID) == "" {
+				continue
+			}
+			q.ArticleID = strings.TrimSpace(q.ArticleID)
+			validQuotes = append(validQuotes, q)
+		}
+
+		// Llegir quotes existents per detectar canvis d'estat de pausa
+		existing := map[string]bool{}
+		rowsEx, errEx := tx.Query(ctx, `SELECT id::text, pausat FROM atleta_quotes WHERE usuari_id = $1`, usuariID)
+		if errEx != nil {
+			return nil, errEx
+		}
+		for rowsEx.Next() {
+			var qid string
+			var qp bool
+			if err := rowsEx.Scan(&qid, &qp); err != nil {
+				rowsEx.Close()
+				return nil, err
+			}
+			existing[qid] = qp
+		}
+		if err := rowsEx.Err(); err != nil {
+			rowsEx.Close()
+			return nil, err
+		}
+		rowsEx.Close()
+
+		keepIDs := make([]string, 0, len(validQuotes))
+		for _, q := range validQuotes {
+			if q.ID != nil && *q.ID != "" {
+				if _, ok := existing[*q.ID]; ok {
+					keepIDs = append(keepIDs, *q.ID)
+				}
+			}
+		}
+
+		if len(keepIDs) == 0 {
+			if _, err := tx.Exec(ctx, `DELETE FROM atleta_quotes WHERE usuari_id = $1`, usuariID); err != nil {
+				return nil, err
+			}
+		} else {
+			if _, err := tx.Exec(ctx, `DELETE FROM atleta_quotes WHERE usuari_id = $1 AND NOT (id = ANY($2::uuid[]))`, usuariID, keepIDs); err != nil {
+				return nil, err
+			}
+		}
+
+		allPaused := len(validQuotes) > 0
+		for idx, q := range validQuotes {
+			if !q.Pausat {
+				allPaused = false
+			}
+			var qid string
+			if q.ID != nil {
+				qid = strings.TrimSpace(*q.ID)
+			}
+			if _, ok := existing[qid]; ok && qid != "" {
+				if _, err := tx.Exec(ctx, `
+					UPDATE atleta_quotes
+					SET article_id = $1,
+					    entrenador_id = $2,
+					    pausat = $3,
+					    pausat_per = CASE WHEN pausat <> $3 THEN $4::uuid ELSE pausat_per END,
+					    pausat_data = CASE WHEN pausat <> $3 THEN now() ELSE pausat_data END,
+					    ordre = $5,
+					    updated_at = now()
+					WHERE id = $6 AND usuari_id = $7
+				`, q.ArticleID, nullableUUID(q.EntrenadorID), q.Pausat, nullableUUID(req.PausatPer), idx, qid, usuariID); err != nil {
+					return nil, err
+				}
+			} else {
+				if _, err := tx.Exec(ctx, `
+					INSERT INTO atleta_quotes (usuari_id, article_id, entrenador_id, pausat, pausat_per, pausat_data, ordre)
+					VALUES ($1, $2, $3, $4, CASE WHEN $4 THEN $5::uuid ELSE NULL END, CASE WHEN $4 THEN now() ELSE NULL END, $6)
+				`, usuariID, q.ArticleID, nullableUUID(q.EntrenadorID), q.Pausat, nullableUUID(req.PausatPer), idx); err != nil {
+					return nil, err
+				}
+			}
+		}
+
+		if len(validQuotes) > 0 {
+			if parsed, errP := uuid.Parse(validQuotes[0].ArticleID); errP == nil {
+				legacyArtID = &parsed
+			}
+			legacyPaused = allPaused
+		} else {
+			legacyArtID = nil
+		}
+	} else {
+		if req.ArticleQuotaID != nil && *req.ArticleQuotaID != "" {
+			parsed, err := uuid.Parse(*req.ArticleQuotaID)
+			if err == nil {
+				legacyArtID = &parsed
+			}
+		}
+		// Mirall cap a atleta_quotes per compatibilitat amb clients antics
+		if legacyArtID != nil {
+			var firstID string
+			errF := tx.QueryRow(ctx, `
+				SELECT id::text FROM atleta_quotes WHERE usuari_id = $1 ORDER BY ordre ASC, created_at ASC LIMIT 1
+			`, usuariID).Scan(&firstID)
+			if errF == nil && firstID != "" {
+				if _, err := tx.Exec(ctx, `
+					UPDATE atleta_quotes
+					SET article_id = $1,
+					    pausat = $2,
+					    pausat_per = CASE WHEN pausat <> $2 THEN $3::uuid ELSE pausat_per END,
+					    pausat_data = CASE WHEN pausat <> $2 THEN now() ELSE pausat_data END,
+					    updated_at = now()
+					WHERE id = $4
+				`, *legacyArtID, legacyPaused, nullableUUID(req.PausatPer), firstID); err != nil {
+					return nil, err
+				}
+			} else {
+				if _, err := tx.Exec(ctx, `
+					INSERT INTO atleta_quotes (usuari_id, article_id, entrenador_id, pausat, pausat_per, pausat_data, ordre)
+					VALUES ($1, $2, NULL, $3, CASE WHEN $3 THEN $4::uuid ELSE NULL END, CASE WHEN $3 THEN now() ELSE NULL END, 0)
+				`, usuariID, *legacyArtID, legacyPaused, nullableUUID(req.PausatPer)); err != nil {
+					return nil, err
+				}
+			}
+		} else {
+			if _, err := tx.Exec(ctx, `DELETE FROM atleta_quotes WHERE usuari_id = $1`, usuariID); err != nil {
+				return nil, err
+			}
 		}
 	}
 
-	_, err = s.pool.Exec(ctx, `
+	_, err = tx.Exec(ctx, `
 		UPDATE usuaris
 		SET article_quota_id = $1,
 		    forma_pagament = $2,
 		    iban = $3,
 		    pausat_facturacio = $4
 		WHERE id = $5
-	`, artID, forma, strings.TrimSpace(req.Iban), req.PausatFacturacio, usuariID)
+	`, legacyArtID, forma, strings.TrimSpace(req.Iban), legacyPaused, usuariID)
 	if err != nil {
 		return nil, err
 	}
 
 	// Assegurar primer que existeix a fin_clients
-	_, _ = s.pool.Exec(ctx, `
+	_, _ = tx.Exec(ctx, `
 		INSERT INTO fin_clients (usuari_id, nom_fiscal, email, actiu)
 		SELECT id, TRIM(nom || ' ' || COALESCE(cognoms, '')), email, TRUE
 		FROM usuaris
@@ -222,22 +416,26 @@ func (s *PostgresStore) UpdateAtletaEconomica(ctx context.Context, athleteOrUser
 
 	if len(setClauses) > 1 {
 		query := fmt.Sprintf("UPDATE fin_clients SET %s WHERE usuari_id = $1", strings.Join(setClauses, ", "))
-		_, _ = s.pool.Exec(ctx, query, args...)
+		_, _ = tx.Exec(ctx, query, args...)
 	}
 
 	if req.UnitatNegociIDs != nil {
-		_, _ = s.pool.Exec(ctx, `DELETE FROM atleta_unitats_negoci WHERE usuari_id = $1`, usuariID)
+		_, _ = tx.Exec(ctx, `DELETE FROM atleta_unitats_negoci WHERE usuari_id = $1`, usuariID)
 		for _, rawUID := range req.UnitatNegociIDs {
 			uid := strings.TrimSpace(rawUID)
 			if uid == "" {
 				continue
 			}
-			_, _ = s.pool.Exec(ctx, `
+			_, _ = tx.Exec(ctx, `
 				INSERT INTO atleta_unitats_negoci (usuari_id, unitat_negoci_id)
 				VALUES ($1, $2)
 				ON CONFLICT DO NOTHING
 			`, usuariID, uid)
 		}
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
 	}
 
 	return s.GetAtletaEconomica(ctx, usuariID)
@@ -254,14 +452,32 @@ func (s *PostgresStore) UpdateAtletaPausaFacturacio(ctx context.Context, athlete
 		coachUUID = &coachID
 	}
 
-	_, err = s.pool.Exec(ctx, `
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	if _, err := tx.Exec(ctx, `
 		UPDATE usuaris
 		SET pausat_facturacio = $1,
 		    pausat_facturacio_per = $2,
 		    pausat_facturacio_data = now()
 		WHERE id = $3
-	`, pausat, nullableUUID(coachUUID), usuariID)
-	return err
+	`, pausat, nullableUUID(coachUUID), usuariID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `
+		UPDATE atleta_quotes
+		SET pausat = $1,
+		    pausat_per = $2,
+		    pausat_data = now(),
+		    updated_at = now()
+		WHERE usuari_id = $3
+	`, pausat, nullableUUID(coachUUID), usuariID); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 // ============================================================
@@ -288,29 +504,31 @@ func (s *PostgresStore) GetGraellaMes(ctx context.Context, mes string) (*models.
 	items := []models.GraellaMesItem{}
 	var totalPvp, totalBase, totalIva float64
 
-	// 1. Quotes d'Atletes Actius amb article recurrent
+	// 1. Quotes d'Atletes Actius (1-a-N des de atleta_quotes)
 	rowsA, errA := s.pool.Query(ctx, `
-		SELECT u.id, fc.id, fc.nom_fiscal, COALESCE(fc.nif_cif, ''),
-		       a.id, a.nom, a.unitat_negoci_id, un.nom,
+		SELECT aq.id::text, u.id::text, fc.id::text, fc.nom_fiscal, COALESCE(fc.nif_cif, ''),
+		       a.id::text, a.nom, a.unitat_negoci_id::text, un.nom,
 		       CASE WHEN a.preu_final <> 0 THEN a.preu_final::float8 ELSE ROUND((a.preu_base * (1.0 + a.iva_percentatge / 100.0))::numeric, 2)::float8 END,
 		       a.iva_percentatge::float8,
 		       u.forma_pagament, COALESCE(u.iban, ''),
-		       u.pausat_facturacio,
-		       atl.entrenador_id, ent.nom,
-		       ja_emesa.id, ja_emesa.numero_complet
-		FROM usuaris u
+		       aq.pausat,
+		       COALESCE(aq.entrenador_id, atl.entrenador_id)::text, ent.nom,
+		       ja_emesa.id::text, ja_emesa.numero_complet
+		FROM atleta_quotes aq
+		JOIN usuaris u ON u.id = aq.usuari_id
 		JOIN fin_clients fc ON fc.usuari_id = u.id
-		JOIN fin_articles a ON a.id = u.article_quota_id
+		JOIN fin_articles a ON a.id = aq.article_id
 		LEFT JOIN fin_unitats_negoci un ON un.id = a.unitat_negoci_id
 		LEFT JOIN atletes atl ON atl.usuari_id = u.id
-		LEFT JOIN entrenadors ent ON ent.id = atl.entrenador_id
+		LEFT JOIN entrenadors ent ON ent.id = COALESCE(aq.entrenador_id, atl.entrenador_id)
 		LEFT JOIN LATERAL (
 			SELECT fv.id, fv.numero_complet
 			FROM fin_factures_venda fv
 			WHERE fv.client_id = fc.id
 			  AND fv.estat_document = 'emesa'
+			  AND fv.tipus_factura = 'F1'
 			  AND fv.training_camp_id IS NULL
-			  AND (fv.article_id IS NULL OR fv.article_id = u.article_quota_id)
+			  AND (fv.atleta_quota_id = aq.id OR (fv.atleta_quota_id IS NULL AND fv.article_id = aq.article_id))
 			  AND (
 				  (fv.periode_inici >= $1::date AND fv.periode_inici < $2::date)
 				  OR (fv.data_emissio >= $1::date AND fv.data_emissio < $2::date)
@@ -319,17 +537,17 @@ func (s *PostgresStore) GetGraellaMes(ctx context.Context, mes string) (*models.
 			LIMIT 1
 		) ja_emesa ON TRUE
 		WHERE u.rol = 'atleta' AND u.actiu = TRUE
-		ORDER BY u.nom ASC, u.cognoms ASC
+		ORDER BY u.nom ASC, u.cognoms ASC, aq.ordre ASC, a.nom ASC
 	`, monthStart, monthEnd)
 	if errA == nil {
 		defer rowsA.Close()
 		for rowsA.Next() {
-			var uID, cID, cNom, cNif, aID, aNom, forma, iban string
+			var aqID, uID, cID, cNom, cNif, aID, aNom, forma, iban string
 			var unID, unNom, coachID, coachNom, jaID, jaNum *string
 			var pvp, ivaPct float64
 			var pausat bool
 
-			if err := rowsA.Scan(&uID, &cID, &cNom, &cNif, &aID, &aNom, &unID, &unNom, &pvp, &ivaPct, &forma, &iban, &pausat, &coachID, &coachNom, &jaID, &jaNum); err == nil {
+			if err := rowsA.Scan(&aqID, &uID, &cID, &cNom, &cNif, &aID, &aNom, &unID, &unNom, &pvp, &ivaPct, &forma, &iban, &pausat, &coachID, &coachNom, &jaID, &jaNum); err == nil {
 				pvp = roundCurrency(pvp)
 				base := roundCurrency(pvp / (1.0 + ivaPct/100.0))
 				ivaImp := roundCurrency(pvp - base)
@@ -337,9 +555,11 @@ func (s *PostgresStore) GetGraellaMes(ctx context.Context, mes string) (*models.
 				jaEmesa := jaID != nil && *jaID != ""
 
 				item := models.GraellaMesItem{
-					ID:             uID,
+					ID:             aqID,
 					TipusOrigen:    "quota_recurrent",
 					UsuariID:       &uID,
+					AtletaQuotaID:  &aqID,
+					ArticleNom:     &aNom,
 					ClientID:       cID,
 					ClientNom:      cNom,
 					ClientNif:      cNif,
@@ -510,21 +730,25 @@ func (s *PostgresStore) emetreGraellaLocked(ctx context.Context, req models.Emet
 		}
 
 		// Quota recurrent
-		// Comprovar si ja s'havia emès la factura per a aquest client aquest mes
+		// Comprovar si ja s'havia emès la factura (F1) per a aquesta quota aquest mes
 		var alreadyEmitted bool
 		_ = s.pool.QueryRow(ctx, `
 			SELECT EXISTS(
 				SELECT 1 FROM fin_factures_venda
 				WHERE client_id = $1
 				  AND estat_document = 'emesa'
+				  AND tipus_factura = 'F1'
 				  AND training_camp_id IS NULL
-				  AND ($4::uuid IS NULL OR article_id IS NULL OR article_id = $4::uuid)
+				  AND (
+					  ($4::uuid IS NOT NULL AND (atleta_quota_id = $4::uuid OR (atleta_quota_id IS NULL AND ($5::uuid IS NULL OR article_id = $5::uuid))))
+					  OR ($4::uuid IS NULL AND ($5::uuid IS NULL OR article_id IS NULL OR article_id = $5::uuid))
+				  )
 				  AND (
 					  (periode_inici >= $2::date AND periode_inici < $3::date)
 					  OR (data_emissio >= $2::date AND data_emissio < $3::date)
 				  )
 			)
-		`, it.ClientID, monthStart, monthEnd, nullableUUID(it.ArticleID)).Scan(&alreadyEmitted)
+		`, it.ClientID, monthStart, monthEnd, nullableUUID(it.AtletaQuotaID), nullableUUID(it.ArticleID)).Scan(&alreadyEmitted)
 		if alreadyEmitted {
 			continue
 		}
@@ -543,6 +767,7 @@ func (s *PostgresStore) emetreGraellaLocked(ctx context.Context, req models.Emet
 			UnitatNegociID:  unitatID,
 			EntrenadorID:    it.EntrenadorID,
 			ArticleID:       it.ArticleID,
+			AtletaQuotaID:   it.AtletaQuotaID,
 			Concepte:        it.Concepte,
 			BaseImposable:   it.BaseImposable,
 			TotalPvp:        it.TotalPvp,
@@ -712,13 +937,14 @@ func (s *PostgresStore) GetDynamicCashflowForecast(ctx context.Context, pastMont
 
 	saldoActual := roundCurrency(saldoInicialTall + cobramentsConciliats - pagamentsConciliats)
 
-	// Calculem la suma mensual aproximada de quotes
+	// Calculem la suma mensual aproximada de quotes (1-a-N)
 	var totalQuotesRecurrents float64
 	_ = s.pool.QueryRow(ctx, `
 		SELECT COALESCE(SUM(CASE WHEN a.preu_final <> 0 THEN a.preu_final ELSE a.preu_base * (1 + a.iva_percentatge / 100.0) END), 0)::float8
-		FROM usuaris u
-		JOIN fin_articles a ON a.id = u.article_quota_id
-		WHERE u.rol = 'atleta' AND u.actiu = TRUE AND u.pausat_facturacio = FALSE
+		FROM atleta_quotes aq
+		JOIN usuaris u ON u.id = aq.usuari_id
+		JOIN fin_articles a ON a.id = aq.article_id
+		WHERE u.rol = 'atleta' AND u.actiu = TRUE AND aq.pausat = FALSE
 	`).Scan(&totalQuotesRecurrents)
 
 	var totalDespesesRecurrents float64

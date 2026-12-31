@@ -5,7 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"sort"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -295,6 +298,163 @@ func (s *PostgresStore) resolveTrainingCampID(ctx context.Context, explicitCampI
 	return nil
 }
 
+func parseFiscalYearFromDate(dataEmissio string) int {
+	s := strings.TrimSpace(dataEmissio)
+	if len(s) >= 4 {
+		if y, err := strconv.Atoi(s[:4]); err == nil && y >= 2000 && y <= 2100 {
+			return y
+		}
+	}
+	return time.Now().Year()
+}
+
+func walkSerieLineageForYear(ctx context.Context, q dbtx, startID string, targetYear int) (string, bool, error) {
+	curID := startID
+	for steps := 0; steps < 10 && curID != ""; steps++ {
+		var curYear int
+		var origenID *string
+		if err := q.QueryRow(ctx, `
+			SELECT any_fiscal, serie_origen_id::text FROM fin_series WHERE id = $1
+		`, curID).Scan(&curYear, &origenID); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return "", false, nil
+			}
+			return "", false, err
+		}
+		if curYear == targetYear {
+			return curID, true, nil
+		}
+		if targetYear < curYear {
+			if origenID == nil || *origenID == "" {
+				return "", false, nil
+			}
+			curID = *origenID
+			continue
+		}
+		// targetYear > curYear: walk forward along children
+		var childID string
+		errC := q.QueryRow(ctx, `
+			SELECT id::text FROM fin_series WHERE serie_origen_id = $1 ORDER BY any_fiscal ASC LIMIT 1
+		`, curID).Scan(&childID)
+		if errC != nil {
+			if errors.Is(errC, pgx.ErrNoRows) {
+				return "", false, nil
+			}
+			return "", false, errC
+		}
+		curID = childID
+	}
+	return "", false, nil
+}
+
+func resolveSerieForYearTx(
+	ctx context.Context,
+	q dbtx,
+	explicitSerieID *string,
+	draftSerieID *string,
+	unitatNegociID string,
+	expectedTipus string,
+	dataEmissio string,
+) (string, error) {
+	targetYear := parseFiscalYearFromDate(dataEmissio)
+
+	if exp := nullableUUID(explicitSerieID); exp != nil {
+		var sTipus string
+		var sYear int
+		if err := q.QueryRow(ctx, `SELECT tipus, any_fiscal FROM fin_series WHERE id = $1`, *exp).Scan(&sTipus, &sYear); err != nil {
+			return "", fmt.Errorf("sèrie no trobada: %w", err)
+		}
+		if sTipus != expectedTipus {
+			return "", fmt.Errorf("el tipus de sèrie (%s) no correspon al tipus de factura (%s)", sTipus, expectedTipus)
+		}
+		if sYear == targetYear {
+			return *exp, nil
+		}
+		if mapped, ok, err := walkSerieLineageForYear(ctx, q, *exp, targetYear); err != nil {
+			return "", err
+		} else if ok {
+			return mapped, nil
+		}
+		return "", fmt.Errorf("la sèrie seleccionada pertany a l'any fiscal %d però la data d'emissió és de %d", sYear, targetYear)
+	}
+
+	if dft := nullableUUID(draftSerieID); dft != nil {
+		var sTipus string
+		var sYear int
+		if err := q.QueryRow(ctx, `SELECT tipus, any_fiscal FROM fin_series WHERE id = $1`, *dft).Scan(&sTipus, &sYear); err == nil && sTipus == expectedTipus {
+			if sYear == targetYear {
+				return *dft, nil
+			}
+			if mapped, ok, err := walkSerieLineageForYear(ctx, q, *dft, targetYear); err != nil {
+				return "", err
+			} else if ok {
+				return mapped, nil
+			}
+		}
+	}
+
+	if expectedTipus == "ordinaria" && unitatNegociID != "" {
+		var defSerie *string
+		if err := q.QueryRow(ctx, `SELECT serie_defecte_id::text FROM fin_unitats_negoci WHERE id = $1`, unitatNegociID).Scan(&defSerie); err == nil && defSerie != nil && *defSerie != "" {
+			if mapped, ok, err := walkSerieLineageForYear(ctx, q, *defSerie, targetYear); err != nil {
+				return "", err
+			} else if ok {
+				return mapped, nil
+			}
+		}
+	}
+
+	var foundID string
+	errY := q.QueryRow(ctx, `
+		SELECT id::text FROM fin_series
+		WHERE tipus = $1 AND any_fiscal = $2 AND activa = TRUE
+		ORDER BY created_at ASC LIMIT 1
+	`, expectedTipus, targetYear).Scan(&foundID)
+	if errY == nil && foundID != "" {
+		return foundID, nil
+	}
+	if errY != nil && !errors.Is(errY, pgx.ErrNoRows) {
+		return "", errY
+	}
+
+	errF := q.QueryRow(ctx, `
+		SELECT id::text FROM fin_series
+		WHERE tipus = $1 AND activa = TRUE
+		ORDER BY any_fiscal DESC, created_at ASC LIMIT 1
+	`, expectedTipus).Scan(&foundID)
+	if errF != nil {
+		return "", fmt.Errorf("no s'ha trobat cap sèrie activa de tipus %s", expectedTipus)
+	}
+	return foundID, nil
+}
+
+func computeReverseTotalAmountsPositive(totalPos, ivaPctIn, irpfPctIn float64) (basePos, ivaPos, irpfPos, totPos float64) {
+	totPos = roundCurrency(totalPos)
+	ivaPct := roundCurrency(ivaPctIn)
+	irpfPct := roundCurrency(irpfPctIn)
+	if irpfPct == 0 {
+		b, _, iv, _, ir, tot := computeTaxAmountsDecimal(totPos, true, ivaPct, 0)
+		return b, iv, ir, tot
+	}
+	factor := 1.0 + ivaPct/100.0 - irpfPct/100.0
+	if factor <= 0 {
+		factor = 1.0
+	}
+	basePos = roundCurrency(totPos / factor)
+	ivaPos = roundCurrency(basePos * ivaPct / 100.0)
+	irpfPos = roundCurrency(basePos * irpfPct / 100.0)
+	diff := roundCurrency(totPos - (basePos + ivaPos - irpfPos))
+	if math.Abs(diff) >= 0.01 && math.Abs(diff) <= 0.05 {
+		basePos = roundCurrency(basePos + diff)
+		ivaPos = roundCurrency(basePos * ivaPct / 100.0)
+		irpfPos = roundCurrency(basePos * irpfPct / 100.0)
+		if math.Abs(totPos-(basePos+ivaPos-irpfPos)) > 0.005 {
+			ivaPos = roundCurrency(totPos - basePos + irpfPos)
+		}
+	}
+	return basePos, ivaPos, irpfPos, totPos
+}
+
 func (s *PostgresStore) CreateFinFacturaVenda(ctx context.Context, req models.UpsertFinFacturaVendaRequest) (*models.FinFacturaVenda, error) {
 	artID := nullableUUID(req.ArticleID)
 	if artID == nil {
@@ -303,11 +463,11 @@ func (s *PostgresStore) CreateFinFacturaVenda(ctx context.Context, req models.Up
 	base, ivaPct, ivaImp, irpfPct, irpfImp, total, pendent := computeVendaAmounts(req)
 	campID := s.resolveTrainingCampID(ctx, nullableUUID(req.TrainingCampID), artID)
 
-	serieID := nullableUUID(req.SerieID)
-	if serieID == nil {
-		var defSerie *string
-		_ = s.pool.QueryRow(ctx, `SELECT serie_defecte_id FROM fin_unitats_negoci WHERE id = $1`, req.UnitatNegociID).Scan(&defSerie)
-		serieID = defSerie
+	var serieID *string
+	if sid, errS := resolveSerieForYearTx(ctx, s.pool, req.SerieID, nil, req.UnitatNegociID, "ordinaria", req.DataEmissio); errS == nil && sid != "" {
+		serieID = &sid
+	} else if req.SerieID != nil && *req.SerieID != "" {
+		return nil, errS
 	}
 
 	coachID := nullableUUID(req.EntrenadorID)
@@ -329,15 +489,15 @@ func (s *PostgresStore) CreateFinFacturaVenda(ctx context.Context, req models.Up
 	err := s.pool.QueryRow(ctx, `
 		INSERT INTO fin_factures_venda (
 			serie_id, tipus_factura, estat_document, client_id,
-			unitat_negoci_id, entrenador_id, article_id, concepte, descripcio_detall,
+			unitat_negoci_id, entrenador_id, article_id, atleta_quota_id, concepte, descripcio_detall,
 			base_imposable, iva_percentatge, causa_exempcio, iva_import,
 			irpf_percentatge, irpf_import, total_factura, import_cobrat, import_pendent,
 			data_emissio, data_venciment, periode_inici, periode_fi,
 			estat_cobrament, notes_tresoreria, training_camp_id
-		) VALUES ($1,'F1','esborrany',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,0,$15,$16::date,$17::date,$18::date,$19::date,'pendent',$20,$21)
+		) VALUES ($1,'F1','esborrany',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,0,$16,$17::date,$18::date,$19::date,$20::date,'pendent',$21,$22)
 		RETURNING id
 	`,
-		serieID, req.ClientID, req.UnitatNegociID, coachID, artID,
+		serieID, req.ClientID, req.UnitatNegociID, coachID, artID, nullableUUID(req.AtletaQuotaID),
 		req.Concepte, req.DescripcioDetall, base, ivaPct, req.CausaExempcio, ivaImp,
 		irpfPct, irpfImp, total, pendent, req.DataEmissio, req.DataVenciment, req.PeriodeInici, req.PeriodeFi, req.NotesTresoreria, campID,
 	).Scan(&id)
@@ -472,25 +632,16 @@ func (s *PostgresStore) EmetreFinFacturaVenda(ctx context.Context, id string, re
 		dataVenciment = req.DataVenciment
 	}
 
-	serieID := nullableUUID(req.SerieID)
-	if serieID == nil {
-		serieID = currSerieID
-	}
 	expectedSerieType := "ordinaria"
 	if tipusFactura == "R1" {
 		expectedSerieType = "rectificativa"
 	}
 
-	if serieID == nil {
-		var foundSerie string
-		errS := tx.QueryRow(ctx, `
-			SELECT id FROM fin_series WHERE tipus = $1 AND activa = TRUE ORDER BY any_fiscal DESC, created_at ASC LIMIT 1
-		`, expectedSerieType).Scan(&foundSerie)
-		if errS != nil {
-			return nil, fmt.Errorf("no s'ha trobat cap sèrie activa de tipus %s", expectedSerieType)
-		}
-		serieID = &foundSerie
+	resolvedSerieID, errRes := resolveSerieForYearTx(ctx, tx, req.SerieID, currSerieID, unitatID, expectedSerieType, dataEmissio)
+	if errRes != nil {
+		return nil, errRes
 	}
+	serieID := &resolvedSerieID
 
 	var prefix, serieTipus string
 	var ultimNum int
@@ -667,12 +818,28 @@ func (s *PostgresStore) CrearAbonamentFacturaVenda(ctx context.Context, origenID
 	if baseAbs < 0 {
 		baseAbs = -baseAbs
 	}
-	if req.BaseAbonarPositiva != nil && *req.BaseAbonarPositiva > 0 && *req.BaseAbonarPositiva < baseAbs {
+	totalPartialUsed := false
+	var negBase, negIva, negIrpf, negTotal float64
+
+	if req.TotalAbonarPositiu != nil && *req.TotalAbonarPositiu > 0 {
+		totPos := roundCurrency(*req.TotalAbonarPositiu)
+		if totPos > orig.TotalFactura+0.02 {
+			return nil, fmt.Errorf("l'import a abonar (%.2f €) supera el total de la factura original (%.2f €)", totPos, orig.TotalFactura)
+		}
+		if math.Abs(totPos-orig.TotalFactura) > 0.02 {
+			bPos, ivPos, irPos, tPos := computeReverseTotalAmountsPositive(totPos, orig.IvaPercentatge, orig.IrpfPercentatge)
+			negBase = -bPos
+			negIva = -ivPos
+			negIrpf = -irPos
+			negTotal = -tPos
+			esTotal = false
+			totalPartialUsed = true
+		}
+	} else if req.BaseAbonarPositiva != nil && *req.BaseAbonarPositiva > 0 && *req.BaseAbonarPositiva < baseAbs {
 		baseAbs = roundCurrency(*req.BaseAbonarPositiva)
 		esTotal = false
 	}
 
-	var negBase, negIva, negIrpf, negTotal float64
 	if esTotal {
 		var alreadyCredited bool
 		if errDup := s.pool.QueryRow(ctx, `
@@ -693,7 +860,7 @@ func (s *PostgresStore) CrearAbonamentFacturaVenda(ctx context.Context, origenID
 		negIva = -orig.IvaImport
 		negIrpf = -orig.IrpfImport
 		negTotal = -orig.TotalFactura
-	} else {
+	} else if !totalPartialUsed {
 		negBase = -baseAbs
 		negIva = roundCurrency(negBase * orig.IvaPercentatge / 100.0)
 		negIrpf = roundCurrency(negBase * orig.IrpfPercentatge / 100.0)
@@ -705,12 +872,11 @@ func (s *PostgresStore) CrearAbonamentFacturaVenda(ctx context.Context, origenID
 		dataEmissio = time.Now().Format("2006-01-02")
 	}
 
-	serieRectID := nullableUUID(req.SerieRectificativaID)
-	if serieRectID == nil {
-		var sr string
-		if errS := s.pool.QueryRow(ctx, `SELECT id FROM fin_series WHERE tipus = 'rectificativa' AND activa = TRUE ORDER BY any_fiscal DESC LIMIT 1`).Scan(&sr); errS == nil {
-			serieRectID = &sr
-		}
+	var serieRectID *string
+	if sid, errS := resolveSerieForYearTx(ctx, s.pool, req.SerieRectificativaID, nil, orig.UnitatNegociID, "rectificativa", dataEmissio); errS == nil && sid != "" {
+		serieRectID = &sid
+	} else if req.SerieRectificativaID != nil && *req.SerieRectificativaID != "" {
+		return nil, errS
 	}
 
 	origNum := origenID

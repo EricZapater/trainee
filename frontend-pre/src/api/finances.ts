@@ -44,6 +44,16 @@ export interface FinSerie {
   prefix: string
   ultim_numero: number
   activa: boolean
+  serie_origen_id?: string | null
+}
+
+export interface FinSeriesRolloverResult {
+  target_year: number
+  source_year: number
+  series_creades: FinSerie[]
+  series_existents: number
+  unitats_actualitzades: number
+  series_anteriors_obertes: number
 }
 
 export interface FinUnitatNegoci {
@@ -397,6 +407,8 @@ export const deleteFinImpost = (id: string) => api.delete(`/finances/impostos/${
 export const listFinSeries = () => api.get<FinSerie[]>('/finances/series').then(r => r.data)
 export const createFinSerie = (data: Partial<FinSerie>) => api.post<FinSerie>('/finances/series', data).then(r => r.data)
 export const updateFinSerie = (id: string, data: Partial<FinSerie>) => api.put<FinSerie>(`/finances/series/${id}`, data).then(r => r.data)
+export const rolloverFinSeriesAny = (any_fiscal?: number) =>
+  api.post<FinSeriesRolloverResult>('/finances/series/obrir-exercici', any_fiscal ? { any_fiscal } : {}).then(r => r.data)
 
 export const listFinUnitatsNegoci = () => api.get<FinUnitatNegoci[]>('/finances/unitats-negoci').then(r => r.data)
 export const createFinUnitatNegoci = (data: Partial<FinUnitatNegoci>) => api.post<FinUnitatNegoci>('/finances/unitats-negoci', data).then(r => r.data)
@@ -493,6 +505,31 @@ export const uploadFinanceDocument = async (file: File) => {
 // MÒDUL RENOVAT: QUOTES, GRAELLA I CASHFLOW
 // ==========================================
 
+export interface AtletaQuotaItem {
+  id?: string
+  article_id: string
+  article_nom?: string
+  preu_base?: number
+  iva_percentatge?: number
+  total_pvp?: number
+  periodicitat_mesos?: number
+  centre_cost_id?: string | null
+  centre_cost_nom?: string | null
+  entrenador_id?: string | null
+  entrenador_nom?: string | null
+  pausat: boolean
+  pausat_per?: string | null
+  pausat_data?: string | null
+  ordre?: number
+}
+
+export interface UpsertAtletaQuotaInput {
+  id?: string | null
+  article_id: string
+  entrenador_id?: string | null
+  pausat: boolean
+}
+
 export interface AtletaEconomicaResponse {
   usuari_id: string
   nom: string
@@ -510,6 +547,9 @@ export interface AtletaEconomicaResponse {
   unitat_negoci_ids?: string[]
   unitat_negoci_noms?: string[]
   disponibles_unitats_negoci?: FinUnitatNegoci[]
+  entrenador_principal_id?: string | null
+  entrenador_principal_nom?: string | null
+  quotes: AtletaQuotaItem[]
   article_quota_id?: string | null
   article_quota_nom?: string
   article_preu_base?: number
@@ -527,6 +567,7 @@ export interface AtletaEconomicaResponse {
 
 export interface AtletaEconomicaRequest {
   article_quota_id?: string | null
+  quotes?: UpsertAtletaQuotaInput[]
   forma_pagament: string
   iban: string
   pausat_facturacio: boolean
@@ -546,6 +587,8 @@ export interface GraellaMesItem {
   id: string
   tipus_origen: 'quota_recurrent' | 'venciment_pactat'
   usuari_id?: string
+  atleta_quota_id?: string | null
+  article_nom?: string | null
   client_id: string
   client_nom: string
   client_nif: string
@@ -595,6 +638,7 @@ export interface EmetreGraellaRequest {
     centre_cost_id?: string | null
     entrenador_id?: string | null
     article_id?: string | null
+    atleta_quota_id?: string | null
   }[]
 }
 
@@ -857,6 +901,8 @@ export interface FinConciliacioAlies {
   tipus_desti: 'client' | 'proveidor' | 'despesa'
   client_id?: string | null
   client_nom?: string | null
+  client_ids?: string[]
+  client_noms?: string[]
   proveidor_id?: string | null
   proveidor_nom?: string | null
   beneficiari_nom: string
@@ -879,6 +925,9 @@ export interface FinCandidatConciliacio {
     | 'despesa'
     | 'plantilla_proveidor'
     | 'plantilla_despesa'
+    | 'abonament_venda'
+    | 'plantilla_abonament'
+    | 'abonament_compra'
   document_id: string
   document_ids?: string[]
   numero_document?: string
@@ -937,9 +986,22 @@ export interface FinImportCSVResponse {
 }
 
 export interface ConciliarMovimentBancariPayload {
-  mode: 'factures_venda' | 'crear_venda' | 'compra' | 'crear_compra' | 'despesa' | 'crear_despesa'
+  mode:
+    | 'factures_venda'
+    | 'crear_venda'
+    | 'compra'
+    | 'crear_compra'
+    | 'despesa'
+    | 'crear_despesa'
+    | 'abonament_venda'
+    | 'crear_abonament'
+    | 'abonament_compra'
+    | 'crear_abonament_compra'
   factura_ids?: string[]
   imputacions?: Array<{ factura_id: string; import: number }>
+  abonament_id?: string
+  factura_origen_id?: string
+  motiu_rectificacio?: string
   client_id?: string
   crear_nou_atleta?: boolean
   nou_atleta_nom?: string

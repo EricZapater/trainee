@@ -516,11 +516,22 @@ func (s *PostgresStore) ListFinMovimentsBancaris(ctx context.Context, estatFilte
 		rowsC.Close()
 	}
 
-	// Factures de venda emeses amb saldo pendent (> 0.009)
+	// Factures de venda emeses: separar F1 pendents, R1 pendents (abonaments) i F1 emeses (per crear abonament al vol)
 	allFactures, _ := s.ListFinFacturesVenda(ctx, "emesa", "", "", "")
 	pendingFactures := []models.FinFacturaVenda{}
+	pendingAbonaments := []models.FinFacturaVenda{}
 	facturesByClient := map[string][]models.FinFacturaVenda{}
+	emittedF1ByClient := map[string][]models.FinFacturaVenda{}
 	for _, fv := range allFactures {
+		if fv.TipusFactura == "R1" {
+			if fv.EstatCobrament == "pendent" && fv.TotalFactura < -0.009 {
+				pendingAbonaments = append(pendingAbonaments, fv)
+			}
+			continue
+		}
+		if fv.TotalFactura > 0.009 {
+			emittedF1ByClient[fv.ClientID] = append(emittedF1ByClient[fv.ClientID], fv)
+		}
 		if (fv.EstatCobrament == "pendent" || fv.EstatCobrament == "parcial" || fv.EstatCobrament == "impagada") && fv.ImportPendent > 0.009 {
 			pendingFactures = append(pendingFactures, fv)
 			facturesByClient[fv.ClientID] = append(facturesByClient[fv.ClientID], fv)
@@ -538,7 +549,16 @@ func (s *PostgresStore) ListFinMovimentsBancaris(ctx context.Context, estatFilte
 	for _, p := range proveidors {
 		provByID[p.ID] = p
 	}
-	pendingCompres, _ := s.ListFinCompres(ctx, "pendent", "", "")
+	allPendingCompres, _ := s.ListFinCompres(ctx, "pendent", "", "")
+	pendingCompres := []models.FinCompra{}
+	pendingNegativeCompres := []models.FinCompra{}
+	for _, cp := range allPendingCompres {
+		if cp.TotalPagar < -0.009 {
+			pendingNegativeCompres = append(pendingNegativeCompres, cp)
+		} else {
+			pendingCompres = append(pendingCompres, cp)
+		}
+	}
 	pendingDespeses, _ := s.ListFinDespeses(ctx, "pendent", "", "")
 
 	// 3. Avaluar cada moviment
@@ -562,21 +582,27 @@ func (s *PostgresStore) ListFinMovimentsBancaris(ctx context.Context, estatFilte
 		}
 		obsNorm := normalizeBankText(obsRaw)
 
-		// Comprovar si hi ha un àlies après que encaixi amb aquest moviment
-		var matchedAlias *models.FinConciliacioAlies
+		// Comprovar àlies apresos per separat (client, proveïdor i despesa) per suportar abonaments en ambdues direccions
+		var matchedClientAlias, matchedProvAlias, matchedDespesaAlias *models.FinConciliacioAlies
 		for idxA := range aliesList {
 			al := &aliesList[idxA]
 			if al.PatroNormalitzat == "" {
 				continue
 			}
 			if obsNorm == al.PatroNormalitzat || (len(al.PatroNormalitzat) >= 4 && strings.Contains(obsNorm, al.PatroNormalitzat)) {
-				if m.Import > 0 && al.TipusDesti == "client" {
-					matchedAlias = al
-					break
-				}
-				if m.Import < 0 && (al.TipusDesti == "proveidor" || al.TipusDesti == "despesa") {
-					matchedAlias = al
-					break
+				switch al.TipusDesti {
+				case "client":
+					if matchedClientAlias == nil {
+						matchedClientAlias = al
+					}
+				case "proveidor":
+					if matchedProvAlias == nil {
+						matchedProvAlias = al
+					}
+				case "despesa":
+					if matchedDespesaAlias == nil {
+						matchedDespesaAlias = al
+					}
 				}
 			}
 		}
@@ -584,7 +610,7 @@ func (s *PostgresStore) ListFinMovimentsBancaris(ctx context.Context, estatFilte
 		cands := []models.FinCandidatConciliacio{}
 
 		if m.Import > 0 {
-			// --- ENTRADA (> 0): Factures de Venda i Clients/Atletes ---
+			// --- ENTRADA (> 0): Factures de Venda, Clients/Atletes i Abonaments de Proveïdor ---
 			clientScores := map[string]int{}
 			clientReasons := map[string]string{}
 			for _, cr := range clientRefs {
@@ -599,9 +625,18 @@ func (s *PostgresStore) ListFinMovimentsBancaris(ctx context.Context, estatFilte
 					clientReasons[cr.ClientID] = "Nom d'atleta/client detectat"
 				}
 			}
-			if matchedAlias != nil && matchedAlias.ClientID != nil && *matchedAlias.ClientID != "" {
-				clientScores[*matchedAlias.ClientID] = 100
-				clientReasons[*matchedAlias.ClientID] = fmt.Sprintf("Àlies après («%s»)", matchedAlias.LabelOriginal)
+			if matchedClientAlias != nil {
+				aliasClientIDs := matchedClientAlias.ClientIDs
+				if len(aliasClientIDs) == 0 && matchedClientAlias.ClientID != nil && *matchedClientAlias.ClientID != "" {
+					aliasClientIDs = []string{*matchedClientAlias.ClientID}
+				}
+				for _, acid := range aliasClientIDs {
+					if acid == "" {
+						continue
+					}
+					clientScores[acid] = 100
+					clientReasons[acid] = fmt.Sprintf("Àlies après («%s»)", matchedClientAlias.LabelOriginal)
+				}
 			}
 
 			// Avaluar cada factura pendent
@@ -683,49 +718,46 @@ func (s *PostgresStore) ListFinMovimentsBancaris(ctx context.Context, estatFilte
 				}
 			}
 
-			// Avaluar combinació 1-a-N (suma de totes o N primeres factures pendents d'un client identificat)
+			// Avaluar combinació 1-a-N per a un mateix client (qualsevol subconjunt exacte de factures pendents)
 			for cid, cScore := range clientScores {
 				if cScore < 85 {
 					continue
 				}
 				fvs := facturesByClient[cid]
 				if len(fvs) >= 2 {
-					accSum := 0.0
-					docIDs := []string{}
-					nums := []string{}
-					for _, fv := range fvs {
-						accSum = roundCurrency(accSum + fv.ImportPendent)
-						docIDs = append(docIDs, fv.ID)
-						if fv.NumeroComplet != nil {
-							nums = append(nums, *fv.NumeroComplet)
+					if subset := findMatchingInvoiceSubset(fvs, m.Import, 16); len(subset) >= 2 {
+						docIDs := make([]string, 0, len(subset))
+						nums := make([]string, 0, len(subset))
+						accSum := 0.0
+						for _, fv := range subset {
+							docIDs = append(docIDs, fv.ID)
+							nums = append(nums, fvDisplayNum(&fv))
+							accSum = roundCurrency(accSum + fv.ImportPendent)
 						}
-						if math.Abs(accSum-m.Import) <= 0.03 && len(docIDs) >= 2 {
-							cands = append(cands, models.FinCandidatConciliacio{
-								Tipus:          "factures_multiples",
-								DocumentID:     docIDs[0],
-								DocumentIDs:    append([]string{}, docIDs...),
-								NumeroDocument: fmt.Sprintf("%d factures", len(docIDs)),
-								TercerID:       cid,
-								TercerNom:      fvs[0].ClientNom,
-								Concepte:       "Liquidació agrupada: " + strings.Join(nums, " + "),
-								DataDocument:   fvs[0].DataEmissio,
-								ImportTotal:    accSum,
-								ImportPendent:  accSum,
-								EsParcial:      false,
-								Score:          96,
-								MotiuMatch:     fmt.Sprintf("%s · Suma exacta de %d factures pendents", clientReasons[cid], len(docIDs)),
-							})
-							break
-						}
+						cands = append(cands, models.FinCandidatConciliacio{
+							Tipus:          "factures_multiples",
+							DocumentID:     docIDs[0],
+							DocumentIDs:    docIDs,
+							NumeroDocument: fmt.Sprintf("%d factures", len(docIDs)),
+							TercerID:       cid,
+							TercerNom:      subset[0].ClientNom,
+							Concepte:       "Liquidació agrupada: " + strings.Join(nums, " + "),
+							DataDocument:   subset[0].DataEmissio,
+							ImportTotal:    accSum,
+							ImportPendent:  accSum,
+							EsParcial:      false,
+							Score:          96,
+							MotiuMatch:     fmt.Sprintf("%s · Suma exacta de %d factures pendents", clientReasons[cid], len(docIDs)),
+						})
 					}
-				} else if len(fvs) == 0 {
-					// El client existeix (o té àlies), però no té cap factura emesa pendent! Ho oferim com a candidat Àmbar per crear la factura amb 1 clic
+				} else if len(fvs) == 0 && (matchedClientAlias == nil || len(matchedClientAlias.ClientIDs) <= 1) {
+					// El client existeix (o té àlies individual), però no té cap factura emesa pendent! Ho oferim com a candidat Àmbar per crear la factura amb 1 clic
 					cr := clientByID[cid]
 					var sugArt, sugUN, sugCoach *string
-					if matchedAlias != nil && matchedAlias.ClientID != nil && *matchedAlias.ClientID == cid {
-						sugArt = matchedAlias.ArticleID
-						sugUN = matchedAlias.UnitatNegociID
-						sugCoach = matchedAlias.EntrenadorID
+					if matchedClientAlias != nil && matchedClientAlias.ClientID != nil && *matchedClientAlias.ClientID == cid {
+						sugArt = matchedClientAlias.ArticleID
+						sugUN = matchedClientAlias.UnitatNegociID
+						sugCoach = matchedClientAlias.EntrenadorID
 					}
 					if sugCoach == nil {
 						sugCoach = cr.EntrenadorID
@@ -745,8 +777,159 @@ func (s *PostgresStore) ListFinMovimentsBancaris(ctx context.Context, estatFilte
 					})
 				}
 			}
+
+			// Avaluar combinació 1-a-N multi-atleta mitjançant àlies après (ex. marit i muller, pare i fill)
+			if matchedClientAlias != nil && len(matchedClientAlias.ClientIDs) >= 2 {
+				groupFVs := []models.FinFacturaVenda{}
+				for _, acid := range matchedClientAlias.ClientIDs {
+					groupFVs = append(groupFVs, facturesByClient[acid]...)
+				}
+				sort.Slice(groupFVs, func(a, b int) bool {
+					return groupFVs[a].DataEmissio < groupFVs[b].DataEmissio
+				})
+				if len(groupFVs) >= 2 {
+					if subset := findMatchingInvoiceSubset(groupFVs, m.Import, 16); len(subset) >= 2 {
+						docIDs := make([]string, 0, len(subset))
+						nums := make([]string, 0, len(subset))
+						seenNames := map[string]bool{}
+						names := []string{}
+						accSum := 0.0
+						for _, fv := range subset {
+							docIDs = append(docIDs, fv.ID)
+							nums = append(nums, fvDisplayNum(&fv))
+							accSum = roundCurrency(accSum + fv.ImportPendent)
+							if !seenNames[fv.ClientNom] {
+								seenNames[fv.ClientNom] = true
+								names = append(names, fv.ClientNom)
+							}
+						}
+						if len(names) >= 2 {
+							cands = append(cands, models.FinCandidatConciliacio{
+								Tipus:          "factures_multiples",
+								DocumentID:     docIDs[0],
+								DocumentIDs:    docIDs,
+								NumeroDocument: fmt.Sprintf("%d factures", len(docIDs)),
+								TercerID:       subset[0].ClientID,
+								TercerNom:      strings.Join(names, " + "),
+								Concepte:       "Liquidació agrupada: " + strings.Join(nums, " + "),
+								DataDocument:   subset[0].DataEmissio,
+								ImportTotal:    accSum,
+								ImportPendent:  accSum,
+								EsParcial:      false,
+								Score:          98,
+								MotiuMatch:     fmt.Sprintf("Àlies multi-atleta («%s») · Suma exacta de %d factures", matchedClientAlias.LabelOriginal, len(docIDs)),
+							})
+						}
+					}
+				}
+			}
+
+			// Avaluar combinació multi-atleta sense àlies quan 2..4 clients coincideixen clarament al moviment
+			if matchedClientAlias == nil || len(matchedClientAlias.ClientIDs) < 2 {
+				highClients := []string{}
+				for cid, cScore := range clientScores {
+					if cScore >= 85 && len(facturesByClient[cid]) > 0 {
+						highClients = append(highClients, cid)
+					}
+				}
+				if len(highClients) >= 2 && len(highClients) <= 4 {
+					sort.Strings(highClients)
+					groupFVs := []models.FinFacturaVenda{}
+					for _, hcid := range highClients {
+						groupFVs = append(groupFVs, facturesByClient[hcid]...)
+					}
+					sort.Slice(groupFVs, func(a, b int) bool {
+						return groupFVs[a].DataEmissio < groupFVs[b].DataEmissio
+					})
+					if subset := findMatchingInvoiceSubset(groupFVs, m.Import, 16); len(subset) >= 2 {
+						seenClientIDs := map[string]bool{}
+						seenNames := map[string]bool{}
+						names := []string{}
+						docIDs := make([]string, 0, len(subset))
+						nums := make([]string, 0, len(subset))
+						accSum := 0.0
+						for _, fv := range subset {
+							seenClientIDs[fv.ClientID] = true
+							docIDs = append(docIDs, fv.ID)
+							nums = append(nums, fvDisplayNum(&fv))
+							accSum = roundCurrency(accSum + fv.ImportPendent)
+							if !seenNames[fv.ClientNom] {
+								seenNames[fv.ClientNom] = true
+								names = append(names, fv.ClientNom)
+							}
+						}
+						if len(seenClientIDs) >= 2 {
+							cands = append(cands, models.FinCandidatConciliacio{
+								Tipus:          "factures_multiples",
+								DocumentID:     docIDs[0],
+								DocumentIDs:    docIDs,
+								NumeroDocument: fmt.Sprintf("%d factures", len(docIDs)),
+								TercerID:       subset[0].ClientID,
+								TercerNom:      strings.Join(names, " + "),
+								Concepte:       "Liquidació agrupada: " + strings.Join(nums, " + "),
+								DataDocument:   subset[0].DataEmissio,
+								ImportTotal:    accSum,
+								ImportPendent:  accSum,
+								EsParcial:      false,
+								Score:          95,
+								MotiuMatch:     fmt.Sprintf("Coincidència multi-atleta · Suma exacta de %d factures", len(docIDs)),
+							})
+						}
+					}
+				}
+			}
+
+			// Abonaments / devolucions de proveïdors (compres negatives pendents)
+			for _, cp := range pendingNegativeCompres {
+				totalPts := 0
+				reasons := []string{}
+				pScore := scoreNameInObservacions(obsNorm, cp.ProveidorNom)
+				if matchedProvAlias != nil && matchedProvAlias.ProveidorID != nil && *matchedProvAlias.ProveidorID == cp.ProveidorID {
+					pScore = 100
+					reasons = append(reasons, fmt.Sprintf("Àlies après («%s»)", matchedProvAlias.LabelOriginal))
+				} else if pScore >= 85 {
+					reasons = append(reasons, "Proveïdor detectat")
+				}
+				if pScore >= 85 {
+					totalPts += 55
+				} else if pScore >= 55 {
+					totalPts += 30
+					reasons = append(reasons, "Coincidència parcial proveïdor")
+				}
+				if math.Abs(m.Import-math.Abs(cp.TotalPagar)) <= 0.05 {
+					totalPts += 38
+					reasons = append(reasons, "Import d'abonament exacte")
+				}
+				numNorm := normalizeBankText(cp.NumFacturaProveidor)
+				if len(numNorm) >= 4 && strings.Contains(obsNorm, numNorm) {
+					totalPts += 35
+					reasons = append(reasons, "Núm. abonament detectat")
+				}
+				if totalPts >= 35 {
+					if totalPts > 100 {
+						totalPts = 100
+					}
+					cands = append(cands, models.FinCandidatConciliacio{
+						Tipus:          "abonament_compra",
+						DocumentID:     cp.ID,
+						DocumentIDs:    []string{cp.ID},
+						NumeroDocument: cp.NumFacturaProveidor,
+						TercerID:       cp.ProveidorID,
+						TercerNom:      cp.ProveidorNom,
+						Concepte:       "Abonament proveïdor: " + cp.Concepte,
+						DataDocument:   cp.DataEmissio,
+						ImportTotal:    cp.TotalPagar,
+						ImportPendent:  cp.TotalPagar,
+						Score:          totalPts,
+						MotiuMatch:     strings.Join(reasons, " · "),
+						ArticleID:      cp.ArticleID,
+						UnitatNegociID: cp.UnitatNegociID,
+						EntrenadorID:   cp.EntrenadorID,
+					})
+				}
+			}
 		} else if m.Import < 0 {
-			// --- SORTIDA (< 0): Compres i Despeses Operatives ---
+			// --- SORTIDA (< 0): Compres, Despeses Operatives i Abonaments (R1) de Venda ---
 			absImp := roundCurrency(math.Abs(m.Import))
 
 			// 1. Factures de compra pendents
@@ -754,9 +937,9 @@ func (s *PostgresStore) ListFinMovimentsBancaris(ctx context.Context, estatFilte
 				totalPts := 0
 				reasons := []string{}
 				pScore := scoreNameInObservacions(obsNorm, cp.ProveidorNom)
-				if matchedAlias != nil && matchedAlias.TipusDesti == "proveidor" && matchedAlias.ProveidorID != nil && *matchedAlias.ProveidorID == cp.ProveidorID {
+				if matchedProvAlias != nil && matchedProvAlias.ProveidorID != nil && *matchedProvAlias.ProveidorID == cp.ProveidorID {
 					pScore = 100
-					reasons = append(reasons, fmt.Sprintf("Àlies après («%s»)", matchedAlias.LabelOriginal))
+					reasons = append(reasons, fmt.Sprintf("Àlies après («%s»)", matchedProvAlias.LabelOriginal))
 				} else if pScore >= 85 {
 					reasons = append(reasons, "Proveïdor detectat")
 				}
@@ -816,9 +999,9 @@ func (s *PostgresStore) ListFinMovimentsBancaris(ctx context.Context, estatFilte
 				totalPts := 0
 				reasons := []string{}
 				bScore := scoreNameInObservacions(obsNorm, dp.BeneficiariNom)
-				if matchedAlias != nil && matchedAlias.TipusDesti == "despesa" && normalizeBankText(matchedAlias.BeneficiariNom) == normalizeBankText(dp.BeneficiariNom) {
+				if matchedDespesaAlias != nil && normalizeBankText(matchedDespesaAlias.BeneficiariNom) == normalizeBankText(dp.BeneficiariNom) {
 					bScore = 100
-					reasons = append(reasons, fmt.Sprintf("Àlies après («%s»)", matchedAlias.LabelOriginal))
+					reasons = append(reasons, fmt.Sprintf("Àlies après («%s»)", matchedDespesaAlias.LabelOriginal))
 				} else if bScore >= 85 {
 					reasons = append(reasons, "Beneficiari detectat")
 				}
@@ -857,10 +1040,145 @@ func (s *PostgresStore) ListFinMovimentsBancaris(ctx context.Context, estatFilte
 				}
 			}
 
-			// 3. Si no hi ha compra/despesa pendent però un Àlies o Proveïdor coincideix, preomplim plantilla de creació ràpida
-			if len(cands) == 0 && matchedAlias != nil {
-				if matchedAlias.TipusDesti == "proveidor" && matchedAlias.ProveidorID != nil {
-					if pr, ok := provByID[*matchedAlias.ProveidorID]; ok {
+			// 3. Abonaments (R1) pendents de devolució a atletes/clients
+			outClientScores := map[string]int{}
+			outClientReasons := map[string]string{}
+			for _, cr := range clientRefs {
+				sc := scoreNameInObservacions(obsNorm, cr.NomFiscal)
+				if cr.UsuariNom != "" && cr.UsuariNom != cr.NomFiscal {
+					if sc2 := scoreNameInObservacions(obsNorm, cr.UsuariNom); sc2 > sc {
+						sc = sc2
+					}
+				}
+				if sc > 0 {
+					outClientScores[cr.ClientID] = sc
+					outClientReasons[cr.ClientID] = "Nom d'atleta/client detectat"
+				}
+			}
+			if matchedClientAlias != nil {
+				aliasClientIDs := matchedClientAlias.ClientIDs
+				if len(aliasClientIDs) == 0 && matchedClientAlias.ClientID != nil && *matchedClientAlias.ClientID != "" {
+					aliasClientIDs = []string{*matchedClientAlias.ClientID}
+				}
+				for _, acid := range aliasClientIDs {
+					if acid == "" {
+						continue
+					}
+					outClientScores[acid] = 100
+					outClientReasons[acid] = fmt.Sprintf("Àlies après («%s»)", matchedClientAlias.LabelOriginal)
+				}
+			}
+
+			matchedAnyPendingR1 := false
+			for _, r1 := range pendingAbonaments {
+				cScore := outClientScores[r1.ClientID]
+				reasons := []string{}
+				totalPts := 0
+
+				if cScore >= 85 {
+					totalPts += 55
+					reasons = append(reasons, outClientReasons[r1.ClientID])
+				} else if cScore >= 55 {
+					totalPts += 32
+					reasons = append(reasons, "Coincidència parcial de nom")
+				}
+
+				if math.Abs(absImp-math.Abs(r1.TotalFactura)) <= 0.05 {
+					totalPts += 38
+					reasons = append(reasons, "Import d'abonament exacte")
+				}
+
+				artNom := ""
+				if r1.ArticleNom != nil {
+					artNom = *r1.ArticleNom
+				}
+				if kwPts, kwHits := scoreConceptKeywords(obsNorm, r1.Concepte, artNom); kwPts > 0 {
+					totalPts += kwPts
+					reasons = append(reasons, "Concepte: "+strings.Join(kwHits, ", "))
+				}
+
+				if tMov, err1 := time.Parse("2006-01-02", m.DataValor); err1 == nil {
+					if tFac, err2 := time.Parse("2006-01-02", r1.DataEmissio); err2 == nil {
+						if math.Abs(tMov.Sub(tFac).Hours()/24.0) <= 45 {
+							totalPts += 5
+						}
+					}
+				}
+
+				if totalPts >= 35 {
+					if totalPts > 100 {
+						totalPts = 100
+					}
+					matchedAnyPendingR1 = true
+					unID := r1.UnitatNegociID
+					cands = append(cands, models.FinCandidatConciliacio{
+						Tipus:          "abonament_venda",
+						DocumentID:     r1.ID,
+						DocumentIDs:    []string{r1.ID},
+						NumeroDocument: fvDisplayNum(&r1),
+						TercerID:       r1.ClientID,
+						TercerNom:      r1.ClientNom,
+						Concepte:       r1.Concepte,
+						DataDocument:   r1.DataEmissio,
+						ImportTotal:    r1.TotalFactura,
+						ImportPendent:  r1.ImportPendent,
+						Score:          totalPts,
+						MotiuMatch:     strings.Join(reasons, " · "),
+						ArticleID:      r1.ArticleID,
+						UnitatNegociID: &unID,
+						EntrenadorID:   r1.EntrenadorID,
+					})
+				}
+			}
+
+			// 4. Si un atleta coincideix clarament però no té R1 pendent, suggerir crear abonament R1 des de la seva factura F1
+			if !matchedAnyPendingR1 {
+				for cid, cScore := range outClientScores {
+					if cScore < 85 {
+						continue
+					}
+					f1List := emittedF1ByClient[cid]
+					var bestF1 *models.FinFacturaVenda
+					for idxF := range f1List {
+						f1 := &f1List[idxF]
+						if f1.TotalFactura < absImp-0.02 {
+							continue
+						}
+						if bestF1 == nil {
+							bestF1 = f1
+							continue
+						}
+						if math.Abs(f1.TotalFactura-absImp) <= 0.02 && math.Abs(bestF1.TotalFactura-absImp) > 0.02 {
+							bestF1 = f1
+						}
+					}
+					if bestF1 != nil {
+						unID := bestF1.UnitatNegociID
+						cands = append(cands, models.FinCandidatConciliacio{
+							Tipus:          "plantilla_abonament",
+							DocumentID:     bestF1.ID,
+							DocumentIDs:    []string{bestF1.ID},
+							NumeroDocument: fvDisplayNum(bestF1),
+							TercerID:       bestF1.ClientID,
+							TercerNom:      bestF1.ClientNom,
+							Concepte:       "Atleta identificat sense abonament R1 pendent — Crear abonament al vol",
+							DataDocument:   bestF1.DataEmissio,
+							ImportTotal:    bestF1.TotalFactura,
+							ImportPendent:  absImp,
+							Score:          74,
+							MotiuMatch:     outClientReasons[cid] + " · Factura origen disponible (" + fvDisplayNum(bestF1) + ")",
+							ArticleID:      bestF1.ArticleID,
+							UnitatNegociID: &unID,
+							EntrenadorID:   bestF1.EntrenadorID,
+						})
+					}
+				}
+			}
+
+			// 5. Si no hi ha compra/despesa/abonament pendent però un Àlies de proveïdor o despesa coincideix, preomplim plantilla de creació ràpida
+			if len(cands) == 0 {
+				if matchedProvAlias != nil && matchedProvAlias.ProveidorID != nil {
+					if pr, ok := provByID[*matchedProvAlias.ProveidorID]; ok {
 						cands = append(cands, models.FinCandidatConciliacio{
 							Tipus:          "plantilla_proveidor",
 							TercerID:       pr.ID,
@@ -869,23 +1187,23 @@ func (s *PostgresStore) ListFinMovimentsBancaris(ctx context.Context, estatFilte
 							ImportTotal:    absImp,
 							ImportPendent:  absImp,
 							Score:          75,
-							MotiuMatch:     fmt.Sprintf("Àlies après («%s»)", matchedAlias.LabelOriginal),
-							UnitatNegociID: matchedAlias.UnitatNegociID,
-							EntrenadorID:   matchedAlias.EntrenadorID,
+							MotiuMatch:     fmt.Sprintf("Àlies après («%s»)", matchedProvAlias.LabelOriginal),
+							UnitatNegociID: matchedProvAlias.UnitatNegociID,
+							EntrenadorID:   matchedProvAlias.EntrenadorID,
 						})
 					}
-				} else if matchedAlias.TipusDesti == "despesa" {
+				} else if matchedDespesaAlias != nil {
 					cands = append(cands, models.FinCandidatConciliacio{
 						Tipus:          "plantilla_despesa",
-						TercerNom:      matchedAlias.BeneficiariNom,
+						TercerNom:      matchedDespesaAlias.BeneficiariNom,
 						Concepte:       "Despesa reconeguda per àlies — Registrar despesa pagada",
 						ImportTotal:    absImp,
 						ImportPendent:  absImp,
 						Score:          75,
-						MotiuMatch:     fmt.Sprintf("Àlies après («%s»)", matchedAlias.LabelOriginal),
-						Categoria:      matchedAlias.CategoriaDespesa,
-						UnitatNegociID: matchedAlias.UnitatNegociID,
-						EntrenadorID:   matchedAlias.EntrenadorID,
+						MotiuMatch:     fmt.Sprintf("Àlies après («%s»)", matchedDespesaAlias.LabelOriginal),
+						Categoria:      matchedDespesaAlias.CategoriaDespesa,
+						UnitatNegociID: matchedDespesaAlias.UnitatNegociID,
+						EntrenadorID:   matchedDespesaAlias.EntrenadorID,
 					})
 				}
 			}
@@ -907,7 +1225,7 @@ func (s *PostgresStore) ListFinMovimentsBancaris(ctx context.Context, estatFilte
 		if len(cands) > 0 {
 			m.MillorScore = cands[0].Score
 			top := cands[0]
-			isDirectActionable := top.Tipus == "factura_venda" || top.Tipus == "factures_multiples" || top.Tipus == "compra" || top.Tipus == "despesa"
+			isDirectActionable := top.Tipus == "factura_venda" || top.Tipus == "factures_multiples" || top.Tipus == "compra" || top.Tipus == "despesa" || top.Tipus == "abonament_venda" || top.Tipus == "abonament_compra"
 			uniqueClearWinner := len(cands) == 1 || (top.Score-cands[1].Score >= 12)
 			if isDirectActionable && top.Score >= 85 && uniqueClearWinner {
 				m.Semafor = "verd"
@@ -965,13 +1283,99 @@ func generateInitialRandomPassword() string {
 	return base64.URLEncoding.EncodeToString(b)[:12]
 }
 
-func (s *PostgresStore) upsertConciliacioAlies(ctx context.Context, rawPattern string, tipusDesti string, clientID, proveidorID *string, beneficiariNom, categoria string, articleID, unitatID, entrenadorID *string) error {
+// findMatchingInvoiceSubset cerca el subconjunt més petit (2..min(len,6)) de factures pendents
+// la suma de les quals coincideix amb targetAmount dins d'una tolerància de ±0,03 €.
+func findMatchingInvoiceSubset(invoices []models.FinFacturaVenda, targetAmount float64, maxInvoices int) []models.FinFacturaVenda {
+	if len(invoices) < 2 || targetAmount <= 0 {
+		return nil
+	}
+	if maxInvoices <= 0 {
+		maxInvoices = 16
+	}
+	cands := invoices
+	if len(cands) > maxInvoices {
+		cands = cands[:maxInvoices]
+	}
+	n := len(cands)
+	targetCents := int64(math.Round(targetAmount * 100.0))
+	cents := make([]int64, n)
+	for i, inv := range cands {
+		cents[i] = int64(math.Round(inv.ImportPendent * 100.0))
+	}
+
+	maxK := n
+	if maxK > 6 {
+		maxK = 6
+	}
+
+	var chosen []int
+	var search func(start, remainingK int, acc int64) bool
+	search = func(start, remainingK int, acc int64) bool {
+		if remainingK == 0 {
+			diff := acc - targetCents
+			if diff < 0 {
+				diff = -diff
+			}
+			return diff <= 3
+		}
+		if acc > targetCents+3 {
+			return false
+		}
+		if start+remainingK > n {
+			return false
+		}
+		for i := start; i <= n-remainingK; i++ {
+			chosen = append(chosen, i)
+			if search(i+1, remainingK-1, acc+cents[i]) {
+				return true
+			}
+			chosen = chosen[:len(chosen)-1]
+		}
+		return false
+	}
+
+	for k := 2; k <= maxK; k++ {
+		chosen = chosen[:0]
+		if search(0, k, 0) {
+			out := make([]models.FinFacturaVenda, len(chosen))
+			for i, idx := range chosen {
+				out[i] = cands[idx]
+			}
+			return out
+		}
+	}
+	return nil
+}
+
+func dedupeNonEmptyStrings(in []string) []string {
+	seen := map[string]bool{}
+	out := make([]string, 0, len(in))
+	for _, s := range in {
+		trimmed := strings.TrimSpace(s)
+		if trimmed == "" || seen[trimmed] {
+			continue
+		}
+		seen[trimmed] = true
+		out = append(out, trimmed)
+	}
+	return out
+}
+
+func (s *PostgresStore) upsertConciliacioAlies(ctx context.Context, rawPattern string, tipusDesti string, clientIDs []string, proveidorID *string, beneficiariNom, categoria string, articleID, unitatID, entrenadorID *string) error {
 	label := strings.TrimSpace(rawPattern)
 	patroNorm := normalizeBankText(label)
 	if len(patroNorm) < 3 {
 		return nil
 	}
-	_, err := s.pool.Exec(ctx, `
+	cleanClients := dedupeNonEmptyStrings(clientIDs)
+	var firstClientID *string
+	if len(cleanClients) > 0 {
+		first := cleanClients[0]
+		firstClientID = &first
+	}
+
+	var aliesID string
+	err := s.pool.QueryRow(ctx, `
 		INSERT INTO fin_conciliacio_alies (
 			patro_normalitzat, label_original, tipus_desti,
 			client_id, proveidor_id, beneficiari_nom, categoria_despesa,
@@ -988,11 +1392,26 @@ func (s *PostgresStore) upsertConciliacioAlies(ctx context.Context, rawPattern s
 			unitat_negoci_id = COALESCE(EXCLUDED.unitat_negoci_id, fin_conciliacio_alies.unitat_negoci_id),
 			entrenador_id = COALESCE(EXCLUDED.entrenador_id, fin_conciliacio_alies.entrenador_id),
 			updated_at = now()
+		RETURNING id::text
 	`, patroNorm, label, tipusDesti,
-		nullableUUID(clientID), nullableUUID(proveidorID), beneficiariNom, categoria,
+		nullableUUID(firstClientID), nullableUUID(proveidorID), beneficiariNom, categoria,
 		nullableUUID(articleID), nullableUUID(unitatID), nullableUUID(entrenadorID),
-	)
-	return err
+	).Scan(&aliesID)
+	if err != nil {
+		return err
+	}
+
+	_, _ = s.pool.Exec(ctx, `DELETE FROM fin_conciliacio_alies_clients WHERE alies_id = $1`, aliesID)
+	if tipusDesti == "client" && len(cleanClients) > 0 {
+		for idx, cid := range cleanClients {
+			_, _ = s.pool.Exec(ctx, `
+				INSERT INTO fin_conciliacio_alies_clients (alies_id, client_id, ordre)
+				VALUES ($1, $2, $3)
+				ON CONFLICT DO NOTHING
+			`, aliesID, cid, idx)
+		}
+	}
+	return nil
 }
 
 func (s *PostgresStore) getMovimentBancariByID(ctx context.Context, id string) (*models.FinMovimentBancari, error) {
@@ -1135,7 +1554,7 @@ func (s *PostgresStore) conciliarFinMovimentBancariLocked(ctx context.Context, m
 		cobramentIDs := []string{}
 		facturaIDs := []string{}
 		labels := []string{}
-		var firstClientID string
+		aliasClientIDs := []string{}
 		var firstArtID, firstUnitID, firstCoachID *string
 
 		for _, al := range allocs {
@@ -1157,14 +1576,14 @@ func (s *PostgresStore) conciliarFinMovimentBancariLocked(ctx context.Context, m
 			}
 			cobramentIDs = append(cobramentIDs, cobID)
 			facturaIDs = append(facturaIDs, al.fv.ID)
+			aliasClientIDs = append(aliasClientIDs, al.fv.ClientID)
 			estatTag := "Pagada"
 			if updatedFV.EstatCobrament == "parcial" {
 				estatTag = fmt.Sprintf("Parcial %.2f€", al.amount)
 			}
 			labels = append(labels, fmt.Sprintf("%s (%s · %s)", fvDisplayNum(updatedFV), updatedFV.ClientNom, estatTag))
 
-			if firstClientID == "" {
-				firstClientID = al.fv.ClientID
+			if firstArtID == nil {
 				firstArtID = al.fv.ArticleID
 				u := al.fv.UnitatNegociID
 				firstUnitID = &u
@@ -1181,8 +1600,119 @@ func (s *PostgresStore) conciliarFinMovimentBancariLocked(ctx context.Context, m
 		detallMap["factura_ids"] = facturaIDs
 		detallMap["cobrament_ids"] = cobramentIDs
 
-		if req.GuardarAlies && firstClientID != "" {
-			_ = s.upsertConciliacioAlies(ctx, patroAlies, "client", &firstClientID, nil, "", "", firstArtID, firstUnitID, firstCoachID)
+		if req.GuardarAlies && len(aliasClientIDs) > 0 {
+			_ = s.upsertConciliacioAlies(ctx, patroAlies, "client", aliasClientIDs, nil, "", "", firstArtID, firstUnitID, firstCoachID)
+		}
+
+	case "abonament_venda":
+		if mov.Import >= 0 {
+			return nil, nil, fmt.Errorf("només es poden conciliar abonaments de venda (R1) amb moviments negatius")
+		}
+		abID := strings.TrimSpace(req.AbonamentID)
+		if abID == "" && len(req.FacturaIDs) > 0 {
+			abID = strings.TrimSpace(req.FacturaIDs[0])
+		}
+		if abID == "" {
+			return nil, nil, fmt.Errorf("cal seleccionar un abonament (R1) pendent per conciliar")
+		}
+		r1, errR1 := s.GetFinFacturaVendaByID(ctx, abID)
+		if errR1 != nil {
+			return nil, nil, fmt.Errorf("abonament no trobat: %w", errR1)
+		}
+		if r1.TipusFactura != "R1" {
+			return nil, nil, fmt.Errorf("el document seleccionat no és un abonament rectificatiu (R1)")
+		}
+		if r1.EstatDocument != "emesa" {
+			return nil, nil, fmt.Errorf("l'abonament seleccionat encara és un esborrany; emet-lo abans de conciliar")
+		}
+		if r1.EstatCobrament != "pendent" {
+			return nil, nil, fmt.Errorf("aquest abonament ja no està pendent de devolució (%s)", r1.EstatCobrament)
+		}
+		absImp := roundCurrency(math.Abs(mov.Import))
+		if math.Abs(absImp-math.Abs(r1.TotalFactura)) > 0.05 {
+			return nil, nil, fmt.Errorf("l'import del moviment bancari (%.2f €) no quadra amb el total de l'abonament (%.2f €)", absImp, math.Abs(r1.TotalFactura))
+		}
+		if _, errUpd := s.pool.Exec(ctx, `
+			UPDATE fin_factures_venda
+			SET estat_cobrament = 'pagada',
+			    data_conciliacio = $1::date,
+			    import_cobrat = total_factura,
+			    import_pendent = 0,
+			    notes_tresoreria = CASE WHEN notes_tresoreria = '' THEN $2 ELSE notes_tresoreria || E'\n' || $2 END,
+			    updated_at = now()
+			WHERE id = $3
+		`, mov.DataValor, notesBase, r1.ID); errUpd != nil {
+			return nil, nil, fmt.Errorf("error conciliant l'abonament %s: %w", fvDisplayNum(r1), errUpd)
+		}
+		tipusConc = "abonament_venda"
+		resumConc = fmt.Sprintf("Abonament %s (%s)", fvDisplayNum(r1), r1.ClientNom)
+		detallMap["abonament_id"] = r1.ID
+
+		if req.GuardarAlies {
+			unID := r1.UnitatNegociID
+			_ = s.upsertConciliacioAlies(ctx, patroAlies, "client", []string{r1.ClientID}, nil, "", "", r1.ArticleID, &unID, r1.EntrenadorID)
+		}
+
+	case "crear_abonament":
+		if mov.Import >= 0 {
+			return nil, nil, fmt.Errorf("només es poden crear abonaments de venda (R1) des de sortides negatives")
+		}
+		origID := strings.TrimSpace(req.FacturaOrigenID)
+		if origID == "" {
+			return nil, nil, fmt.Errorf("cal seleccionar la factura original (F1) a abonar")
+		}
+		orig, errOrig := s.GetFinFacturaVendaByID(ctx, origID)
+		if errOrig != nil {
+			return nil, nil, fmt.Errorf("factura original no trobada: %w", errOrig)
+		}
+		if orig.EstatDocument != "emesa" || orig.TipusFactura != "F1" {
+			return nil, nil, fmt.Errorf("només es pot crear un abonament sobre una factura ordinària (F1) emesa")
+		}
+		absImp := roundCurrency(math.Abs(mov.Import))
+		if absImp > orig.TotalFactura+0.02 {
+			return nil, nil, fmt.Errorf("l'import retornat al banc (%.2f €) supera el total de la factura %s (%.2f €)", absImp, fvDisplayNum(orig), orig.TotalFactura)
+		}
+		motiu := strings.TrimSpace(req.MotiuRectificacio)
+		if motiu == "" {
+			obs := strings.TrimSpace(mov.Observacions)
+			if obs == "" {
+				obs = mov.Concepte
+			}
+			motiu = fmt.Sprintf("Devolució bancària BBVA (%s): %s", mov.DataValor, obs)
+		}
+
+		r1, errCreate := s.CrearAbonamentFacturaVenda(ctx, orig.ID, models.CrearAbonamentRequest{
+			SerieRectificativaID: req.SerieID,
+			MotiuRectificacio:    motiu,
+			TotalAbonarPositiu:   &absImp,
+			DataEmissio:          mov.DataValor,
+			EmetreDirecte:        true,
+		})
+		if errCreate != nil {
+			return nil, nil, fmt.Errorf("error creant i emetent l'abonament rectificatiu: %w", errCreate)
+		}
+		if _, errUpd := s.pool.Exec(ctx, `
+			UPDATE fin_factures_venda
+			SET estat_cobrament = 'pagada',
+			    data_conciliacio = $1::date,
+			    import_cobrat = total_factura,
+			    import_pendent = 0,
+			    notes_tresoreria = $2,
+			    updated_at = now()
+			WHERE id = $3
+		`, mov.DataValor, notesBase, r1.ID); errUpd != nil {
+			return nil, nil, fmt.Errorf("error marcant l'abonament com a conciliat: %w", errUpd)
+		}
+
+		tipusConc = "crear_abonament"
+		resumConc = fmt.Sprintf("Nou Abonament %s (%s · s/ %s)", fvDisplayNum(r1), r1.ClientNom, fvDisplayNum(orig))
+		detallMap["abonament_id"] = r1.ID
+		detallMap["factura_origen_id"] = orig.ID
+		detallMap["creada_al_vol"] = true
+
+		if req.GuardarAlies {
+			unID := orig.UnitatNegociID
+			_ = s.upsertConciliacioAlies(ctx, patroAlies, "client", []string{orig.ClientID}, nil, "", "", orig.ArticleID, &unID, orig.EntrenadorID)
 		}
 
 	case "crear_venda":
@@ -1358,7 +1888,123 @@ func (s *PostgresStore) conciliarFinMovimentBancariLocked(ctx context.Context, m
 		detallMap["creada_al_vol"] = true
 
 		if req.GuardarAlies {
-			_ = s.upsertConciliacioAlies(ctx, patroAlies, "client", &clientID, nil, "", "", req.ArticleID, &unitID, coachID)
+			_ = s.upsertConciliacioAlies(ctx, patroAlies, "client", []string{clientID}, nil, "", "", req.ArticleID, &unitID, coachID)
+		}
+
+	case "abonament_compra":
+		if mov.Import <= 0 {
+			return nil, nil, fmt.Errorf("només es poden conciliar abonaments de proveïdor amb entrades positives")
+		}
+		if strings.TrimSpace(req.CompraID) == "" {
+			return nil, nil, fmt.Errorf("cal seleccionar un abonament de proveïdor per conciliar")
+		}
+		var provID, provNom, numFac string
+		var totalPagar float64
+		var unitID, coachID *string
+		errQ := s.pool.QueryRow(ctx, `
+			SELECT c.proveidor_id::text, p.nom_fiscal, c.num_factura_proveidor, c.total_pagar::float8, c.unitat_negoci_id::text, c.entrenador_id::text
+			FROM fin_compres c
+			JOIN fin_proveidors p ON p.id = c.proveidor_id
+			WHERE c.id = $1
+		`, req.CompraID).Scan(&provID, &provNom, &numFac, &totalPagar, &unitID, &coachID)
+		if errQ != nil {
+			return nil, nil, fmt.Errorf("abonament de proveïdor no trobat: %w", errQ)
+		}
+		if totalPagar >= 0 {
+			return nil, nil, fmt.Errorf("el document seleccionat no és un abonament negatiu de proveïdor")
+		}
+		if errC := s.ConciliarFinCompra(ctx, req.CompraID, models.ConciliarDocumentRequest{
+			DataConciliacio: mov.DataValor,
+			Notes:           notesBase,
+		}); errC != nil {
+			return nil, nil, errC
+		}
+		tipusConc = "abonament_compra"
+		resumConc = fmt.Sprintf("Abonament Proveïdor %s (%s)", numFac, provNom)
+		detallMap["compra_id"] = req.CompraID
+
+		if req.GuardarAlies {
+			_ = s.upsertConciliacioAlies(ctx, patroAlies, "proveidor", nil, &provID, "", "", nil, unitID, coachID)
+		}
+
+	case "crear_abonament_compra":
+		if mov.Import <= 0 {
+			return nil, nil, fmt.Errorf("només es poden crear abonaments de proveïdor des d'entrades positives")
+		}
+		negImp := -roundCurrency(mov.Import)
+		provID := strings.TrimSpace(req.ProveidorID)
+		ivaPct := 21.0
+		if req.IvaPercentatge != nil {
+			ivaPct = *req.IvaPercentatge
+		}
+		irpfPct := 0.0
+		if req.IrpfPercentatge != nil {
+			irpfPct = *req.IrpfPercentatge
+		}
+		if req.CrearNouProveidor {
+			nomProv := strings.TrimSpace(req.NouProveidorNom)
+			if nomProv == "" {
+				return nil, nil, fmt.Errorf("cal indicar el nom fiscal del nou proveïdor")
+			}
+			createdProv, errP := s.CreateFinProveidor(ctx, models.UpsertFinProveidorRequest{
+				NomFiscal:             nomProv,
+				NifCif:                strings.TrimSpace(req.NouProveidorNif),
+				Pais:                  "ES",
+				IvaDefecte:            ivaPct,
+				IrpfDefecte:           irpfPct,
+				UnitatNegociDefecteID: req.UnitatNegociID,
+				EntrenadorDefecteID:   req.EntrenadorID,
+				Actiu:                 true,
+			})
+			if errP != nil {
+				return nil, nil, fmt.Errorf("error creant el proveïdor: %w", errP)
+			}
+			provID = createdProv.ID
+			detallMap["proveidor_creat_id"] = provID
+		}
+		if provID == "" {
+			return nil, nil, fmt.Errorf("cal seleccionar un proveïdor o crear-ne un de nou")
+		}
+		numFac := strings.TrimSpace(req.NumFacturaProveidor)
+		if numFac == "" {
+			numFac = "AB-BBVA-" + strings.ReplaceAll(mov.DataValor, "-", "")
+		}
+		concepte := strings.TrimSpace(req.Concepte)
+		if concepte == "" {
+			concepte = strings.TrimSpace(mov.Observacions)
+			if concepte == "" {
+				concepte = "Abonament de proveïdor conciliat BBVA"
+			}
+		}
+		dataConc := mov.DataValor
+		createdCompra, errCC := s.CreateFinCompra(ctx, models.UpsertFinCompraRequest{
+			ProveidorID:         provID,
+			NumFacturaProveidor: numFac,
+			UnitatNegociID:      req.UnitatNegociID,
+			EntrenadorID:        req.EntrenadorID,
+			ArticleID:           req.ArticleID,
+			Concepte:            concepte,
+			PreuAmbIva:          &negImp,
+			IvaPercentatge:      ivaPct,
+			IrpfPercentatge:     irpfPct,
+			DataEmissio:         mov.DataValor,
+			DataVenciment:       mov.DataValor,
+			PeriodeInici:        mov.DataValor,
+			PeriodeFi:           mov.DataValor,
+			EstatPagament:       "pagada",
+			DataConciliacio:     &dataConc,
+			Notes:               notesBase,
+		})
+		if errCC != nil {
+			return nil, nil, fmt.Errorf("error creant l'abonament de proveïdor: %w", errCC)
+		}
+		tipusConc = "crear_abonament_compra"
+		resumConc = fmt.Sprintf("Nou Abonament Proveïdor %s (%s)", createdCompra.NumFacturaProveidor, createdCompra.ProveidorNom)
+		detallMap["compra_id"] = createdCompra.ID
+		detallMap["creada_al_vol"] = true
+
+		if req.GuardarAlies {
+			_ = s.upsertConciliacioAlies(ctx, patroAlies, "proveidor", nil, &provID, "", "", req.ArticleID, req.UnitatNegociID, req.EntrenadorID)
 		}
 
 	case "compra":
@@ -1658,6 +2304,26 @@ func (s *PostgresStore) ConciliarFinMovimentsVerdsBatch(ctx context.Context, req
 					usedDocFull[did] = true
 				}
 			}
+		case "abonament_venda":
+			if usedDocFull[top.DocumentID] {
+				resp.Omesos++
+				continue
+			}
+			cReq = models.ConciliarMovimentBancariRequest{
+				Mode:        "abonament_venda",
+				AbonamentID: top.DocumentID,
+			}
+			usedDocFull[top.DocumentID] = true
+		case "abonament_compra":
+			if usedDocFull[top.DocumentID] {
+				resp.Omesos++
+				continue
+			}
+			cReq = models.ConciliarMovimentBancariRequest{
+				Mode:     "abonament_compra",
+				CompraID: top.DocumentID,
+			}
+			usedDocFull[top.DocumentID] = true
 		case "compra":
 			if usedDocFull[top.DocumentID] {
 				resp.Omesos++
@@ -1739,6 +2405,7 @@ func (s *PostgresStore) DesferConciliacioFinMovimentBancari(ctx context.Context,
 	var detall struct {
 		FacturaIDs   []string `json:"factura_ids"`
 		CobramentIDs []string `json:"cobrament_ids"`
+		AbonamentID  string   `json:"abonament_id"`
 		CompraID     string   `json:"compra_id"`
 		DespesaID    string   `json:"despesa_id"`
 	}
@@ -1784,6 +2451,21 @@ func (s *PostgresStore) DesferConciliacioFinMovimentBancari(ctx context.Context,
 			return nil, err
 		}
 		if err := s.recalcFacturaCobramentTx(ctx, tx, fid); err != nil {
+			return nil, err
+		}
+	}
+
+	// 1b. Revertir abonament (R1) conciliat (sense esborrar mai el document legal emès)
+	if detall.AbonamentID != "" {
+		if _, err := tx.Exec(ctx, `
+			UPDATE fin_factures_venda
+			SET estat_cobrament = 'pendent',
+			    data_conciliacio = NULL,
+			    import_cobrat = 0,
+			    import_pendent = total_factura,
+			    updated_at = now()
+			WHERE id = $1 AND tipus_factura = 'R1'
+		`, detall.AbonamentID); err != nil {
 			return nil, err
 		}
 	}
@@ -1848,6 +2530,7 @@ func (s *PostgresStore) ListFinConciliacioAlies(ctx context.Context) ([]models.F
 	defer rows.Close()
 
 	list := []models.FinConciliacioAlies{}
+	byID := map[string]*models.FinConciliacioAlies{}
 	for rows.Next() {
 		var al models.FinConciliacioAlies
 		if err := rows.Scan(
@@ -1862,9 +2545,45 @@ func (s *PostgresStore) ListFinConciliacioAlies(ctx context.Context) ([]models.F
 		); err != nil {
 			return nil, err
 		}
+		al.ClientIDs = []string{}
+		al.ClientNoms = []string{}
 		list = append(list, al)
 	}
-	return list, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for i := range list {
+		byID[list[i].ID] = &list[i]
+	}
+
+	rowsAC, errAC := s.pool.Query(ctx, `
+		SELECT ac.alies_id::text, ac.client_id::text, fc.nom_fiscal
+		FROM fin_conciliacio_alies_clients ac
+		JOIN fin_clients fc ON fc.id = ac.client_id
+		ORDER BY ac.ordre ASC, fc.nom_fiscal ASC
+	`)
+	if errAC == nil {
+		for rowsAC.Next() {
+			var aid, cid, cnom string
+			if err := rowsAC.Scan(&aid, &cid, &cnom); err == nil {
+				if al, ok := byID[aid]; ok {
+					al.ClientIDs = append(al.ClientIDs, cid)
+					al.ClientNoms = append(al.ClientNoms, cnom)
+				}
+			}
+		}
+		rowsAC.Close()
+	}
+
+	for i := range list {
+		if len(list[i].ClientIDs) == 0 && list[i].ClientID != nil && *list[i].ClientID != "" {
+			list[i].ClientIDs = []string{*list[i].ClientID}
+			if list[i].ClientNom != nil {
+				list[i].ClientNoms = []string{*list[i].ClientNom}
+			}
+		}
+	}
+	return list, nil
 }
 
 func (s *PostgresStore) DeleteFinConciliacioAlies(ctx context.Context, id string) error {

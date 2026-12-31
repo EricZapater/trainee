@@ -20,7 +20,11 @@ import {
   UserCheck,
   UserX,
   CreditCard,
-  HeartPulse
+  HeartPulse,
+  Plus,
+  Trash2,
+  PauseCircle,
+  PlayCircle
 } from 'lucide-react'
 import { 
   getAtletes, 
@@ -125,11 +129,18 @@ export const AthletesManagerPage: React.FC = () => {
     setEconomicaLoading(true)
     try {
       const targetId = atleta.usuari_id || atleta.id
-      const [eco, arts] = await Promise.all([
+      const [eco, arts, coaches] = await Promise.all([
         getAtletaEconomica(targetId),
-        listFinArticles()
+        listFinArticles(),
+        entrenadorsList.length === 0 ? getEntrenadorsList().catch(() => []) : Promise.resolve(entrenadorsList),
       ])
-      setEconomicaData(eco)
+      if (entrenadorsList.length === 0 && coaches && coaches.length > 0) {
+        setEntrenadorsList(coaches)
+      }
+      setEconomicaData({
+        ...eco,
+        quotes: Array.isArray(eco.quotes) ? eco.quotes : [],
+      })
       setArticlesList(arts.filter(a => a.actiu))
     } catch (err: unknown) {
       console.error(err)
@@ -145,11 +156,20 @@ export const AthletesManagerPage: React.FC = () => {
     try {
       setEconomicaSaving(true)
       const targetId = economicaAtleta.usuari_id || economicaAtleta.id
+      const validQuotes = (economicaData.quotes || [])
+        .filter(q => q.article_id && q.article_id.trim() !== '')
+        .map(q => ({
+          id: q.id || undefined,
+          article_id: q.article_id,
+          entrenador_id: q.entrenador_id || null,
+          pausat: !!q.pausat,
+        }))
       await updateAtletaEconomica(targetId, {
-        article_quota_id: economicaData.article_quota_id || null,
+        article_quota_id: validQuotes[0]?.article_id || null,
+        quotes: validQuotes,
         forma_pagament: economicaData.forma_pagament || 'sepa_domiciliacio',
         iban: economicaData.iban || '',
-        pausat_facturacio: !!economicaData.pausat_facturacio,
+        pausat_facturacio: validQuotes.length > 0 ? validQuotes.every(q => q.pausat) : !!economicaData.pausat_facturacio,
         nom_fiscal: economicaData.nom_fiscal,
         tipus_id_fiscal: economicaData.tipus_id_fiscal || 'NIF',
         nif_cif: economicaData.nif_cif,
@@ -1032,45 +1052,182 @@ export const AthletesManagerPage: React.FC = () => {
                   </span>
                 </div>
 
-                <div>
-                  <label htmlFor="athletes-manager-page-athletes-manager-field-quota-art" className="block text-xs font-bold text-slate-700 uppercase mb-1">
-                    {t('athletesManager.fieldQuotaArticle')}
-                  </label>
-                  <select id="athletes-manager-page-athletes-manager-field-quota-art"
-                    value={economicaData.article_quota_id || ''}
-                    onChange={e => setEconomicaData({ ...economicaData, article_quota_id: e.target.value || null })}
-                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-medium focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
-                  >
-                    <option value="">{t('athletesManager.noQuotaOption')}</option>
-                    {(articlesList.filter(a => a.tipus !== 'compra' && (a.es_recurrent || a.categoria === 'entrenament_recurrent')).length > 0
+                {/* QUOTES RECURRENTS DE L'ATLETA (1-a-N) */}
+                {(() => {
+                  const quotaArticles =
+                    articlesList.filter(a => a.tipus !== 'compra' && (a.es_recurrent || a.categoria === 'entrenament_recurrent')).length > 0
                       ? articlesList.filter(a => a.tipus !== 'compra' && (a.es_recurrent || a.categoria === 'entrenament_recurrent'))
                       : articlesList.filter(a => a.tipus !== 'compra')
-                    ).map(art => {
+                  const currentQuotes = economicaData.quotes || []
+                  const activeMonthlyTotal = currentQuotes
+                    .filter(q => !q.pausat && q.article_id)
+                    .reduce((acc, q) => {
+                      const art = articlesList.find(a => a.id === q.article_id)
+                      if (!art) return acc
                       const pvp = art.preu_final || Number((art.preu_base * (1 + art.iva_percentatge / 100)).toFixed(2))
-                      const periodLabel = art.periodicitat_mesos === 1
-                        ? t('athletesManager.periodMonthly')
-                        : art.periodicitat_mesos === 3
-                        ? t('athletesManager.periodQuarterly')
-                        : art.periodicitat_mesos === 6
-                        ? t('athletesManager.periodSemiannual')
-                        : t('athletesManager.periodAnnual')
-                      return (
-                        <option key={art.id} value={art.id}>
-                          {art.nom} - {pvp.toFixed(2)} € ({t('athletesManager.vatIncl')}) ({periodLabel})
-                        </option>
-                      )
-                    })}
-                  </select>
-                  {articlesList.length === 0 ? (
-                    <p className="text-[11px] text-amber-800 bg-amber-50 p-2 rounded-xl mt-1.5 border border-amber-200">
-                      {t('athletesManager.noArticlesWarning')}
-                    </p>
-                  ) : (
-                    <p className="text-[10px] text-slate-400 mt-1">
-                      {t('athletesManager.quotaHint')}
-                    </p>
-                  )}
-                </div>
+                      return acc + pvp
+                    }, 0)
+                  const mainCoachName = economicaData.entrenador_principal_nom || ''
+
+                  return (
+                    <div className="space-y-2.5 p-3.5 bg-slate-50 border border-slate-200 rounded-xl">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="text-xs font-bold text-slate-900 uppercase">
+                            {t('athletesManager.quotasSectionTitle')}
+                          </div>
+                          <p className="text-[11px] text-slate-500 mt-0.5">
+                            {t('athletesManager.quotasSectionHint')}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const defaultArtId = quotaArticles[0]?.id || ''
+                            setEconomicaData({
+                              ...economicaData,
+                              quotes: [
+                                ...currentQuotes,
+                                { article_id: defaultArtId, entrenador_id: null, pausat: false },
+                              ],
+                            })
+                          }}
+                          className="shrink-0 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold flex items-center gap-1"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>{t('athletesManager.addQuotaBtn')}</span>
+                        </button>
+                      </div>
+
+                      {articlesList.length === 0 ? (
+                        <p className="text-[11px] text-amber-800 bg-amber-50 p-2 rounded-xl border border-amber-200">
+                          {t('athletesManager.noArticlesWarning')}
+                        </p>
+                      ) : currentQuotes.length === 0 ? (
+                        <p className="text-[11px] text-slate-500 italic py-2 text-center bg-white border border-dashed border-slate-300 rounded-lg">
+                          {t('athletesManager.noQuotasAssigned')}
+                        </p>
+                      ) : (
+                        <div className="space-y-2">
+                          {currentQuotes.map((q, idx) => {
+                            const artSelectId = `athlete-quota-article-${idx}`
+                            const coachSelectId = `athlete-quota-coach-${idx}`
+                            return (
+                              <div
+                                key={q.id || `new-${idx}`}
+                                className={`p-3 rounded-xl border space-y-2 transition-colors ${
+                                  q.pausat ? 'bg-amber-50/70 border-amber-300' : 'bg-white border-slate-200'
+                                }`}
+                              >
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                  <div>
+                                    <label htmlFor={artSelectId} className="block text-[10px] font-bold text-slate-600 uppercase mb-1">
+                                      {t('athletesManager.quotaRowArticleLabel')}
+                                    </label>
+                                    <select
+                                      id={artSelectId}
+                                      value={q.article_id || ''}
+                                      onChange={e => {
+                                        const next = [...currentQuotes]
+                                        next[idx] = { ...next[idx], article_id: e.target.value }
+                                        setEconomicaData({ ...economicaData, quotes: next })
+                                      }}
+                                      className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-medium"
+                                    >
+                                      <option value="">{t('athletesManager.noQuotaOption')}</option>
+                                      {quotaArticles.map(art => {
+                                        const pvp = art.preu_final || Number((art.preu_base * (1 + art.iva_percentatge / 100)).toFixed(2))
+                                        const periodLabel = art.periodicitat_mesos === 1
+                                          ? t('athletesManager.periodMonthly')
+                                          : art.periodicitat_mesos === 3
+                                          ? t('athletesManager.periodQuarterly')
+                                          : art.periodicitat_mesos === 6
+                                          ? t('athletesManager.periodSemiannual')
+                                          : t('athletesManager.periodAnnual')
+                                        return (
+                                          <option key={art.id} value={art.id}>
+                                            {art.nom} - {pvp.toFixed(2)} € ({t('athletesManager.vatIncl')}) ({periodLabel})
+                                          </option>
+                                        )
+                                      })}
+                                    </select>
+                                  </div>
+                                  <div>
+                                    <label htmlFor={coachSelectId} className="block text-[10px] font-bold text-slate-600 uppercase mb-1">
+                                      {t('athletesManager.quotaRowCoachLabel')}
+                                    </label>
+                                    <select
+                                      id={coachSelectId}
+                                      value={q.entrenador_id || ''}
+                                      onChange={e => {
+                                        const next = [...currentQuotes]
+                                        next[idx] = { ...next[idx], entrenador_id: e.target.value || null }
+                                        setEconomicaData({ ...economicaData, quotes: next })
+                                      }}
+                                      className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-medium"
+                                    >
+                                      <option value="">
+                                        {mainCoachName
+                                          ? t('athletesManager.quotaRowDefaultCoach', { name: mainCoachName })
+                                          : t('athletesManager.quotaRowDefaultCoachGeneric')}
+                                      </option>
+                                      {entrenadorsList.map(coach => (
+                                        <option key={coach.id} value={coach.id}>
+                                          {coach.nom}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </div>
+                                </div>
+
+                                <div className="flex items-center justify-between pt-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const next = [...currentQuotes]
+                                      next[idx] = { ...next[idx], pausat: !next[idx].pausat }
+                                      setEconomicaData({ ...economicaData, quotes: next })
+                                    }}
+                                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 border transition-colors ${
+                                      q.pausat
+                                        ? 'bg-amber-100 text-amber-900 border-amber-300 hover:bg-amber-200'
+                                        : 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
+                                    }`}
+                                  >
+                                    {q.pausat ? <PauseCircle className="w-3.5 h-3.5" /> : <PlayCircle className="w-3.5 h-3.5" />}
+                                    <span>{q.pausat ? t('athletesManager.quotaRowPaused') : t('athletesManager.quotaRowActive')}</span>
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const next = currentQuotes.filter((_, i) => i !== idx)
+                                      setEconomicaData({ ...economicaData, quotes: next })
+                                    }}
+                                    className="p-1.5 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg"
+                                    title={t('athletesManager.quotaRowRemove')}
+                                    aria-label={t('athletesManager.quotaRowRemove')}
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              </div>
+                            )
+                          })}
+                        </div>
+                      )}
+
+                      {currentQuotes.length > 0 && (
+                        <div className="flex items-center justify-between text-[11px] pt-1 border-t border-slate-200">
+                          <span className="text-slate-500">{t('athletesManager.quotasPauseAllHint')}</span>
+                          <span className="font-black text-emerald-700 whitespace-nowrap">
+                            {t('athletesManager.quotasActiveTotal', { amount: activeMonthlyTotal.toFixed(2) })}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  )
+                })()}
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
@@ -1245,29 +1402,32 @@ export const AthletesManagerPage: React.FC = () => {
                   </div>
                 </div>
 
-                {/* TOGGLE PAUSAT PER A FACTURACIÓ */}
-                <div className="p-3.5 bg-amber-50/60 border border-amber-200 rounded-xl space-y-2">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <div className="font-bold text-xs text-amber-950 flex items-center gap-1.5">
-                        <span>{t('athletesManager.pauseBillingTitle')}</span>
-                        <span className="text-[10px] px-1.5 py-0.2 rounded bg-amber-200 text-amber-900 font-bold">{t('athletesManager.coachesOnlyBadge')}</span>
+                {/* Nota sobre pauses independents per quota */}
+                {(economicaData.quotes || []).length === 0 && (
+                  <div className="p-3.5 bg-amber-50/60 border border-amber-200 rounded-xl space-y-2">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <div className="font-bold text-xs text-amber-950 flex items-center gap-1.5">
+                          <span>{t('athletesManager.pauseBillingTitle')}</span>
+                          <span className="text-[10px] px-1.5 py-0.2 rounded bg-amber-200 text-amber-900 font-bold">{t('athletesManager.coachesOnlyBadge')}</span>
+                        </div>
+                        <div className="text-[11px] text-slate-600">
+                          {t('athletesManager.pauseBillingDesc')}
+                        </div>
                       </div>
-                      <div className="text-[11px] text-slate-600">
-                        {t('athletesManager.pauseBillingDesc')}
-                      </div>
+                      <label htmlFor="athletes-manager-page-global-pause" className="relative inline-flex items-center cursor-pointer shrink-0 ml-3">
+                        <input
+                          id="athletes-manager-page-global-pause"
+                          type="checkbox"
+                          checked={economicaData.pausat_facturacio}
+                          onChange={e => setEconomicaData({ ...economicaData, pausat_facturacio: e.target.checked })}
+                          className="sr-only peer"
+                        />
+                        <div className="w-10 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-amber-600"></div>
+                      </label>
                     </div>
-                    <label className="relative inline-flex items-center cursor-pointer shrink-0 ml-3">
-                      <input
-                        type="checkbox"
-                        checked={economicaData.pausat_facturacio}
-                        onChange={e => setEconomicaData({ ...economicaData, pausat_facturacio: e.target.checked })}
-                        className="sr-only peer"
-                      />
-                      <div className="w-10 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-amber-600"></div>
-                    </label>
                   </div>
-                </div>
+                )}
 
                 <div className="pt-3 border-t border-border flex items-center justify-end gap-2">
                   <button

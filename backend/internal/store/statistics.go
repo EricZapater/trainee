@@ -629,10 +629,11 @@ func (s *PostgresStore) GetStatisticsDashboard(ctx context.Context, months int) 
 			), 0)::float8
 		FROM usuaris u
 		JOIN atletes at ON at.usuari_id = u.id
-		JOIN fin_articles a ON a.id = u.article_quota_id
+		JOIN atleta_quotes aq ON aq.usuari_id = u.id
+		JOIN fin_articles a ON a.id = aq.article_id
 		WHERE u.rol = 'atleta'
 		  AND u.actiu = TRUE
-		  AND COALESCE(u.pausat_facturacio, FALSE) = FALSE
+		  AND aq.pausat = FALSE
 	`).Scan(&contractedAmbIva, &contractedSenseIva); err != nil {
 		return nil, fmt.Errorf("error consultant MRR contractat: %w", err)
 	}

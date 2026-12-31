@@ -44,6 +44,7 @@ import {
   listFinSeries,
   createFinSerie,
   updateFinSerie,
+  rolloverFinSeriesAny,
   listFinUnitatsNegoci,
   createFinUnitatNegoci,
   updateFinUnitatNegoci,
@@ -763,7 +764,8 @@ export const FinanceAdminPage: React.FC = () => {
           fita_id: it.fita_id || null,
           centre_cost_id: it.centre_cost_id || null,
           entrenador_id: it.entrenador_id || null,
-          article_id: it.article_id || null
+          article_id: it.article_id || null,
+          atleta_quota_id: it.atleta_quota_id || null
         }
       })
 
@@ -1375,6 +1377,38 @@ export const FinanceAdminPage: React.FC = () => {
     }
   }
 
+  const handleRolloverSeries = (targetYear: number) => {
+    setConfirmDialog({
+      isOpen: true,
+      title: t('financeAdmin.config.series.rolloverConfirmTitle', { year: targetYear }),
+      message: t('financeAdmin.config.series.rolloverConfirmMsg', { year: targetYear }),
+      confirmText: t('financeAdmin.config.series.rolloverConfirmBtn', { year: targetYear }),
+      cancelText: t('common.cancel'),
+      variant: 'info',
+      onConfirm: async () => {
+        try {
+          const res = await rolloverFinSeriesAny(targetYear)
+          if (res.series_creades.length > 0 || res.unitats_actualitzades > 0) {
+            showNotify('success', t('financeAdmin.config.series.rolloverToastOk', {
+              year: targetYear,
+              created: res.series_creades.length,
+              updated: res.unitats_actualitzades,
+              open: res.series_anteriors_obertes,
+              source: res.source_year
+            }))
+          } else {
+            showNotify('success', t('financeAdmin.config.series.rolloverToastAlready', { year: targetYear }))
+          }
+          await invalidateMasters()
+        } catch (err: unknown) {
+          showNotify('error', getApiErrorMessage(err, t('financeAdmin.config.series.rolloverErr')))
+        } finally {
+          setConfirmDialog(null)
+        }
+      }
+    })
+  }
+
   // 3. Impostos
   const openCreateImpost = () => {
     setEditingImpostId(null)
@@ -1922,6 +1956,7 @@ export const FinanceAdminPage: React.FC = () => {
           onOpenEditUnitat={openEditUnitat}
           onOpenCreateSerie={openCreateSerie}
           onOpenEditSerie={openEditSerie}
+          onRolloverSeries={handleRolloverSeries}
           onOpenCreateImpost={openCreateImpost}
           onOpenEditImpost={openEditImpost}
           onDeleteImpost={handleDeleteImpost}

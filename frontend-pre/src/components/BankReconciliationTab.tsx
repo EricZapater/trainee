@@ -66,8 +66,11 @@ interface BankReconciliationTabProps {
 interface ModalContext {
   mov: FinMovimentBancari
   pendingFactures: FinFacturaVenda[]
+  pendingCreditCompres: FinCompra[]
   pendingCompres: FinCompra[]
   pendingDespeses: FinDespesa[]
+  pendingAbonaments: FinFacturaVenda[]
+  emittedOriginFactures: FinFacturaVenda[]
 }
 
 const EMPTY_ALIES: FinConciliacioAlies[] = []
@@ -226,26 +229,45 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
 
   const openResolutionModal = async (m: FinMovimentBancari) => {
     if (m.import > 0) {
-      const allEmeses = await listFinFacturesVenda({ estat_document: 'emesa' }).catch(() => [])
+      const [allEmeses, compPend] = await Promise.all([
+        listFinFacturesVenda({ estat_document: 'emesa' }).catch(() => []),
+        listFinCompres({ estat_pagament: 'pendent' }).catch(() => []),
+      ])
       const pend = (allEmeses || []).filter(
-        f => (f.estat_cobrament === 'pendent' || f.estat_cobrament === 'parcial' || f.estat_cobrament === 'impagada') && f.import_pendent > 0.009,
+        f =>
+          f.tipus_factura !== 'R1' &&
+          (f.estat_cobrament === 'pendent' || f.estat_cobrament === 'parcial' || f.estat_cobrament === 'impagada') &&
+          f.import_pendent > 0.009,
       )
+      const creditCompres = (compPend || []).filter(c => c.total_pagar < -0.009)
       setModalContext({
         mov: m,
         pendingFactures: pend,
+        pendingCreditCompres: creditCompres,
         pendingCompres: [],
         pendingDespeses: [],
+        pendingAbonaments: [],
+        emittedOriginFactures: [],
       })
     } else {
-      const [compPend, despPend] = await Promise.all([
+      const [compPend, despPend, allEmeses] = await Promise.all([
         listFinCompres({ estat_pagament: 'pendent' }).catch(() => []),
         listFinDespeses({ estat_pagament: 'pendent' }).catch(() => []),
+        listFinFacturesVenda({ estat_document: 'emesa' }).catch(() => []),
       ])
+      const posCompres = (compPend || []).filter(c => c.total_pagar >= -0.009)
+      const pendAb = (allEmeses || []).filter(
+        f => f.tipus_factura === 'R1' && f.estat_cobrament === 'pendent' && f.total_factura < -0.009,
+      )
+      const origF1 = (allEmeses || []).filter(f => f.tipus_factura !== 'R1' && f.total_factura > 0.009)
       setModalContext({
         mov: m,
         pendingFactures: [],
-        pendingCompres: compPend || [],
+        pendingCreditCompres: [],
+        pendingCompres: posCompres,
         pendingDespeses: despPend || [],
+        pendingAbonaments: pendAb,
+        emittedOriginFactures: origF1,
       })
     }
   }
@@ -259,6 +281,16 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
       payload = {
         mode: 'factures_venda',
         factura_ids: top.document_ids && top.document_ids.length > 0 ? top.document_ids : [top.document_id],
+      }
+    } else if (top.tipus === 'abonament_venda') {
+      payload = {
+        mode: 'abonament_venda',
+        abonament_id: top.document_id,
+      }
+    } else if (top.tipus === 'abonament_compra') {
+      payload = {
+        mode: 'abonament_compra',
+        compra_id: top.document_id,
       }
     } else if (top.tipus === 'compra') {
       payload = {
@@ -579,6 +611,8 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
                     top &&
                     (top.tipus === 'factura_venda' ||
                       top.tipus === 'factures_multiples' ||
+                      top.tipus === 'abonament_venda' ||
+                      top.tipus === 'abonament_compra' ||
                       top.tipus === 'compra' ||
                       top.tipus === 'despesa')
 
@@ -779,8 +813,11 @@ export const BankReconciliationTab: React.FC<BankReconciliationTabProps> = ({
           key={modalContext.mov.id}
           activeMov={modalContext.mov}
           pendingFactures={modalContext.pendingFactures}
+          pendingCreditCompres={modalContext.pendingCreditCompres}
           pendingCompres={modalContext.pendingCompres}
           pendingDespeses={modalContext.pendingDespeses}
+          pendingAbonaments={modalContext.pendingAbonaments}
+          emittedOriginFactures={modalContext.emittedOriginFactures}
           clients={clients}
           proveidors={proveidors}
           articles={articles}

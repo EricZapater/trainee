@@ -56,12 +56,28 @@ export const ReconciliationAliesModal: React.FC<ReconciliationAliesModalProps> =
                         «{a.label_original}»
                       </span>
                       <span className="text-slate-400">→</span>
-                      <span className="font-bold text-slate-900">
-                        {a.tipus_desti === 'client'
-                          ? t('bankReconciliation.aliasClientDest', { name: a.client_nom || '' })
-                          : a.tipus_desti === 'proveidor'
-                          ? t('bankReconciliation.aliasSupplierDest', { name: a.proveidor_nom || '' })
-                          : t('bankReconciliation.aliasExpenseDest', { cat: a.categoria_despesa, name: a.beneficiari_nom })}
+                      <span className="font-bold text-slate-900 flex items-center gap-1.5 flex-wrap">
+                        {a.tipus_desti === 'client' ? (
+                          <>
+                            <span>
+                              {t('bankReconciliation.aliasClientDest', {
+                                name:
+                                  a.client_noms && a.client_noms.length > 0
+                                    ? a.client_noms.join(' + ')
+                                    : a.client_nom || '',
+                              })}
+                            </span>
+                            {a.client_noms && a.client_noms.length > 1 && (
+                              <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 text-purple-800 border border-purple-200">
+                                {t('bankReconciliation.aliasMultiClientBadge', { count: a.client_noms.length })}
+                              </span>
+                            )}
+                          </>
+                        ) : a.tipus_desti === 'proveidor' ? (
+                          t('bankReconciliation.aliasSupplierDest', { name: a.proveidor_nom || '' })
+                        ) : (
+                          t('bankReconciliation.aliasExpenseDest', { cat: a.categoria_despesa, name: a.beneficiari_nom })
+                        )}
                       </span>
                     </div>
                     {a.article_nom && (
