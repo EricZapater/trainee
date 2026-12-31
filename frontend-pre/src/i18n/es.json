@@ -2457,7 +2457,22 @@
     "noActivity": "Sin actividad",
     "generalNotesLabel": "Notas generales del atleta:",
     "modalMarkedManaged": "Marcado como Gestionado",
-    "modalMarkManagedTP": "Marcar Gestionado en TrainingPeaks"
+    "modalMarkManagedTP": "Marcar Gestionado en TrainingPeaks",
+    "commentsModalTitle": "Comentarios del atleta",
+    "commentsCountOne": "1 comentario",
+    "commentsCountMany": "{{count}} comentarios",
+    "commentsBadgeTooltip": "Tiene {{count}} comentario(s). Haz clic para ver el detalle y el origen",
+    "commentsOpenAria": "Ver {{count}} comentarios de {{name}}",
+    "commentsSlotAria": "Ver comentario de {{hours}}h {{activity}} ({{day}})",
+    "commentsTypeActivity": "Actividad",
+    "commentsTypeWeek": "Semana",
+    "commentsTypeWellness": "Wellness",
+    "commentsOriginActivity": "{{hours}}h {{activity}}",
+    "commentsDefaultActivity": "Actividad",
+    "commentsOriginDay": "Día {{day}} {{date}}",
+    "commentsOriginWeek": "Semana {{start}} - {{end}}",
+    "commentsOriginWellness": "Check-in de Wellness",
+    "commentsHighlightedBadge": "Seleccionado"
   },
   "nutricio": {
     "defaultPlanTitle": "Estrategia Nutricional Competición",
